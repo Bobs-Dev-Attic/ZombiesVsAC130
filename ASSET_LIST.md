@@ -12,13 +12,17 @@ Everything has a stand-in, so the game runs with none, some or all of these. Do 
 | 6 | **Crew talk, radio** | crewtalk-radio.csv | 4 | to record, War Game Radio Traffic workflow |
 | 7 | **Crew talk, voices** | crewtalk-voices.csv | 46 | to record, War Game Voices workflow |
 | 8 | **Ghostrider sounds** | ghostrider-sounds.csv | 3 | to make: `gun30`, `missile_launch`, `bomb_release` |
-| 9 | Characters | training-models.csv, Kind = character | 5 | zombies and civilians done; **soldier** left |
-| 10 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
-| 11 | Props | training-models.csv, Kind = prop | 11 | to make |
+| 9 | **Squad and wave calls** | squads-radio.csv | 21 | to record, War Game Radio Traffic workflow |
+| - | Extra radio calls | extra-radio.csv | 45 | done, from the radio1, radio2 and voices2 packs |
+| 10 | Characters | training-models.csv, Kind = character | 5 | zombies and civilians done; **soldier** left |
+| 11 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
+| 12 | Props | training-models.csv, Kind = prop | 11 | to make |
 
-Record from these sheets, not from `Design/Missions`. Those were a proposal with different mission details and wording, and the game does not read them.
+Record from these sheets, not from `Design/Missions`. Those were a proposal with different mission details and wording, and the game does not read them. 45 of the lines recorded from them fit the game and are in `Content/Voice/extra`; the rest describe things that do not happen here, such as dropping the bridge or a water tower.
 
-## Audio (rows 1-8)
+Play each take before copying it in. Some of the last packs began with a few made-up words before the line, and those takes were left out.
+
+## Audio (rows 1-9)
 
 In each workflow, change three things:
 
@@ -39,7 +43,7 @@ Subfolders are fine. There is nothing to import. If several takes are there, the
 - The Voices template ends with "in a calm, conversational voice". Several crew lines are urgent, so shorten that to "speaking in [LANGUAGE]" for this sheet.
 - `engine`, `gun25_loop`, `fire`, `rotor` and `truck_engine` are loops. The 25 mm switches from single shots to a real continuous burst once `gun25_loop` exists; make `gun25_tail` with it.
 
-## Characters (row 9)
+## Characters (row 10)
 
 In the game now: three zombies (also used for runners and brutes) and four civilians. A type can have any number of models, and each new character picks one. The lists are in Project Settings > Game > Zombies vs AC130 Art.
 
@@ -63,11 +67,11 @@ Death animations are not needed: physics does that.
 
 **Not on GitHub.** The repo is public, and the zombie packs and running animations look like licensed Epic and Mixamo files, so they stay on this PC (listed in `.git/info/exclude`). Without them the game uses blocky zombies and the made-up run. Keep your own copies.
 
-## Aircraft (row 10)
+## Aircraft (row 11)
 
 Static FBX, nose along +X, centimetres. It has a slot on the same settings page.
 
-## Props (row 11)
+## Props (row 12)
 
 There are no slots for these yet. Send me the first one and I will add them. Keep each car as separate body, doors, bonnet and wheels if your workflow can, so it can come apart.
 

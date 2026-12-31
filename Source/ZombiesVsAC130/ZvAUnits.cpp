@@ -216,6 +216,7 @@ int32 AZvAUnits::Spawn(EZvAUnit T, const FVector& P, int32 Group, bool bHold, in
 	else if (T == EZvAUnit::Civilian) { U.Skin = Human[FMath::RandRange(0, 3)]; U.Shirt = Bright[FMath::RandRange(0, 4)]; U.Pants = FLinearColor(.13f, .16f, .24f); }
 	else if (T == EZvAUnit::Soldier) { U.Skin = Human[FMath::RandRange(0, 3)]; U.Shirt = FLinearColor(.24f, .27f, .17f); U.Pants = FLinearColor(.22f, .23f, .16f); U.Hair = FLinearColor(.18f, .20f, .13f); }
 	else { U.Skin = FLinearColor(.75f, .60f, .35f); U.Shirt = FLinearColor(.75f, .18f, .08f); U.Pants = U.Skin * .8f; U.Hair = U.Skin; }
+	if (T == EZvAUnit::Soldier) { ++SoldiersSent; U.Post = U.P; U.bPost = Group >= 20; }
 	const int32 Id = U.Id;
 	if (U.IsZombie()) Vary(U);
 	AttachArt(U);
@@ -317,6 +318,20 @@ void AZvAUnits::RunOver(const FVector& P, double Radius, const FVector& Vel)
 		if (!U.IsZombie() || FVector::Dist2D(U.P, P) > Radius) continue;
 		if (U.Type == EZvAUnit::Brute) { U.Hp -= 25; U.Down = 1.5f; U.V = Vel * .4; if (U.Hp > 0) continue; }
 		Kill(i, Vel * 1.1 + FVector(0, 0, 180), -1, .35f);
+	}
+}
+
+void AZvAUnits::Order(int32 Group, const FVector& Post, int32 Goal)
+{
+	const AZvAWorld* World = AZvAGameMode::Get(this)->WorldGen;
+	int32 n = 0;
+	for (FUnit& U : Units)
+	{
+		if (U.Group != Group || U.Type != EZvAUnit::Soldier) continue;
+		const double A = n++ * 2.4; // spreads any number of them evenly
+		U.Post = World->FindOpen(Post + FVector(FMath::Cos(A), FMath::Sin(A), 0) * (2.5 + n * .6) * M, 0, 1.5 * M);
+		U.bPost = true;
+		U.Goal = (uint8)Goal;
 	}
 }
 
@@ -731,6 +746,20 @@ void AZvAUnits::Tick(float Dt)
 				U.Timer = Rnd(.6f, 1.3f);
 				const int32 T = Aim(U.P, 42 * M);
 				if (T != INDEX_NONE) { U.Yaw = (Units[T].P - U.P).Rotation().Yaw; Shoot(U.P + FVector(0, 0, 175), 42 * M, 14, .35f); }
+			}
+			if (U.bPost)
+			{
+				// Give ground when they get close, then come back. Nobody strays far from the post.
+				const FVector Home = (U.Post - U.P) * FVector(1, 1, 0);
+				const double Off = Home.Size();
+				const int32 T = Aim(U.P, 9 * M);
+				if (T != INDEX_NONE && Off < 13 * M) Want = ((U.P - Units[T].P).GetSafeNormal2D() * .8 + Home.GetSafeNormal() * Off / (30 * M)).GetSafeNormal() * .5; // a walk: most of the dead are faster
+				else if (Off > (U.V.SizeSquared2D() > 900 ? 1 : 3) * M)
+				{
+					Want = Home / Off;
+					if (Off > 12 * M && (Off > 45 * M || World->IsBlocked(U.P + Want * 5 * M)) && World->FlowDistance(U.P, U.Goal) > 1) Want = World->FlowDir(U.P, U.Goal);
+				}
+				if (!Want.IsZero()) U.State = EState::Move;
 			}
 		}
 

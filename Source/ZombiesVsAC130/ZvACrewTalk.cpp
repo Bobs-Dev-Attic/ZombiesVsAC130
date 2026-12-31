@@ -72,6 +72,7 @@ void AZvAMission::TickCrewTalk(float Dt)
 		}
 		else if (G->WorldGen->Collapses > Watch.Fallen && Chat({TEXT("CTK_050")}, 40)) Talk({TEXT("CTK_051")}, 9);
 		else if (U->Crawlers > Watch.Crawlers && Got > 0 && Got < 5 && Chat({TEXT("CTK_034")}, 60)) {}
+		else if (Got >= 10 && Chat({TEXT("CTK_105")}, 45)) {}
 		else if (Got >= 5 && Near <= 2) Chat({TEXT("CTK_033"), TEXT("CTK_032")}, 16);
 		else if (Got >= 4) Chat({TEXT("CTK_030"), TEXT("CTK_031"), TEXT("CTK_032")}, 16);
 		else if (Got == 0 && Near >= 3) Chat({TEXT("CTK_035")}, 25);
@@ -92,6 +93,7 @@ void AZvAMission::TickCrewTalk(float Dt)
 		if (A == 0 && !(SaidEmpty & Bit)) { if (Chat({TEXT("CTK_043")}, 0)) SaidEmpty |= Bit; }
 		else if (A > 0 && A < Sp.Ammo * .15f && !(SaidLow & Bit)) { if (Chat({TEXT("CTK_042")}, 0)) SaidLow |= Bit; }
 	}
+	if (S->Weapon == EZvAWeapon::Gun105 && LiveTime > 8 && U->NearestFriendly(S->Aim) < ZvASpec(EZvAWeapon::Gun105).Danger) Chat({TEXT("CTK_103")}, 40);
 	if (S->bJammedHot) Chat({TEXT("TRN_022")}, 25);
 	const bool bIr = S->Sensor != EZvASensor::Day;
 	if (!bIr || LiveTime < 3) bWasIr = bIr;
@@ -110,7 +112,7 @@ void AZvAMission::TickCrewTalk(float Dt)
 	LookIn = .5f;
 	const int32 Dead = U->CountZombies();
 	StillFor = Dead == 0 ? StillFor + .5f : 0;
-	if (LiveTime > 12 && StillFor > 5 && Chat({TEXT("CTK_060"), TEXT("CTK_062")}, 30)) Talk({TEXT("CTK_061")}, 8);
+	if (LiveTime > 12 && StillFor > 5 && Chat({TEXT("CTK_060"), TEXT("CTK_062"), TEXT("CTK_104")}, 30)) Talk({TEXT("CTK_061")}, 8);
 	if (!bGreenAsked && LiveTime > 62 && Index > 0 && Index != (int32)EZvAJob::Convoy && Quiet() && ChatRest <= 0) { bGreenAsked = true; Talk({TEXT("CTK_007"), TEXT("CTK_008")}, 15); }
 
 	// Point out a group outside the picture, in the gunner's own terms: left, right, top or bottom of the screen.

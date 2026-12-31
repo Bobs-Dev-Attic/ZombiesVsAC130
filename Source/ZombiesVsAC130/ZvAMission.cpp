@@ -58,7 +58,7 @@ bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString&
 
 bool AZvAMission::LoadSheets(TArray<FZvALine>& Out, FString& Error)
 {
-	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv")})
+	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv"), TEXT("squads-radio.csv"), TEXT("extra-radio.csv")})
 	{
 		FString Csv;
 		const bool bRadio = FCString::Strstr(Name, TEXT("radio")) != nullptr;
@@ -237,7 +237,7 @@ void AZvAMission::Go(EZvAPhase P)
 	case EZvAPhase::Live:
 	{
 		G->Units->Clear(false);
-		G->Units->CiviliansSaved = G->Units->CiviliansLost = G->Units->FriendlyFire = G->Units->SoldiersLost = 0;
+		G->Units->CiviliansSaved = G->Units->CiviliansLost = G->Units->FriendlyFire = G->Units->SoldiersLost = G->Units->SoldiersSent = 0;
 		G->Units->BunkerHp = 100;
 		for (int32& K : G->Units->Kills) K = 0;
 		for (int32& F : G->Combat->Fired) F = 0;
@@ -268,6 +268,7 @@ void AZvAMission::Go(EZvAPhase P)
 			Finish(Save, U->BunkerHp);
 			Say({Save > .85f ? TEXT("TRN_090") : TEXT("TRN_091"), TEXT("TRN_092")});
 		}
+		if (U->SoldiersSent) Results.Add({TEXT("Allied soldiers lost"), FString::Printf(TEXT("%d of %d"), U->SoldiersLost, U->SoldiersSent)});
 		SaveGrade();
 		UE_LOG(LogZvA, Display, TEXT("ZVA_RESULT mission=%d pass grade=%s score=%.0f time=%.0f saved=%d/%d lost=%d soldiers=%d ff=%d bunker=%.0f trucks=%d kills=%d/%d/%d missing=%d"), Index, *Grade, Score, LiveTime, U->CiviliansSaved, CivTotal, U->CiviliansLost,
 			U->SoldiersLost, U->FriendlyFire, U->BunkerHp, G->Rides->Arrived, U->Kills[0], U->Kills[1], U->Kills[2], MissingLines);
@@ -276,7 +277,18 @@ void AZvAMission::Go(EZvAPhase P)
 	case EZvAPhase::Failed:
 		S->SetSensor(EZvASensor::Day);
 		if (Index == 0) { Say({TEXT("TRN_095")}); Results = {{TEXT("Civilians safe"), FString::Printf(TEXT("%d of %d"), G->Units->CiviliansSaved, CivTotal)}, {TEXT("Shelter"), FString::Printf(TEXT("%.0f%%"), G->Units->BunkerHp)}}; }
-		else Say({TEXT("MIS_095")});
+		else
+		{
+			switch ((EZvAJob)Index)
+			{
+			case EZvAJob::Rescue: if (Sites[0].Hp <= 0) Say({TEXT("RSQ_110")}); break;
+			case EZvAJob::Bridge: Say({TEXT("BRG_108")}); break;
+			case EZvAJob::Convoy: Say({TEXT("CVY_108")}); break;
+			default: break;
+			}
+			Say({TEXT("MIS_095"), TEXT("CTK_108")});
+		}
+		if (G->Units->SoldiersSent) Results.Add({TEXT("Allied soldiers lost"), FString::Printf(TEXT("%d of %d"), G->Units->SoldiersLost, G->Units->SoldiersSent)});
 		UE_LOG(LogZvA, Display, TEXT("ZVA_RESULT mission=%d fail reason=%s time=%.0f saved=%d/%d lost=%d ff=%d bunker=%.0f"), Index, *FailReason, LiveTime, G->Units->CiviliansSaved, CivTotal, G->Units->CiviliansLost, G->Units->FriendlyFire, G->Units->BunkerHp);
 		break;
 	default: break;
@@ -285,7 +297,8 @@ void AZvAMission::Go(EZvAPhase P)
 
 void AZvAMission::Finish(float Main, float Health)
 {
-	Score = Main * 70 + Health * .2f + Accuracy() * 10 - AZvAGameMode::Get(this)->Units->FriendlyFire * 8;
+	const AZvAUnits* U = AZvAGameMode::Get(this)->Units;
+	Score = Main * 70 + Health * .2f + Accuracy() * 10 - U->FriendlyFire * 8 - FMath::Min(U->SoldiersLost * 1.5f, 20.f);
 	Grade = Score >= 90 ? TEXT("S") : Score >= 78 ? TEXT("A") : Score >= 62 ? TEXT("B") : TEXT("C");
 }
 
@@ -324,6 +337,8 @@ void AZvAMission::OnImpact(const FVector& P, EZvAWeapon W, float Scale)
 	{
 		Watch = {.9f, (int32)W, G->Units->Kills[(int32)W], G->WorldGen->Collapses, G->Units->Crawlers, P};
 		for (const FSite& K : Sites) Watch.bOurs |= !K.bLost && K.Building >= 0 && FVector::Dist2D(P, K.P) < K.Radius + Sp.BlockRadius;
+		if (Watch.bOurs && Index == (int32)EZvAJob::Rescue) Bark(TEXT("RSQ_103"), 25);
+		if (Index == (int32)EZvAJob::Bridge && Sp.Punch == EZvAPunch::Large && FVector::Dist2D(P, G->WorldGen->GoalAt(2)) < 22 * M && G->Units->NearestFriendly(P) < 45 * M) Bark(TEXT("BRG_105"), 20);
 	}
 	if (Sp.Punch == EZvAPunch::Large || Sp.Guide != EZvAGuide::None)
 	{

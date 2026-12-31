@@ -115,6 +115,16 @@ private:
 	void Run(TArrayView<const FEvent> Events);
 	/** Zombies in a cluster at X, Y (metres), walking to the goal of a route. */
 	void Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, int32 Goal);
+	/** Soldiers who move, call out targets and can be lost. */
+	struct FSquad { FString Name; int32 Group = 0, Size = 0, Left = 0; FVector P = FVector::ZeroVector; float Clear = 0; bool bContact = false, bGone = false; };
+	TArray<FSquad> Squads;
+	float SquadIn = 0;
+	int32 Told = 0; // how far a mission has got with its running commentary
+	void AddSquad(const TCHAR* Name, const FVector& From, const FVector& Post, int32 Goal, int32 N);
+	void TickSquads(float Dt);
+	int32 Casualties() const;
+	/** Radio call that is dropped if it cannot be said soon. */
+	bool Call(const TCHAR* Id, float Cooldown, float Patience = 5);
 	int32 AddSite(const TCHAR* Name, int32 Building, int32 Field);
 	void Guard(const FVector& P, double R, int32 N);
 	void TickSites(float Dt);
