@@ -1,0 +1,36 @@
+# Unreal generated folders (rebuilt by the editor / UnrealBuildTool)
+/Binaries/
+/Intermediate/
+/Saved/
+/DerivedDataCache/
+/Plugins/**/Binaries/
+/Plugins/**/Intermediate/
+
+# Packaged builds
+/Packaged/
+/Build/**/FileOpenOrder/
+
+# IDE files (regenerate from the .uproject)
+.vs/
+.vscode/
+.idea/
+*.sln
+*.slnx
+*.suo
+*.vcxproj
+*.vcxproj.*
+*.VC.db
+*.VC.opendb
+.vsconfig
+
+# Source archives: commit the extracted files that are used
+*.zip
+*.7z
+*.rar
+
+# Local secrets and OS clutter
+.env
+.env.*
+.DS_Store
+Thumbs.db
+desktop.ini
