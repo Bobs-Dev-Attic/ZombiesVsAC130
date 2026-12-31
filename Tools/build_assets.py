@@ -1,0 +1,237 @@
+"""Rebuilds the game's materials and empty base map. Run through UnrealEditor-Cmd -run=pythonscript."""
+import unreal as u
+M = u.MaterialEditingLibrary
+A = u.EditorAssetLibrary
+T = u.AssetToolsHelpers.get_asset_tools()
+P = u.MaterialProperty
+DIR = '/Game/Materials'
+
+def fresh(name, cls, factory):
+    path = f'{DIR}/{name}'
+    if A.does_asset_exist(path):
+        asset = A.load_asset(path)
+        if isinstance(asset, u.Material):
+            M.delete_all_material_expressions(asset)
+        return asset
+    return T.create_asset(name, DIR, cls, factory)
+
+mpc = fresh('MPC_Sensor', u.MaterialParameterCollection, u.MaterialParameterCollectionFactoryNew())
+ps = []
+for n in ('Thermal', 'BlackHot'):
+    p = u.CollectionScalarParameter()
+    p.set_editor_property('parameter_name', n)
+    p.set_editor_property('default_value', 0.0)
+    ps.append(p)
+# Replacing the parameters gives them new ids and breaks every material that uses them, so only do it once.
+if len(mpc.get_editor_property('scalar_parameters')) != 2:
+    mpc.set_editor_property('scalar_parameters', ps)
+    A.save_loaded_asset(mpc)
+
+class G:
+    def __init__(s, name, **props):
+        s.m = fresh(name, u.Material, u.MaterialFactoryNew())
+        for k, v in props.items():
+            s.m.set_editor_property(k, v)
+        s.y = 0
+    def n(s, cls, **props):
+        s.y += 90
+        e = M.create_material_expression(s.m, getattr(u, 'MaterialExpression' + cls), -900, s.y)
+        for k, v in props.items():
+            e.set_editor_property(k, v)
+        return e
+    def op(s, cls, a, b, pins=('A', 'B')):
+        e = s.n(cls)
+        for x, pin in ((a, pins[0]), (b, pins[1])):
+            assert M.connect_material_expressions(x, '', e, pin), (cls, pin)
+        return e
+    def k(s, v): return s.n('Constant', r=v)
+    def sensor(s, n): return s.n('CollectionParameter', collection=mpc, parameter_name=n)
+    def lerp(s, a, b, t):
+        e = s.n('LinearInterpolate')
+        for x, pin in ((a, 'A'), (b, 'B'), (t, 'Alpha')):
+            assert M.connect_material_expressions(x, '', e, pin), ('lerp', pin)
+        return e
+    def out(s, e, prop): assert M.connect_material_property(e, '', prop), prop
+    def done(s):
+        M.recompile_material(s.m)
+        A.save_loaded_asset(s.m)
+
+def surface(g, color, heat, glow):
+    """Daylight colour, or a heat image when the thermal sensor is on."""
+    th = g.sensor('Thermal')
+    dark = g.op('Multiply', color, g.k(0.05))
+    des = g.n('Desaturation')
+    M.connect_material_expressions(dark, '', des, '')
+    hot = g.n('Power', const_exponent=2.4)  # push the cool ground down so bodies stand out
+    assert M.connect_material_expressions(heat, '', hot, 'Base')
+    inv = g.n('OneMinus')
+    M.connect_material_expressions(heat, '', inv, '')
+    view = g.lerp(hot, g.op('Multiply', inv, g.k(0.55)), g.sensor('BlackHot'))
+    g.out(g.lerp(color, des, th), P.MP_BASE_COLOR)
+    g.out(g.lerp(g.op('Multiply', color, glow), view, th), P.MP_EMISSIVE_COLOR)
+    g.out(g.k(1.0), P.MP_ROUGHNESS)
+    g.out(g.k(0.0), P.MP_SPECULAR)
+
+PATTERN = '''
+// Draws the outside of a solid object. Lines follow the wall, so any building angle works.
+float id = round(Id);
+if (id < 0.5) return Col;
+float3 N = normalize(Nrm);
+bool flat_ = abs(N.z) > 0.7;
+float3 T = flat_ ? float3(1,0,0) : normalize(cross(N, float3(0,0,1)));
+float2 p = flat_ ? WP.xy : float2(dot(WP, T), WP.z);
+float2 sz = id < 1.5 ? float2(95,38) : id < 2.5 ? float2(900,42) : id < 3.5 ? float2(200,170) : id < 4.5 ? float2(80,60) : id < 5.5 ? float2(200,200) : float2(275,275);
+float2 q = p / sz;
+if (id < 1.5 || (id > 3.5 && id < 4.5)) q.x += fmod(abs(floor(q.y)), 2) * 0.5;
+float2 cell = floor(q), f = frac(q);
+float h = frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453);
+float2 w = max(fwidth(p) / sz, 1e-4), g = 4.0 / sz, e = min(f, 1 - f);
+float2 l = 1 - smoothstep(g, g + w, e);
+float joint = (id > 1.5 && id < 2.5) ? l.y : max(l.x, l.y);
+float fade = saturate(1.5 - max(w.x, w.y) * 2.2);
+float3 mortar = id < 1.5 ? float3(.34,.31,.27) : Col * .42;
+float stain = 0.85 + 0.15 * sin(p.x * .011 + 3 * sin(p.y * .007));
+float3 c = Col * stain * (1 + (h - .5) * .5 * fade);
+if (id > 5.5) { float cr = abs(sin(p.x * .023 + 2.2 * sin(p.y * .017)) ); c *= lerp(.55, 1, smoothstep(0, .06, cr)); joint *= .5; }
+return lerp(c, mortar, joint * fade * .85);
+'''
+
+def custom(g, code, out, **pins):
+    e = g.n('Custom', code=code, output_type=out)
+    ins = []
+    for name in pins:
+        c = u.CustomInput()
+        c.set_editor_property('input_name', name)
+        ins.append(c)
+    e.set_editor_property('inputs', ins)
+    for name, src in pins.items():
+        assert M.connect_material_expressions(src, '', e, name), name
+    return e
+
+def world_pos(g):
+    t = g.n('TruncateLWC')
+    assert M.connect_material_expressions(g.n('WorldPosition'), '', t, '')
+    return t
+
+F3 = u.CustomMaterialOutputType.CMOT_FLOAT3
+g = G('M_Inst', used_with_instanced_static_meshes=True)
+surface(g, custom(g, PATTERN, F3, Col=g.n('PerInstanceCustomData3Vector', data_index=0), Id=g.n('PerInstanceCustomData', data_index=5), WP=world_pos(g), Nrm=g.n('VertexNormalWS')), g.n('PerInstanceCustomData', data_index=3), g.n('PerInstanceCustomData', data_index=4))
+g.done()
+
+g = G('M_Param', used_with_skeletal_mesh=True, used_with_instanced_static_meshes=True)
+surface(g, g.n('VectorParameter', parameter_name='Color', default_value=u.LinearColor(.5, .5, .5, 1)),
+        g.n('ScalarParameter', parameter_name='Heat', default_value=.2), g.n('ScalarParameter', parameter_name='Glow', default_value=0.))
+g.done()
+
+# Imported characters: their own small colour picture by day, body heat on thermal.
+g = G('M_Char', used_with_skeletal_mesh=True, tangent_space_normal=False)
+tex = g.n('TextureSampleParameter2D', parameter_name='Color')
+surface(g, tex, g.n('ScalarParameter', parameter_name='Heat', default_value=1.), g.k(0.))
+# One flat normal per triangle, so detailed models match the faceted world.
+g.out(custom(g, 'float3 n = cross(ddy(WP), ddx(WP)); return normalize(n + 1e-9);', F3, WP=world_pos(g)), P.MP_NORMAL)
+g.done()
+
+def vcol(g):
+    vc = g.n('VertexColor')
+    pw = g.n('Power', const_exponent=2.2)
+    assert M.connect_material_expressions(vc, '', pw, 'Base')
+    return vc, pw
+
+g = G('M_Vert')
+_, col = vcol(g)
+surface(g, col, g.n('ScalarParameter', parameter_name='Heat', default_value=.12), g.k(0.))
+g.done()
+
+# Water: rolling facets, no textures.
+g = G('M_Water', tangent_space_normal=False)
+_, col = vcol(g)
+surface(g, col, g.k(.16), g.k(0.))
+g.out(g.k(.28), P.MP_ROUGHNESS)
+g.out(g.k(.6), P.MP_SPECULAR)
+g.out(custom(g, 'float2 q = WP.xy / 420; q.x += q.y * .5; float2 c = floor(q), f = frac(q); float a = dot(c, float2(1.7, 2.9)) + (f.x > f.y ? 1.3 : 0); return normalize(float3(.035 * sin(a + T * 1.1), .035 * cos(a * 1.3 + T * .9), 1));',
+             F3, WP=world_pos(g), T=g.n('Time')), P.MP_NORMAL)
+g.done()
+
+g = G('M_Sky', shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=True)
+_, col = vcol(g)
+g.out(g.lerp(col, g.k(.02), g.sensor('Thermal')), P.MP_EMISSIVE_COLOR)
+g.done()
+
+# Smoke, dust and fireballs: a second colour, packed in slot 5, shades the underside. Negative means it glows.
+PUFF = '''
+float v = abs(Pk) - 1;
+if (abs(Pk) < 0.5) return float4(Col, 0);
+float b = floor(v / 65536), g = floor((v - b * 65536) / 256), r = v - b * 65536 - g * 256;
+float3 low = float3(r, g, b) / 255; low *= low;
+float t = smoothstep(-0.75, 0.55, normalize(Nrm).z);
+return float4(Pk < 0 ? Col : lerp(low, Col, t), 0) + 0;
+'''
+GLOW = '''
+if (Pk > -0.5) return 0;
+float v = -Pk - 1;
+float b = floor(v / 65536), g = floor((v - b * 65536) / 256), r = v - b * 65536 - g * 256;
+float3 low = float3(r, g, b) / 255; low *= low;
+return low * pow(1 - smoothstep(-0.9, 0.35, normalize(Nrm).z), 1.5);
+'''
+g = G('M_Puff', used_with_instanced_static_meshes=True)
+c3 = lambda: g.n('PerInstanceCustomData3Vector', data_index=0)
+pk = lambda: g.n('PerInstanceCustomData', data_index=5)
+col = custom(g, PUFF.replace('float4(Col, 0)', 'Col').replace('float4(Pk < 0 ? Col : lerp(low, Col, t), 0) + 0', 'Pk < 0 ? Col : lerp(low, Col, t)'), F3, Col=c3(), Pk=pk(), Nrm=g.n('VertexNormalWS'))
+heat = g.n('PerInstanceCustomData', data_index=3)
+surface(g, col, heat, g.n('PerInstanceCustomData', data_index=4))
+# Same picture, plus firelight underneath in daylight.
+th = g.sensor('Thermal')
+lit = g.op('Add', g.op('Multiply', col, g.n('PerInstanceCustomData', data_index=4)), custom(g, GLOW, F3, Pk=pk(), Nrm=g.n('VertexNormalWS')))
+hot = g.n('Power', const_exponent=2.4)
+M.connect_material_expressions(heat, '', hot, 'Base')
+inv = g.n('OneMinus')
+M.connect_material_expressions(heat, '', inv, '')
+g.out(g.lerp(lit, g.lerp(hot, g.op('Multiply', inv, g.k(.55)), g.sensor('BlackHot')), th), P.MP_EMISSIVE_COLOR)
+g.done()
+
+# Flames: pale yellow at the root, orange, then deep red at the tip.
+g = G('M_Flame', shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=True, used_with_instanced_static_meshes=True)
+h_ = g.n('ComponentMask', r=True, g=False, b=False, a=False)
+vc, pw = vcol(g)
+M.connect_material_expressions(pw, '', h_, '')
+ramp = custom(g, 'float3 c = lerp(float3(1,.78,.28), float3(1,.30,.035), smoothstep(.02,.45,H)); c = lerp(c, float3(.42,.035,.006), smoothstep(.45,1,H)); return c * G * lerp(1.15, .55, H);', F3, H=h_, G=g.n('PerInstanceCustomData', data_index=4))
+g.out(g.lerp(ramp, g.lerp(g.k(1.), g.k(.0), g.sensor('BlackHot')), g.sensor('Thermal')), P.MP_EMISSIVE_COLOR)
+g.done()
+
+F2 = u.CustomMaterialOutputType.CMOT_FLOAT2
+def bend(g, code):
+    """Clear air that shifts the picture behind it. Offsets are fractions of the screen."""
+    g.m.set_editor_property('refraction_method', u.RefractionMode.RM_2D_OFFSET)
+    g.out(custom(g, code, F2, N=g.n('VertexNormalWS'), V=g.n('CameraVectorWS'), WP=world_pos(g), T=g.n('Time'), S=g.n('PerInstanceCustomData', data_index=3)), P.MP_REFRACTION)
+
+# Shockwave ring on the ground: thin white edge, strong bend.
+g = G('M_Shock', shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=True,
+      blend_mode=u.BlendMode.BLEND_TRANSLUCENT, used_with_instanced_static_meshes=True)
+g.out(g.n('PerInstanceCustomData3Vector', data_index=0), P.MP_EMISSIVE_COLOR)
+g.out(g.op('Multiply', g.n('PerInstanceCustomData', data_index=3), g.k(.6)), P.MP_OPACITY)
+bend(g, 'float3 n = mul(normalize(N), (float3x3)ResolvedView.TranslatedWorldToView); return float2(n.x, -n.y) * .05 * S;')
+g.done()
+
+# Pressure dome: a clear bubble whose rim bends the picture behind it.
+g = G('M_ShockDome', shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=False,
+      blend_mode=u.BlendMode.BLEND_TRANSLUCENT, used_with_instanced_static_meshes=True)
+g.out(g.n('PerInstanceCustomData3Vector', data_index=0), P.MP_EMISSIVE_COLOR)
+g.out(g.op('Multiply', g.op('Multiply', g.n('Fresnel', exponent=3.5), g.n('PerInstanceCustomData', data_index=3)), g.k(.22)), P.MP_OPACITY)
+bend(g, 'float3 n = mul(normalize(N), (float3x3)ResolvedView.TranslatedWorldToView); float f = 1 - saturate(dot(normalize(N), V)); return float2(n.x, -n.y) * f * f * .085 * S;')
+g.done()
+
+# Heat haze: rising ripples, fading out towards the edge of the patch.
+g = G('M_Haze', shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=False,
+      blend_mode=u.BlendMode.BLEND_TRANSLUCENT, used_with_instanced_static_meshes=True)
+g.out(g.k(0.), P.MP_EMISSIVE_COLOR)
+g.out(g.k(.002), P.MP_OPACITY)
+bend(g, 'float m = saturate(dot(normalize(N), V)); m = m * m; float a = WP.z * .021 - T * 9; float2 w = float2(sin(a + sin(WP.x * .017 + T * 2.3) * 2.1) + .6 * sin(a * 2.3 + WP.y * .031), .7 * sin(a * 1.37 + WP.x * .023 + T * 3.1)); return w * m * .0065 * S;')
+g.done()
+
+bad = [n for n in ('MPC_Sensor', 'M_Inst', 'M_Param', 'M_Char', 'M_Vert', 'M_Water', 'M_Sky', 'M_Shock', 'M_ShockDome', 'M_Puff', 'M_Flame', 'M_Haze') if not A.does_asset_exist(f'{DIR}/{n}')]
+assert not bad, bad
+if not A.does_asset_exist('/Game/Maps/Training'):
+    ok = u.get_editor_subsystem(u.LevelEditorSubsystem).new_level('/Game/Maps/Training')
+    u.log(f'ZVA map {ok}')
+    u.get_editor_subsystem(u.LevelEditorSubsystem).save_current_level()
+u.log('ZVA_ASSETS_DONE')

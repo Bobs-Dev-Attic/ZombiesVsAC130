@@ -1,0 +1,86 @@
+#pragma once
+#include "GameFramework/Actor.h"
+#include "ZvACommon.h"
+#include "ZvATerrain.h"
+#include "ZvAFx.generated.h"
+
+class UPointLightComponent;
+
+/** Low-poly particles, shock rings and light flashes, all drawn as instances. */
+UCLASS()
+class AZvAFx : public AActor
+{
+	GENERATED_BODY()
+public:
+	AZvAFx();
+	void Setup();
+	virtual void Tick(float Dt) override;
+
+	void Explosion(const FVector& P, EZvAWeapon W, EZvASurf Surf, bool bGround, float Scale = 1.f);
+	void Dust(const FVector& P, double Size, const FLinearColor& Col);
+	void Muzzle(const FVector& P, const FVector& Dir, EZvAWeapon W);
+	/** Blood and flesh. Drops leave stains where they land. */
+	void Gore(const FVector& P, const FVector& Vel, int32 Meat, int32 Drops);
+	void BloodPuff(const FVector& P);
+	void Shard(const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col, float Mass = 0, uint8 Mat = 0);
+	void Shards(const FVector& P, const FVector& Vel, const FLinearColor& Col, bool bSplinter, int32 Count);
+	void Glass(const FVector& P, const FVector& Out);
+	void Leaves(const FVector& P, const FVector& Vel, const FLinearColor& Col, int32 Count);
+	void Splash(const FVector& P, float Size);
+	void Streak(const FVector& A, const FVector& B, float Width, const FLinearColor& Col, float Glow, float Life = 0.f);
+	void SmokePuff(const FVector& P, const FLinearColor& Col, double Size);
+	/** Keeps smoke and flame coming from a spot. */
+	void AddFire(const FVector& P, float Size, float Seconds, int32 Building = -1, int32 Block = -1);
+	/** Thin twisting smoke and embers from something that has nearly burnt out. */
+	void AddSmolder(const FVector& P, float Size, float Seconds);
+	/** Draws a few tongues of flame for this frame only. */
+	void Flames(const FVector& P, float Size, int32 Count, float Seed);
+	/** Dust pushed out along the ground by something huge landing. */
+	void Rumble(const FVector& P, float Size, const FLinearColor& Col);
+	/** A patch of hot air that bends what is behind it. */
+	void Haze(const FVector& P, const FVector& V, float S0, float S1, float Life, float Strength);
+	int32 LiveFires() const { return Fires.Num(); }
+	int32 LiveSmolders() const { return Smolders.Num(); }
+	int32 LiveParticles() const { return Parts.Num(); }
+
+private:
+	struct FPart
+	{
+		FVector P, V;
+		FQuat Q = FQuat::Identity;
+		FVector Spin = FVector::ZeroVector;
+		FVector Shape = FVector::OneVector;
+		float S0 = 0, S1 = 0, Age = 0, Life = 1, Drag = 0, Grav = 0;
+		FLinearColor C0, C1;
+		FLinearColor Under = FLinearColor::Black; // colour of the underside, so smoke and fire shade from hot to dark
+		float UnderGlow = 0, Swirl = 0, Turn = 0;
+		bool bRing = false; // rolls round a smoke ring instead of flying free
+		FVector Hub = FVector::ZeroVector;
+		float Mass = 0;
+		uint8 Mat = 0;
+		float G0 = 0, G1 = 0, H0 = 0, H1 = .2f;
+		bool bCube = false;
+		uint8 Trail = 0;   // 1 smoke, 2 blood
+		bool bStain = false, bLanded = false;
+	};
+	struct FRing { FVector P; double Max; float Speed, Age, Alpha; FLinearColor Col; bool bDome; };
+	struct FLine { FVector A, B; float Width, Glow, Life; FLinearColor Col; };
+	struct FFireSpot { FVector P; float Size, Left, Total, Next, Bite, Seed; int32 B, I; };
+	struct FSmolder { FVector P; float Size, Left, Total, Next, Seed; };
+	struct FHaze { FVector P, V; float S0, S1, Age, Life, Strength; };
+	TArray<FPart> Parts;
+	TArray<FRing> Rings;
+	TArray<FLine> Lines;
+	TArray<FFireSpot> Fires;
+	TArray<FSmolder> Smolders;
+	TArray<FHaze> Hazes;
+	FZvAInstances Puffs, Chunks, RingInst, DomeInst, FlameInst, HazeInst;
+	double Clock = 0;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lights;
+	TArray<float> LightPeak, LightAge;
+	int32 NextLight = 0;
+	FPart& Last() { return Parts.Last(); }
+	void Puff(const FVector& P, const FVector& V, float S0, float S1, float Life, FLinearColor C0, FLinearColor C1, float Glow, float Heat, float Drag, float Grav);
+	void Chunk(const FVector& P, const FVector& V, const FVector& Shape, float Life, FLinearColor C, float Glow, bool bTrail);
+	void Flash(const FVector& P, float Intensity, float Radius);
+};

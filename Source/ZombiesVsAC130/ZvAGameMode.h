@@ -1,0 +1,60 @@
+#pragma once
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
+#include "ZvAGameMode.generated.h"
+
+class AZvAWorld; class AZvAFx; class AZvAUnits; class AZvACombat; class AZvAGunship; class AZvAMission; class AZvARides; class UZvAAudio;
+
+UCLASS()
+class AZvAPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+public:
+	AZvAPlayerController();
+	virtual void PlayerTick(float Dt) override;
+private:
+	void MenuTest();
+};
+
+/** Builds everything at start-up and holds the parts together. */
+UCLASS()
+class AZvAGameMode : public AGameModeBase
+{
+	GENERATED_BODY()
+public:
+	AZvAGameMode();
+	static AZvAGameMode* Get(const UObject* Ctx);
+	virtual void Tick(float Dt) override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
+	void Sound(const TCHAR* Name, float Volume = 1.f, float Pitch = 1.f, float Delay = 0.f);
+
+	UPROPERTY() TObjectPtr<AZvAWorld> WorldGen;
+	UPROPERTY() TObjectPtr<AZvAFx> Fx;
+	UPROPERTY() TObjectPtr<AZvAUnits> Units;
+	UPROPERTY() TObjectPtr<AZvACombat> Combat;
+	UPROPERTY() TObjectPtr<AZvAGunship> Gunship;
+	UPROPERTY() TObjectPtr<AZvARides> Rides;
+	UPROPERTY() TObjectPtr<AZvAMission> Mission;
+	UPROPERTY() TObjectPtr<UZvAAudio> Audio;
+	bool bReady = false;
+	bool IsLeaving() const { return Leaving > 0; }
+	/** Rebuilds the world from scratch, then starts a mission in it (or shows the menu for -1). */
+	void Restart(int32 InMission, int32 Phase = 0);
+	virtual void InitGame(const FString& Map, const FString& Options, FString& Error) override;
+private:
+	int32 StartMission = -1, StartPhase = 0, Leaving = 0;
+	FString NextOptions;
+	void Boot(APlayerController* PC);
+	void TestHooks(float Dt);
+	float ShotEvery = 0, ShotIn = 0, QuitAt = 0, Clock = 0;
+	double WorstMs = 0, SumMs = 0;
+	int32 Frames = 0, Shot = 0, SlowFrames = 0;
+	bool bCinematic = false;
+	void Demo(float Dt);
+	UPROPERTY() TObjectPtr<class ACameraActor> DemoCam;
+	bool bDemo = false;
+	float DemoTime = 0;
+	int32 DemoB = -1, DemoN = -1;
+	FVector DemoP = FVector::ZeroVector;
+	FIntVector4 DemoCount = FIntVector4(0, 0, 0, 0);
+};

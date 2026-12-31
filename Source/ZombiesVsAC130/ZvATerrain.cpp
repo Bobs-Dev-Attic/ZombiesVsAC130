@@ -1,0 +1,528 @@
+#include "ZvATerrain.h"
+#include "ZvAFx.h"
+#include "ZvAGameMode.h"
+#include "ZvAUnits.h"
+#include "ZvAWorld.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "ProceduralMeshComponent.h"
+
+static constexpr int32 FN = AZvATerrain::N * AZvATerrain::Sub, MaxDecals = 900;
+static constexpr double Fine = AZvATerrain::Cell / AZvATerrain::Sub, PaveCell = 2 * M;
+static constexpr int32 PaveN = 640;
+static const FLinearColor Asphalt(.105f, .108f, .115f);
+enum { DeadTree, Pine, Boulder, Bush };
+
+static double Noise(double X, double Y, double Metres) { return FMath::PerlinNoise2D(FVector2D(X, Y) / (Metres * M)); }
+static double Smooth(double A, double B, double V) { return FMath::SmoothStep(A, B, V); }
+
+struct FLake { double X, Y, R; };
+static const FLake Lakes[] = {{-345 * M, -300 * M, 92 * M}, {150 * M, 415 * M, 46 * M}, {330 * M, -230 * M, 58 * M}};
+
+AZvATerrain::AZvATerrain()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Movable);
+}
+
+AZvATerrain::FCraterSpec AZvATerrain::CraterFor(EZvASurf S, EZvAWeapon W)
+{
+	if (W == EZvAWeapon::Gun25) return {0, 0};
+	const bool b = W == EZvAWeapon::Gun105;
+	switch (S)
+	{
+	case EZvASurf::Sand: return b ? FCraterSpec{9.0 * M, 2.1 * M} : FCraterSpec{3.1 * M, .75 * M};
+	case EZvASurf::Rock: return b ? FCraterSpec{4.2 * M, 1.1 * M} : FCraterSpec{1.6 * M, .4 * M};
+	case EZvASurf::Snow: return b ? FCraterSpec{10.5 * M, 2.3 * M} : FCraterSpec{3.8 * M, .95 * M};
+	case EZvASurf::Cement: return b ? FCraterSpec{5.6 * M, 1.8 * M} : FCraterSpec{2.0 * M, .6 * M};
+	case EZvASurf::Water: return b ? FCraterSpec{6.0 * M, .6 * M} : FCraterSpec{0, 0};
+	default: return b ? FCraterSpec{7.6 * M, 2.8 * M} : FCraterSpec{2.7 * M, .95 * M};
+	}
+}
+
+/** Land before water is cut into it. Flat at the shelter and range, gentle in town, broken country outside. */
+double AZvATerrain::Raw(double X, double Y) const
+{
+	const double Edge = FMath::Max(FMath::Abs(X), FMath::Abs(Y)), Wild = Smooth(225 * M, 330 * M, Edge);
+	double H = Noise(X + 7000, Y - 3000, 210) * 5.5 * M;
+	H += Wild * (Noise(X, Y, 150) * 17 * M + Noise(X, Y, 52) * 6 * M);
+	// A cliff line south of town and a lower one to the north-east.
+	H += Smooth(0, 8 * M, Y - (300 * M + 34 * M * FMath::Sin(X / (70 * M)))) * 14 * M;
+	H += Smooth(0, 9 * M, (X * .5 - Y * .86) - (345 * M + 22 * M * FMath::Sin((X + Y) / (60 * M)))) * 10 * M;
+	H += Smooth(600 * M, 1300 * M, FMath::Sqrt(X * X + Y * Y)) * (Noise(X, Y, 420) * .7 + Noise(X, Y, 150) * .3 + .45) * 130 * M;
+	H *= Smooth(56 * M, 105 * M, FMath::Sqrt(X * X + Y * Y));
+	const double Rg = FMath::Sqrt(FMath::Square(X - AZvAWorld::RangeX) + Y * Y);
+	return H * Smooth(108 * M, 165 * M, Rg);
+}
+
+double AZvATerrain::StreamX(double Y) const
+{
+	return -160 * M + 11 * M * FMath::Sin(Y / (46 * M)) + Smooth(230 * M, 420 * M, FMath::Abs(Y)) * 46 * M * FMath::Sin(Y / (95 * M));
+}
+
+double AZvATerrain::StreamDistance(double X, double Y) const { return FMath::Abs(X - StreamX(Y)); }
+
+double AZvATerrain::StreamLevel(double Y) const
+{
+	return StreamLvl[FMath::Clamp(FMath::FloorToInt32((Y + Half) / Cell), 0, N - 1)];
+}
+
+double AZvATerrain::Shaped(double X, double Y) const
+{
+	double H = Raw(X, Y);
+	if (FMath::Abs(Y) < Half + 100 * M)
+	{
+		const double D = StreamDistance(X, Y), L = StreamLevel(Y);
+		if (D < 17 * M) H = FMath::Lerp(L - 1.35 * M, FMath::Max(H, L + .9 * M), Smooth(5 * M, 14 * M, D));
+	}
+	for (const FLake& K : Lakes)
+	{
+		const double Dx = X - K.X, Dy = Y - K.Y, R = K.R * (1 + .14 * FMath::Sin(FMath::Atan2(Dy, Dx) * 3 + K.X));
+		const double D = FMath::Sqrt(Dx * Dx + Dy * Dy);
+		if (D > R * 1.6) continue;
+		const double L = Raw(K.X, K.Y) - 1.5 * M;
+		H = D < R ? L - .2 * M - 6.5 * M * (1 - FMath::Square(D / R)) : FMath::Lerp(L + .7 * M, H, Smooth(R, R * 1.6, D));
+	}
+	return H;
+}
+
+double AZvATerrain::CoarseAt(double X, double Y) const
+{
+	const double GX = (X + Half) / Cell, GY = (Y + Half) / Cell;
+	const int32 I = FMath::FloorToInt32(GX), J = FMath::FloorToInt32(GY);
+	if (I < 0 || J < 0 || I >= N || J >= N) return Raw(X, Y);
+	const double U = GX - I, V = GY - J;
+	const double A = Base[J * (N + 1) + I], B = Base[J * (N + 1) + I + 1], C = Base[(J + 1) * (N + 1) + I + 1], D = Base[(J + 1) * (N + 1) + I];
+	return U >= V ? A + U * (B - A) + V * (C - B) : A + U * (C - D) + V * (D - A);
+}
+
+double AZvATerrain::HeightAt(double X, double Y) const
+{
+	const double H = CoarseAt(X, Y);
+	const double GX = (X + Half) / Fine, GY = (Y + Half) / Fine;
+	const int32 I = FMath::FloorToInt32(GX), J = FMath::FloorToInt32(GY);
+	if (I < 0 || J < 0 || I >= FN || J >= FN || !Refined[(J / Sub) * N + I / Sub]) return H;
+	const double U = GX - I, V = GY - J;
+	return H + FMath::BiLerp((double)FineDig(I, J), (double)FineDig(I + 1, J), (double)FineDig(I, J + 1), (double)FineDig(I + 1, J + 1), U, V);
+}
+
+FVector AZvATerrain::NormalAt(double X, double Y) const
+{
+	const double E = 1.5 * M;
+	return FVector(HeightAt(X - E, Y) - HeightAt(X + E, Y), HeightAt(X, Y - E) - HeightAt(X, Y + E), 2 * E).GetSafeNormal();
+}
+
+double AZvATerrain::WaterAt(double X, double Y) const
+{
+	const int32 I = FMath::FloorToInt32((X + Half) / Cell), J = FMath::FloorToInt32((Y + Half) / Cell);
+	if (I < 0 || J < 0 || I >= N || J >= N) return NoWater;
+	const double L = WaterLvl[J * N + I];
+	return L > HeightAt(X, Y) + 5 ? L : NoWater;
+}
+
+EZvASurf AZvATerrain::SurfaceAt(const FVector& P) const
+{
+	if (WaterAt(P.X, P.Y) > NoWater) return EZvASurf::Water;
+	const int32 I = FMath::FloorToInt32((P.X + Half) / Cell), J = FMath::FloorToInt32((P.Y + Half) / Cell);
+	if (I < 0 || J < 0 || I >= N || J >= N) return EZvASurf::Grass;
+	const int32 A = FMath::Clamp(FMath::FloorToInt32((P.X + Half) / PaveCell), 0, PaveN - 1), B = FMath::Clamp(FMath::FloorToInt32((P.Y + Half) / PaveCell), 0, PaveN - 1);
+	return Paved[B * PaveN + A] ? EZvASurf::Cement : (EZvASurf)CellSurf[J * N + I];
+}
+
+bool AZvATerrain::IsImpassable(double X, double Y) const
+{
+	const double W = WaterAt(X, Y);
+	return (W > NoWater && W - HeightAt(X, Y) > 1.9 * M) || NormalAt(X, Y).Z < .62;
+}
+
+int32 AZvATerrain::AddInst(UInstancedStaticMeshComponent* C, const FTransform& T, const FLinearColor& Col, float Heat, float Pattern)
+{
+	const int32 I = C->AddInstance(T, true);
+	const float D[] = {Col.R, Col.G, Col.B, Heat, 0.f, Pattern};
+	C->SetCustomData(I, MakeArrayView(D), false);
+	return I;
+}
+
+void AZvATerrain::Generate()
+{
+	// The stream only ever steps down as it runs south.
+	double Lvl = 1e9;
+	StreamLvl.SetNum(N);
+	for (int32 j = 0; j < N; ++j)
+	{
+		const double Y = -Half + (j + .5) * Cell;
+		StreamLvl[j] = Lvl = FMath::Min(Lvl, FMath::FloorToDouble((Raw(StreamX(Y), Y) - 2.0 * M) / (1.2 * M)) * 1.2 * M);
+	}
+	Base.SetNum((N + 1) * (N + 1));
+	for (int32 j = 0; j <= N; ++j) for (int32 i = 0; i <= N; ++i) Base[j * (N + 1) + i] = Shaped(-Half + i * Cell, -Half + j * Cell);
+	Dig.Init(0, (FN + 1) * (FN + 1));
+	Refined.Init(false, N * N);
+	Paved.Init(false, PaveN * PaveN);
+	WaterLvl.Init(NoWater, N * N);
+	CellSurf.Init(0, N * N);
+	for (int32 j = 0; j < N; ++j)
+		for (int32 i = 0; i < N; ++i)
+		{
+			const double X = -Half + (i + .5) * Cell, Y = -Half + (j + .5) * Cell, H = CoarseAt(X, Y);
+			double L = NoWater;
+			if (StreamDistance(X, Y) < 15 * M) L = StreamLvl[j];
+			for (const FLake& K : Lakes) if (FVector2D(X - K.X, Y - K.Y).Size() < K.R * 1.25) L = Raw(K.X, K.Y) - 1.5 * M;
+			WaterLvl[j * N + i] = L;
+			const double Slope = FVector2D(CoarseAt(X + Cell, Y) - CoarseAt(X - Cell, Y), CoarseAt(X, Y + Cell) - CoarseAt(X, Y - Cell)).Size() / (2 * Cell);
+			EZvASurf S = Noise(X, Y, 60) + Noise(X, Y, 19) * .4 > .02 ? EZvASurf::Grass : EZvASurf::Dirt;
+			if (Y < -165 * M + Noise(X, Y, 90) * 60 * M) S = EZvASurf::Snow;
+			if (FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
+			if (L > NoWater && H < L + 1.0 * M) S = EZvASurf::Sand;
+			if (Slope > .72) S = EZvASurf::Rock;
+			CellSurf[j * N + i] = (uint8)S;
+		}
+
+	UMaterialInterface* Inst = ZvAMaterial(TEXT("M_Inst"));
+	TileIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, false);
+	FZvASoup Disc;
+	Disc.Frustum(FVector(0, 0, -14), FVector(0, 0, 5), 100, 84, 8, FLinearColor::White);
+	DecalIsm = FZvAInstances::MakeComponent(this, Disc.Build(this, Inst), Inst, false, false);
+
+	UMaterialInterface* Vert = ZvAMaterial(TEXT("M_Vert"));
+	const int32 C = N / ChunkCells;
+	for (int32 y = 0; y < C; ++y)
+		for (int32 x = 0; x < C; ++x)
+		{
+			UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(this);
+			P->SetupAttachment(RootComponent);
+			P->bUseAsyncCooking = true;
+			P->SetCollisionProfileName(TEXT("BlockAll"));
+			P->SetCastShadow(true);
+			P->SetMaterial(0, Vert);
+			P->RegisterComponent();
+			Chunks.Add(P);
+			BuildChunk(x, y);
+		}
+	BuildFar();
+	BuildWater();
+	BuildPlants();
+}
+
+FLinearColor AZvATerrain::SurfColor(EZvASurf S, int32 X, int32 Y) const
+{
+	const float J = .9f + .2f * FMath::Frac(FMath::Sin(X * 12.9898f + Y * 78.233f) * 43758.547f);
+	switch (S)
+	{
+	case EZvASurf::Grass: return FLinearColor(.165f, .19f, .095f) * J;
+	case EZvASurf::Sand: return FLinearColor(.40f, .33f, .22f) * J;
+	case EZvASurf::Rock: return FLinearColor(.215f, .20f, .185f) * J;
+	case EZvASurf::Snow: return FLinearColor(.62f, .66f, .72f) * (.95f + .05f * J);
+	default: return FLinearColor(.24f, .185f, .125f) * J;
+	}
+}
+
+void AZvATerrain::BuildChunk(int32 CX, int32 CY)
+{
+	FZvATimer Timer(TEXT("ground chunk"));
+	TArray<FVector> V, Nm;
+	TArray<int32> Ix;
+	TArray<FVector2D> Uv;
+	TArray<FLinearColor> Cl;
+	auto Tri = [&](const FVector& A, const FVector& B, const FVector& C, const FLinearColor& Col)
+	{
+		FVector Nn = (B - C) ^ (A - C);
+		const bool bUp = Nn.Z > 0;
+		Nn = (bUp ? Nn : -Nn).GetSafeNormal();
+		for (const FVector& P : {A, bUp ? B : C, bUp ? C : B}) { Ix.Add(V.Num()); V.Add(P); Nm.Add(Nn); Uv.Add(FVector2D::ZeroVector); Cl.Add(Col); }
+	};
+	for (int32 j = CY * ChunkCells; j < (CY + 1) * ChunkCells; ++j)
+		for (int32 i = CX * ChunkCells; i < (CX + 1) * ChunkCells; ++i)
+		{
+			const EZvASurf S = (EZvASurf)CellSurf[j * N + i];
+			if (!Refined[j * N + i])
+			{
+				auto P = [&](int32 a, int32 b) { return FVector(-Half + a * Cell, -Half + b * Cell, Base[b * (N + 1) + a]); };
+				Tri(P(i, j), P(i + 1, j), P(i + 1, j + 1), SurfColor(S, i * 2, j));
+				Tri(P(i, j), P(i + 1, j + 1), P(i, j + 1), SurfColor(S, i * 2 + 1, j));
+				continue;
+			}
+			for (int32 b = j * Sub; b < (j + 1) * Sub; ++b)
+				for (int32 a = i * Sub; a < (i + 1) * Sub; ++a)
+				{
+					auto P = [&](int32 x, int32 y)
+					{
+						// Nudge inside the cell so the coarse lookup never slips to a neighbour.
+						const double X = -Half + x * Fine, Y = -Half + y * Fine;
+						const double IX = FMath::Clamp(X, -Half + i * Cell + .01, -Half + (i + 1) * Cell - .01), IY = FMath::Clamp(Y, -Half + j * Cell + .01, -Half + (j + 1) * Cell - .01);
+						return FVector(X, Y, CoarseAt(IX, IY) + FineDig(x, y));
+					};
+					const float D = (FineDig(a, b) + FineDig(a + 1, b) + FineDig(a, b + 1) + FineDig(a + 1, b + 1)) / 4;
+					// Topsoil gives way to darker earth, then burnt earth at the bottom.
+					FLinearColor Top = SurfColor(S, a, b), Soil = S == EZvASurf::Sand ? FLinearColor(.25f, .19f, .12f) : S == EZvASurf::Rock ? FLinearColor(.13f, .125f, .12f) : FLinearColor(.105f, .072f, .045f);
+					const float K = FMath::Clamp(D < 0 ? -D / 55.f : D / 26.f, 0.f, 1.f);
+					FLinearColor Col = FMath::Lerp(Top, D < 0 ? Soil : FMath::Lerp(Soil, Top, S == EZvASurf::Snow ? .55f : .25f), K);
+					Col = FMath::Lerp(Col, FLinearColor(.03f, .027f, .025f), FMath::Clamp((-D - 110) / 130.f, 0.f, .75f)) * (.88f + .24f * FMath::Frac(FMath::Sin(a * 5.31f + b * 17.7f) * 9173.f));
+					Tri(P(a, b), P(a + 1, b), P(a + 1, b + 1), Col);
+					Tri(P(a, b), P(a + 1, b + 1), P(a, b + 1), Col * .96f);
+				}
+		}
+	Chunks[CY * (N / ChunkCells) + CX]->CreateMeshSection_LinearColor(0, V, Ix, Nm, Uv, Cl, TArray<FProcMeshTangent>(), true, true);
+}
+
+void AZvATerrain::BuildFar()
+{
+	FZvASoup S;
+	const int32 K = 96;
+	const double Step = 60 * M, O = -K / 2 * Step;
+	auto P = [&](int32 i, int32 j)
+	{
+		const double X = O + i * Step, Y = O + j * Step;
+		// Tucked under the detailed ground where the two overlap.
+		return FVector(X, Y, Raw(X, Y) - (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) < Half ? 60 * M : 0));
+	};
+	for (int32 i = 0; i < K; ++i)
+		for (int32 j = 0; j < K; ++j)
+		{
+			const FVector A = P(i, j), B = P(i + 1, j), C = P(i + 1, j + 1), D = P(i, j + 1);
+			const EZvASurf Sf = A.Y < -170 * M || A.Z > 62 * M ? EZvASurf::Snow : Noise(A.X, A.Y, 200) > 0 ? EZvASurf::Grass : EZvASurf::Dirt;
+			S.Tri(A, B, C, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2, j));
+			S.Tri(A, C, D, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2 + 1, j));
+		}
+	UStaticMeshComponent* T = NewObject<UStaticMeshComponent>(this);
+	T->SetupAttachment(RootComponent);
+	T->SetStaticMesh(S.Build(this, ZvAMaterial(TEXT("M_Vert"))));
+	T->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	T->SetCastShadow(false);
+	T->RegisterComponent();
+}
+
+void AZvATerrain::BuildWater()
+{
+	FZvASoup S;
+	auto Lv = [&](int32 i, int32 j) { return i < 0 || j < 0 || i >= N || j >= N ? NoWater : (double)WaterLvl[j * N + i]; };
+	auto Wet = [&](int32 i, int32 j)
+	{
+		const double L = Lv(i, j);
+		if (L <= NoWater) return false;
+		return Base[j * (N + 1) + i] < L || Base[j * (N + 1) + i + 1] < L || Base[(j + 1) * (N + 1) + i] < L || Base[(j + 1) * (N + 1) + i + 1] < L;
+	};
+	for (int32 j = 0; j < N; ++j)
+		for (int32 i = 0; i < N; ++i)
+		{
+			if (!Wet(i, j)) continue;
+			const double L = Lv(i, j), X = -Half + i * Cell, Y = -Half + j * Cell;
+			const float Deep = FMath::Clamp((float)((L - CoarseAt(X + Cell / 2, Y + Cell / 2)) / (4 * M)), 0.f, 1.f);
+			const FLinearColor Col = FMath::Lerp(FLinearColor(.12f, .25f, .24f), FLinearColor(.025f, .085f, .12f), Deep) * Rng.FRandRange(.92f, 1.1f);
+			const FVector A(X, Y, L), B(X + Cell, Y, L), C(X + Cell, Y + Cell, L), D(X, Y + Cell, L), In(X, Y, L - 1e5);
+			S.Tri(A, B, C, In, Col);
+			S.Tri(A, C, D, In, Col * 1.05f);
+			const double Next = Lv(i, j + 1);
+			if (Next > NoWater && Next < L - 10 && Wet(i, j + 1)) // little falls where the stream steps down
+				S.Quad(D, C, C + FVector(0, 60, Next - L), D + FVector(0, 60, Next - L), FVector(X, Y, L - 100), FLinearColor(.62f, .70f, .72f));
+		}
+	UStaticMeshComponent* T = NewObject<UStaticMeshComponent>(this);
+	T->SetupAttachment(RootComponent);
+	T->SetStaticMesh(S.Build(this, ZvAMaterial(TEXT("M_Water"))));
+	T->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	T->SetCastShadow(false);
+	T->RegisterComponent();
+}
+
+void AZvATerrain::Pave(const FVector2D& From, const FVector2D& To, double Width, double TileLen, const FLinearColor& Col)
+{
+	const FVector2D D = (To - From).GetSafeNormal(), S(-D.Y, D.X);
+	const double Len = (To - From).Size();
+	const int32 NL = FMath::RoundToInt32(Len / TileLen), NW = FMath::Max(1, FMath::RoundToInt32(Width / TileLen));
+	const double TW = Width / NW;
+	auto Bit = [](double V) { return FMath::Clamp(FMath::FloorToInt32((V + Half) / PaveCell), 0, PaveN - 1); };
+	for (int32 a = 0; a < NL; ++a)
+		for (int32 b = 0; b < NW; ++b)
+		{
+			const FVector2D P = From + D * ((a + .5) * TileLen) + S * ((b + .5) * TW - Width / 2);
+			if (Paved[Bit(P.Y) * PaveN + Bit(P.X)] || StreamDistance(P.X, P.Y) < 15 * M || WaterAt(P.X, P.Y) > NoWater) continue;
+			const FQuat Q = FRotationMatrix::MakeFromZX(NormalAt(P.X, P.Y), FVector(D, 0)).ToQuat();
+			const FVector C(P.X, P.Y, HeightAt(P.X, P.Y) - 8), Sz(TileLen + 6, TW + 6, 44);
+			const FLinearColor K = Col * Rng.FRandRange(.88f, 1.1f);
+			Tiles.Add({C, Sz, Q, K, AddInst(TileIsm, FTransform(Q, C, Sz / 100.0), K, .22f, 6), true, false});
+			for (double x = -TileLen / 2 + 50; x < TileLen / 2; x += M)
+				for (double y = -TW / 2 + 50; y < TW / 2; y += M) { const FVector2D G = P + D * x + S * y; Paved[Bit(G.Y) * PaveN + Bit(G.X)] = true; }
+		}
+}
+
+void AZvATerrain::PaintMark(const FVector& P, const FVector& Size, double Yaw, const FLinearColor& Col)
+{
+	if (StreamDistance(P.X, P.Y) < 15 * M) return;
+	const FQuat Q = FRotationMatrix::MakeFromZX(NormalAt(P.X, P.Y), FRotator(0, Yaw, 0).Vector()).ToQuat();
+	const FVector C(P.X, P.Y, HeightAt(P.X, P.Y) + P.Z);
+	Tiles.Add({C, Size, Q, Col, AddInst(TileIsm, FTransform(Q, C, Size / 100.0), Col, .19f), true, true});
+}
+
+double AZvATerrain::DeepestDig() const { float D = 0; for (float V : Dig) D = FMath::Min(D, V); return -D; }
+
+EZvASurf AZvATerrain::Crater(const FVector& P, EZvAWeapon W, float Scale)
+{
+	const EZvASurf S = SurfaceAt(P);
+	FCraterSpec K = CraterFor(S, W);
+	K.Depth *= Scale;
+	K.Radius *= FMath::Sqrt(Scale);
+	if (K.Radius <= 0 || P.Size2D() < 22 * M) return S;
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+
+	// Pavement breaks into slabs: gone in the middle, heaved up around the edge.
+	for (FTile& T : Tiles)
+	{
+		const double D = FVector::Dist2D(T.P, P);
+		if (!T.bAlive || D > K.Radius * 2.1 + 3 * M) continue;
+		FVector Away = (T.P - P).GetSafeNormal2D();
+		if (D < K.Radius + (T.bMark ? 1.5 * M : .6 * M))
+		{
+			T.bAlive = false;
+			TileIsm->UpdateInstanceTransform(T.Inst, FTransform(FQuat::Identity, FVector(0, 0, -300000), FVector(.01)), true, true, true);
+			if (T.bMark) continue;
+			++TilesBroken;
+			const int32 Np = W == EZvAWeapon::Gun105 ? 4 : 3;
+			for (int32 n = 0; n < Np; ++n)
+				G->WorldGen->SpawnDebris(EZvAMat::Concrete, FTransform(FRotator(Rng.FRandRange(-30.f, 30.f), Rng.FRandRange(0.f, 360.f), 0), T.P + FVector(Rng.FRandRange(-150.f, 150.f), Rng.FRandRange(-150.f, 150.f), 60)),
+					FVector(Rng.FRandRange(90.f, 210.f), Rng.FRandRange(70.f, 160.f), 34), (Away * Rng.FRandRange(.3f, 1.f) + FVector(0, 0, Rng.FRandRange(.6f, 1.3f))) * (W == EZvAWeapon::Gun105 ? 1250 : 620), T.Col * 1.35f);
+		}
+		else if (!T.bMark)
+		{
+			const double F = 1 - (D - K.Radius) / (K.Radius * 1.1 + 3 * M);
+			T.Q = FQuat(FVector::UpVector ^ Away, -FMath::DegreesToRadians(F * Rng.FRandRange(8.f, 26.f))) * T.Q;
+			T.P.Z += F * 42;
+			T.Col *= .82f;
+			TileIsm->UpdateInstanceTransform(T.Inst, FTransform(T.Q, T.P, T.Size / 100.0), true, true, true);
+			const float C[] = {T.Col.R, T.Col.G, T.Col.B, .32f, 0.f, 6.f};
+			TileIsm->SetCustomData(T.Inst, MakeArrayView(C), true);
+		}
+	}
+
+	const int32 CI = FMath::RoundToInt32((P.X + Half) / Fine), CJ = FMath::RoundToInt32((P.Y + Half) / Fine), R = FMath::CeilToInt32(K.Radius * 1.5 / Fine);
+	TSet<int32> Dirty;
+	for (int32 j = FMath::Max(1, CJ - R); j <= FMath::Min(FN - 1, CJ + R); ++j)
+		for (int32 i = FMath::Max(1, CI - R); i <= FMath::Min(FN - 1, CI + R); ++i)
+		{
+			const double T = FVector2D(-Half + i * Fine - P.X, -Half + j * Fine - P.Y).Size() / K.Radius * Rng.FRandRange(.9f, 1.1f);
+			if (T >= 1.5) continue;
+			float& D = Dig[j * (FN + 1) + i];
+			// Hits on an old crater deepen it less and less.
+			if (T < 1) D = FMath::Max(D - K.Depth * (1 - T * T) * FMath::Clamp(1 + D / (K.Depth * 2.2), .15, 1.0), -5.0 * M);
+			else D += K.Depth * .24 * FMath::Sin((1.5 - T) * 2 * UE_DOUBLE_PI / 2) * (D < -20 ? .3 : 1);
+			for (int32 b = (j - 1) / Sub; b <= j / Sub; ++b)
+				for (int32 a = (i - 1) / Sub; a <= i / Sub; ++a)
+					if (a < N && b < N) { Refined[b * N + a] = true; Dirty.Add((b / ChunkCells) * (N / ChunkCells) + a / ChunkCells); }
+		}
+	for (int32 C : Dirty) BuildChunk(C % (N / ChunkCells), C / (N / ChunkCells));
+	++CratersDug;
+	G->WorldGen->TerrainChanged(P, K.Radius * 1.5);
+	return S;
+}
+
+void AZvATerrain::Decal(const FVector& P, double Radius, const FLinearColor& Col, float Heat)
+{
+	const double W = WaterAt(P.X, P.Y);
+	if (W > NoWater) return;
+	const FQuat Q = FRotationMatrix::MakeFromZX(NormalAt(P.X, P.Y), FMath::VRand()).ToQuat();
+	const bool bPaved = SurfaceAt(P) == EZvASurf::Cement;
+	const FTransform T(Q, FVector(P.X, P.Y, HeightAt(P.X, P.Y) + (bPaved ? 17 : 5) + NextDecal % 9), FVector(Radius / 100, Radius / 100 * Rng.FRandRange(.65f, 1.f), 1));
+	const float D[] = {Col.R, Col.G, Col.B, Heat, 0.f, 0.f};
+	int32 I = NextDecal % MaxDecals;
+	if (NextDecal < MaxDecals) I = DecalIsm->AddInstance(T, true);
+	else DecalIsm->UpdateInstanceTransform(I, T, true, true, true);
+	DecalIsm->SetCustomData(I, MakeArrayView(D), true);
+	++NextDecal;
+}
+
+void AZvATerrain::BuildPlants()
+{
+	UMaterialInterface* Inst = ZvAMaterial(TEXT("M_Inst"));
+	const FLinearColor W = FLinearColor::White;
+	FZvASoup S[4];
+	S[DeadTree].Frustum(FVector(0, 0, -50), FVector(0, 0, 620), 26, 9, 5, W);
+	S[DeadTree].Frustum(FVector(0, 0, 330), FVector(190, 40, 560), 11, 4, 4, W);
+	S[DeadTree].Frustum(FVector(0, 0, 420), FVector(-130, 110, 640), 10, 3, 4, W);
+	S[DeadTree].Frustum(FVector(0, 0, 260), FVector(-60, -170, 440), 10, 3, 4, W);
+	S[Pine].Frustum(FVector(0, 0, -50), FVector(0, 0, 200), 24, 20, 5, W);
+	for (int32 k = 0; k < 3; ++k) S[Pine].Frustum(FVector(0, 0, 150 + k * 190), FVector(0, 0, 470 + k * 190), 230 - k * 60, 8, 6, W);
+	S[Boulder].Ico(FVector::ZeroVector, 100, 1, W, .22, 4);
+	S[Bush].Ico(FVector(0, 0, 40), 80, 1, W, .3, 9);
+	S[Bush].Ico(FVector(70, 30, 25), 50, 0, W, .2, 3);
+	for (int32 k = 0; k < 4; ++k) PlantIsm[k] = FZvAInstances::MakeComponent(this, S[k].Build(this, Inst), Inst, true, false);
+}
+
+void AZvATerrain::Plant(int32 Kind, const FVector2D& P, double Scale)
+{
+	const EZvASurf S = SurfaceAt(FVector(P, 0));
+	if (S == EZvASurf::Water || S == EZvASurf::Cement || (S == EZvASurf::Rock && Kind != Boulder)) return;
+	FPlant T;
+	T.P = FVector(P.X, P.Y, HeightAt(P.X, P.Y));
+	T.Kind = Kind; T.Scale = Scale; T.Yaw = Rng.FRandRange(0.f, 360.f); T.State = 0; T.T = T.Delay = 0; T.Dir = FVector::ForwardVector;
+	T.Hp = Kind == Bush ? 8 : Kind == Boulder ? 220 : 55 * Scale;
+	T.Col = Kind == DeadTree ? FLinearColor(.17f, .125f, .095f) : Kind == Pine ? FLinearColor(.075f, .125f, .06f) : Kind == Boulder ? FLinearColor(.24f, .225f, .21f) : FLinearColor(.125f, .165f, .06f);
+	if (S == EZvASurf::Snow && Kind != DeadTree) T.Col = FMath::Lerp(T.Col, FLinearColor(.55f, .6f, .66f), .45f);
+	T.Col *= Rng.FRandRange(.8f, 1.2f);
+	T.Inst = AddInst(PlantIsm[Kind], FTransform(FRotator(0, T.Yaw, 0), T.P, FVector(T.Scale)), T.Col, .2f);
+	Plants.Add(T);
+}
+
+void AZvATerrain::SetPlant(FPlant& T, const FQuat& Lean)
+{
+	PlantIsm[T.Kind]->UpdateInstanceTransform(T.Inst, FTransform(Lean * FRotator(0, T.Yaw, 0).Quaternion(), T.P, FVector(T.Scale)), true, true, true);
+}
+
+void AZvATerrain::BreakPlant(FPlant& T, const FVector& From, float Force)
+{
+	T.State = 3;
+	++PlantsBroken;
+	PlantIsm[T.Kind]->UpdateInstanceTransform(T.Inst, FTransform(FQuat::Identity, FVector(0, 0, -300000), FVector(.01)), true, true, true);
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	const FVector Away = (T.P - From).GetSafeNormal2D();
+	if (T.Kind == Bush || T.Kind == Pine) G->Fx->Leaves(T.P + FVector(0, 0, T.Kind == Pine ? 350 * T.Scale : 40), Away * Force * .5, T.Col, T.Kind == Pine ? 22 : 7);
+	if (T.Kind == Boulder)
+		for (int32 n = 0; n < 4; ++n) G->WorldGen->SpawnDebris(EZvAMat::Concrete, FTransform(FMath::VRand().Rotation(), T.P + FMath::VRand() * 60 + FVector(0, 0, 60)), FVector(70, 60, 50) * T.Scale, (Away + FVector(0, 0, .8)) * Force * .7 + FMath::VRand() * 200, T.Col);
+	else if (T.Kind != Bush)
+	{
+		for (int32 n = 0; n < 3; ++n)
+			G->WorldGen->SpawnDebris(EZvAMat::Wood, FTransform(FRotator(Rng.FRandRange(-40.f, 40.f), Rng.FRandRange(0.f, 360.f), 0), T.P + FVector(0, 0, (90 + n * 170) * T.Scale)), FVector(28, 28, 165) * T.Scale, (Away + FVector(0, 0, .7)) * Force * Rng.FRandRange(.5f, 1.f), FLinearColor(.20f, .145f, .095f));
+		Decal(T.P, 45 * T.Scale, FLinearColor(.27f, .19f, .11f), .3f); // the stump
+	}
+}
+
+void AZvATerrain::BlastPlants(const FVector& P, EZvAWeapon W)
+{
+	const FZvAWeaponSpec& S = ZvASpec(W);
+	const double Reach = W == EZvAWeapon::Gun25 ? 260 : S.LethalRadius * 1.9;
+	for (FPlant& T : Plants)
+	{
+		if (T.State >= 2 || FMath::Abs(T.P.X - P.X) > Reach || FMath::Abs(T.P.Y - P.Y) > Reach) continue;
+		const double D = FVector::Dist2D(T.P, P);
+		if (D > Reach) continue;
+		T.Hp -= S.Damage * FMath::Square(1 - D / Reach);
+		if (T.Hp <= 0 && (D < S.LethalRadius * .6 || T.Kind >= Boulder)) BreakPlant(T, P, S.Throw * .7f);
+		else if (T.State == 0 && T.Kind <= Pine && W != EZvAWeapon::Gun25 && (T.Hp <= 0 || D < S.LethalRadius * 1.5))
+		{
+			// Too far to shatter: snapped at the root and thrown over, away from the blast.
+			T.State = 1;
+			T.T = 0;
+			T.Delay = D / S.ShockSpeed;
+			T.Dir = ((T.P - P).GetSafeNormal2D() + FMath::VRand() * .2).GetSafeNormal2D();
+			if (T.Kind == Pine) AZvAGameMode::Get(this)->Fx->Leaves(T.P + FVector(0, 0, 300 * T.Scale), T.Dir * 500, T.Col, 6);
+		}
+		else if (T.State == 0 && T.Kind == Bush) { T.Col *= .4f; const float C[] = {T.Col.R, T.Col.G, T.Col.B, .4f, 0.f, 0.f}; PlantIsm[Bush]->SetCustomData(T.Inst, MakeArrayView(C), true); }
+	}
+}
+
+void AZvATerrain::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	for (FPlant& T : Plants)
+	{
+		if (T.State != 1 || (T.Delay -= Dt) > 0) continue;
+		T.T += Dt;
+		const double A = FMath::Min(86.0, 9 + 75 * FMath::Square(T.T / 1.1));
+		SetPlant(T, FQuat(FVector::UpVector ^ T.Dir, FMath::DegreesToRadians(A)));
+		if (A < 86) continue;
+		T.State = 2;
+		++PlantsBroken;
+		T.Hp = FMath::Max(T.Hp, 20.f);
+		AZvAGameMode* G = AZvAGameMode::Get(this);
+		for (int32 k = 1; k <= 3; ++k) G->Units->CrushAt(T.P + T.Dir * k * 190 * T.Scale, 130 * T.Scale, T.Dir * 200);
+		G->Fx->Dust(T.P + T.Dir * 400 * T.Scale, 260, FLinearColor(.3f, .25f, .18f));
+	}
+}

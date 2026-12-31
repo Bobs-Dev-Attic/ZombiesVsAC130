@@ -1,0 +1,81 @@
+#pragma once
+#include "GameFramework/Actor.h"
+#include "ZvACommon.h"
+#include "ZvATerrain.generated.h"
+
+class UProceduralMeshComponent;
+
+enum class EZvASurf : uint8 { Dirt, Grass, Sand, Rock, Snow, Cement, Water };
+
+/** Low-poly ground that can be dug into, with water, pavement and plants. */
+UCLASS()
+class AZvATerrain : public AActor
+{
+	GENERATED_BODY()
+public:
+	static constexpr int32 N = 320;              // cells per side
+	static constexpr double Cell = 4 * M;        // coarse cell
+	static constexpr int32 Sub = 4;              // fine steps per cell where the ground is dug
+	static constexpr double Half = N / 2 * Cell;
+	static constexpr int32 ChunkCells = 20;
+	static constexpr double NoWater = -1e9;
+
+	struct FCraterSpec { double Radius, Depth; };
+	static FCraterSpec CraterFor(EZvASurf S, EZvAWeapon W);
+
+	AZvATerrain();
+	void Generate();
+	virtual void Tick(float Dt) override;
+
+	double HeightAt(double X, double Y) const;
+	FVector NormalAt(double X, double Y) const;
+	/** Water level here, or NoWater. */
+	double WaterAt(double X, double Y) const;
+	EZvASurf SurfaceAt(const FVector& P) const;
+	/** Too deep or too steep to walk. */
+	bool IsImpassable(double X, double Y) const;
+	double StreamDistance(double X, double Y) const;
+
+	/** Digs the hole this shell makes in whatever it landed on. */
+	EZvASurf Crater(const FVector& P, EZvAWeapon W, float Scale = 1.f);
+	/** Shreds, topples or burns plants near a blast. */
+	void BlastPlants(const FVector& P, EZvAWeapon W);
+	void Decal(const FVector& P, double Radius, const FLinearColor& Col, float Heat);
+	void Pave(const FVector2D& From, const FVector2D& To, double Width, double TileLen, const FLinearColor& Col);
+	void PaintMark(const FVector& P, const FVector& Size, double Yaw, const FLinearColor& Col);
+	void Plant(int32 Kind, const FVector2D& P, double Scale);
+	int32 PlantsNear(const FVector& P, double R) const { int32 K = 0; for (const FPlant& X : Plants) K += FVector::DistSquared2D(X.P, P) < R * R; return K; }
+	int32 CratersDug = 0, PlantsBroken = 0, TilesBroken = 0;
+	double DeepestDig() const;
+
+private:
+	struct FTile { FVector P, Size; FQuat Q; FLinearColor Col; int32 Inst; bool bAlive; bool bMark; };
+	struct FPlant { FVector P; double Yaw, Scale; int32 Kind, Inst; FLinearColor Col; uint8 State; float Hp, T, Delay; FVector Dir; };
+	TArray<float> Base;      // (N+1)^2 heights
+	TArray<uint8> CellSurf;  // N^2
+	TArray<float> WaterLvl;  // N^2
+	TArray<float> Dig;       // fine (N*Sub+1)^2 offsets
+	TBitArray<> Refined, Paved;
+	TArray<FTile> Tiles;
+	TArray<FPlant> Plants;
+	TArray<double> StreamLvl;
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Chunks;
+	UInstancedStaticMeshComponent *TileIsm = nullptr, *DecalIsm = nullptr, *PlantIsm[4] = {};
+	int32 NextDecal = 0;
+	FRandomStream Rng{4471};
+
+	double Raw(double X, double Y) const;
+	double Shaped(double X, double Y) const;
+	double StreamX(double Y) const;
+	double StreamLevel(double Y) const;
+	double CoarseAt(double X, double Y) const;
+	float FineDig(int32 I, int32 J) const { return Dig[J * (N * Sub + 1) + I]; }
+	FLinearColor SurfColor(EZvASurf S, int32 X, int32 Y) const;
+	void BuildChunk(int32 CX, int32 CY);
+	void BuildFar();
+	void BuildWater();
+	void BuildPlants();
+	void SetPlant(FPlant& T, const FQuat& Lean);
+	void BreakPlant(FPlant& T, const FVector& From, float Force);
+	int32 AddInst(UInstancedStaticMeshComponent* C, const FTransform& T, const FLinearColor& Col, float Heat, float Pattern = 0);
+};

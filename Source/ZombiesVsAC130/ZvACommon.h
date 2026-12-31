@@ -1,0 +1,103 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "ZombiesVsAC130.h"
+
+class UStaticMesh;
+class UMaterialInterface;
+class UInstancedStaticMeshComponent;
+
+/** 1 metre in Unreal units. */
+constexpr double M = 100.0;
+
+enum class EZvAWeapon : uint8 { Gun25, Gun40, Gun105, Count };
+
+struct FZvAWeaponSpec
+{
+	const TCHAR* Name;
+	const TCHAR* Short;
+	float Rpm;           // rounds per minute
+	float Speed;         // muzzle velocity, cm/s
+	float Fov, ZoomFov;  // degrees
+	float SpreadDeg;
+	float LethalRadius;  // full damage inside this, cm
+	float ShockRadius;   // shockwave dies out here, cm
+	float ShockSpeed;    // visible shock front speed, cm/s
+	float Damage;
+	float BlockRadius;   // structural damage radius, cm
+	float BlockDamage;
+	float Throw;         // ragdoll launch speed at the centre, cm/s
+	int32 Ammo;
+	float Interval() const { return 60.f / Rpm; }
+};
+
+const FZvAWeaponSpec& ZvASpec(EZvAWeapon W);
+
+/** What a round does compared with the gun's standard shell. */
+struct FZvAAmmoSpec
+{
+	const TCHAR* Short;
+	const TCHAR* Name;
+	float Blast;    // against people
+	float Block;    // against structures
+	float Crater;
+	float Fire;     // seconds it leaves burning, 0 for none
+	bool bPierce = false, bDelay = false, bAirburst = false;
+};
+constexpr int32 ZvAMaxAmmo = 3;
+int32 ZvAAmmoCount(EZvAWeapon W);
+const FZvAAmmoSpec& ZvAAmmo(EZvAWeapon W, int32 Type);
+
+/** Launch velocity that lands a shell on Target under gravity G (cm/s^2, negative Z). */
+FVector ZvALaunchVelocity(const FVector& From, const FVector& Target, float Speed, float G);
+
+constexpr float ZvAGravity = -980.f;
+
+/** Bag of flat-shaded triangles that becomes a static mesh. Winding is fixed up automatically. */
+struct FZvASoup
+{
+	struct FTri { FVector A, B, C; FLinearColor Col; };
+	struct FSection { double X, CY, CZ, RY, RZ; };
+	TArray<FTri> Tris;
+	TFunction<FLinearColor(const FVector&)> Shade; // optional smooth colouring by position
+
+	void Tri(const FVector& A, const FVector& B, const FVector& C, const FVector& Inside, const FLinearColor& Col);
+	void Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Inside, const FLinearColor& Col);
+	/** Corners: bottom ring 0-3, top ring 4-7, same order. */
+	void Hex(const FVector (&P)[8], const FLinearColor& Col);
+	void Box(const FVector& Centre, const FVector& Half, const FLinearColor& Col, const FRotator& Rot = FRotator::ZeroRotator);
+	void Ico(const FVector& Centre, double Radius, int32 Subdiv, const FLinearColor& Col, double Jitter = 0.0, int32 Seed = 1);
+	void Frustum(const FVector& A, const FVector& B, double RA, double RB, int32 Sides, const FLinearColor& Col);
+	void Loft(const TArray<FSection>& S, int32 Sides, const FLinearColor& Col);
+	UStaticMesh* Build(UObject* Outer, UMaterialInterface* Mat, bool bCollision = false) const;
+};
+
+/** Pushes a changing number of coloured instances to one component every frame. */
+struct FZvAInstances
+{
+	static constexpr int32 Stride = 6; // r g b heat glow pattern
+	UInstancedStaticMeshComponent* C = nullptr;
+	TArray<FTransform> X;
+	TArray<float> D;
+	int32 Num = 0, Prev = 0;
+
+	void Init(AActor* Owner, UStaticMesh* Mesh, UMaterialInterface* Mat, int32 Capacity, bool bShadow);
+	void Begin() { Num = 0; }
+	void Add(const FTransform& T, const FLinearColor& Col, float Heat, float Glow, float Extra = 0);
+	void Flush();
+	static UInstancedStaticMeshComponent* MakeComponent(AActor* Owner, UStaticMesh* Mesh, UMaterialInterface* Mat, bool bShadow, bool bCollide);
+};
+
+UMaterialInterface* ZvAMaterial(const TCHAR* Name);
+UStaticMesh* ZvACube();
+/** Turns a box so its thinnest side faces Up, keeping its heading. */
+FQuat ZvALieFlat(const FQuat& Q, const FVector& Size, const FVector& Up);
+/** Named timers, printed with the test statistics. */
+struct FZvATimer
+{
+	struct FStat { double Sum = 0, Max = 0; int32 N = 0; };
+	static TMap<FString, FStat>& All();
+	const TCHAR* Name; double T0;
+	explicit FZvATimer(const TCHAR* In) : Name(In), T0(FPlatformTime::Seconds()) {}
+	~FZvATimer() { FStat& S = All().FindOrAdd(Name); const double D = (FPlatformTime::Seconds() - T0) * 1000; S.Sum += D; S.Max = FMath::Max(S.Max, D); ++S.N; }
+};
+FTransform ZvAStreak(const FVector& A, const FVector& B, float Width);

@@ -1,0 +1,124 @@
+#pragma once
+#include "GameFramework/Actor.h"
+#include "ZvACommon.h"
+#include "ZvAUnits.generated.h"
+
+class UPhysicsConstraintComponent;
+class USkeletalMeshComponent;
+class UStaticMeshComponent;
+class UAnimSequenceBase;
+struct FZvACharacterArt;
+
+enum class EZvAUnit : uint8 { Zombie, Runner, Brute, Civilian, Soldier, Dummy };
+
+/** Box bodies joined by joints; built when a unit dies, turned into a cheap corpse once it settles. */
+USTRUCT()
+struct FZvARagdoll
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Bodies;
+	UPROPERTY() TArray<TObjectPtr<UPhysicsConstraintComponent>> Joints;
+	UPROPERTY() TObjectPtr<USkeletalMeshComponent> Skel;
+	TArray<FLinearColor> Cols;
+	struct FStump { int32 Body; FVector Local; double Size; };
+	TArray<FStump> Stumps;
+	bool bBleeds = false;
+	float Age = 0;
+	float Heat = .5f;
+};
+
+UCLASS()
+class AZvAUnits : public AActor
+{
+	GENERATED_BODY()
+public:
+	static constexpr int32 NumParts = 10;
+	enum class EState : uint8 { Move, Hold, Attack, Down };
+	struct FUnit
+	{
+		int32 Id = 0;
+		EZvAUnit Type = EZvAUnit::Zombie;
+		EState State = EState::Move;
+		FVector P = FVector::ZeroVector, V = FVector::ZeroVector;
+		double Yaw = 0;
+		float Hp = 40, Phase = 0, Speed = 200, Scale = 1.3f, Timer = 0, Down = 0, Seed = 0;
+		int32 Group = 0;
+		float Fire = 0;    // seconds left burning
+		uint16 Gone = 0;   // body parts blown off, one bit each
+		bool bCrawl = false;
+		bool bRun = false; // a soldier who has been told to leave
+		uint8 Goal = 0;    // which walking route it follows
+		FLinearColor Skin, Shirt, Pants, Hair;
+		USkeletalMeshComponent* Skel = nullptr;
+		int32 AnimState = -1;
+		uint8 Look = 0;    // which of the imported models it wears
+		bool IsFriendly() const { return Type == EZvAUnit::Civilian || Type == EZvAUnit::Soldier; }
+		bool IsZombie() const { return Type <= EZvAUnit::Brute; }
+	};
+
+	AZvAUnits();
+	void Setup();
+	virtual void Tick(float Dt) override;
+
+	int32 Spawn(EZvAUnit T, const FVector& P, int32 Group = 0, bool bHold = false, int32 Goal = 0);
+	/** Something heavy landed on this spot. */
+	void CrushAt(const FVector& P, double Radius, const FVector& Vel);
+	/** A flying piece of wreckage passed through here. */
+	void StrikeAt(const FVector& P, double Radius, const FVector& Vel, float Mass);
+	/** One shot from someone on the ground at the nearest zombie. False if there is none in range. */
+	bool Shoot(const FVector& From, double Range, float Dmg, float Chance);
+	/** A vehicle driving through. */
+	void RunOver(const FVector& P, double Radius, const FVector& Vel);
+	/** Sends everyone friendly towards a goal. */
+	void Evacuate(int32 Goal);
+	float Gnaw[4] = {};                          // damage done at each goal since the mission last looked
+	bool bOpen[4] = {true, true, true, true};    // whether people can get in there
+	uint8 TurnGoal = 0;                          // where the newly dead go
+	int32 Crushed = 0, Severed = 0, Crawlers = 0, Burst = 0;
+	void ShockPass(const FVector& P, double R0, double R1, EZvAWeapon W, float Scale = 1.f);
+	/** Sets light to anyone standing in a fire. */
+	void Burn(const FVector& P, double Radius);
+	TArray<TPair<FVector, float>> Burning; // where to draw flames this frame
+	int32 Burnt = 0;
+	bool SegmentHit(const FVector& A, const FVector& B, FVector& Out) const;
+	int32 CountZombies() const;
+	int32 CountGroup(int32 Group) const;
+	int32 CountType(EZvAUnit T) const;
+	double NearestFriendly(const FVector& P) const;
+	void Clear(bool bCorpses);
+	void SetThermal(bool bOn);
+	int32 LiveRagdolls() const { return Ragdolls.Num(); }
+
+	TArray<FUnit> Units;
+	int32 Kills[(int32)EZvAWeapon::Count] = {};
+	int32 CiviliansSaved = 0, CiviliansLost = 0, FriendlyFire = 0, SoldiersLost = 0, BiggestBlast = 0;
+	float BunkerHp = 100;
+
+private:
+	struct FPart { FTransform T; FVector Joint; };
+	struct FPendingDeath { FUnit U; FVector Vel; float Tear; };
+	struct FTurn { FVector P; float T; };
+	struct FHurt { int32 Id; FVector Dir; float Dmg; };
+	TArray<FHurt> Shots;
+	void Pose(const FUnit& U, FPart (&Out)[NumParts]) const;
+	static constexpr int32 ByCrush = 3; // killed by wreckage the player brought down
+	static constexpr int32 ByFire = 4;
+	void Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear = 0.f);
+	void Sever(FUnit& U, int32 Part, const FVector& Vel);
+	void Stand(FUnit& U);
+	int32 Aim(const FVector& From, double Range) const;
+	void MakeRagdoll(const FUnit& U, const FVector& Vel, float Tear);
+	void RetireRagdoll(int32 I);
+	void AttachArt(FUnit& U);
+	void PlayArt(FUnit& U);
+	const FZvACharacterArt* ArtFor(EZvAUnit T, int32 Look = 0) const;
+	static float HeatOf(EZvAUnit T);
+	UPROPERTY() TArray<FZvARagdoll> Ragdolls;
+	UPROPERTY() TArray<TObjectPtr<UObject>> ArtRefs;
+	TArray<FPendingDeath> Dying;
+	TArray<FTurn> Turning;
+	FZvAInstances Bodies;
+	UInstancedStaticMeshComponent* Corpses = nullptr;
+	int32 NextCorpse = 0, NextId = 1, Blast = 0;
+	bool bThermal = false;
+};
