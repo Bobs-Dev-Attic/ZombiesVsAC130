@@ -9,7 +9,12 @@ class UInstancedStaticMeshComponent;
 /** 1 metre in Unreal units. */
 constexpr double M = 100.0;
 
-enum class EZvAWeapon : uint8 { Gun25, Gun40, Gun105, Count };
+enum class EZvAWeapon : uint8 { Gun25, Gun40, Gun105, Gun30, Griffin, Hellfire, SmallGlide, SmallBomb, Count };
+
+/** How big a bang it makes: this picks the kind of explosion, crater and injuries. */
+enum class EZvAPunch : uint8 { Small, Medium, Large };
+/** Laser weapons fly to wherever the crosshair is; Fixed ones to the spot marked at release. */
+enum class EZvAGuide : uint8 { None, Laser, Fixed };
 
 struct FZvAWeaponSpec
 {
@@ -27,6 +32,11 @@ struct FZvAWeaponSpec
 	float BlockDamage;
 	float Throw;         // ragdoll launch speed at the centre, cm/s
 	int32 Ammo;
+	EZvAPunch Punch;
+	float Size;          // of the explosion, against the standard one of its kind
+	float Danger;        // friendlies closer than this are at risk, cm
+	EZvAGuide Guide = EZvAGuide::None;
+	bool bPowered = false; // has a rocket motor
 	float Interval() const { return 60.f / Rpm; }
 };
 

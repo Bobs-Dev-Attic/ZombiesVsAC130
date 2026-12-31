@@ -11,6 +11,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetMaterialLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Materials/MaterialParameterCollection.h"
 
 static constexpr double OrbitR = 400 * M, OrbitAlt = 350 * M, OrbitSeconds = 105, AimLimit = 300 * M;
@@ -34,7 +36,22 @@ void AZvAGunship::Setup()
 	Rearm();
 	Fly(0);
 	SetSensor(EZvASensor::Day);
+	FParse::Value(FCommandLine::Get(), TEXT("ZvALookYaw="), Look.X); // for test pictures of the outside view
 	bReady = true;
+}
+
+void AZvAGunship::SetAircraft(bool bInGhost)
+{
+	if (bGhost == bInGhost) return;
+	bGhost = bInGhost;
+	if (bGhost) Load = {EZvAWeapon::Gun30, EZvAWeapon::Gun105, EZvAWeapon::Griffin, EZvAWeapon::Hellfire, EZvAWeapon::SmallGlide, EZvAWeapon::SmallBomb};
+	else Load = {EZvAWeapon::Gun25, EZvAWeapon::Gun40, EZvAWeapon::Gun105};
+	Weapon = Load[0];
+	for (UStaticMeshComponent* C : HullParts) if (C) C->DestroyComponent();
+	HullParts.Reset();
+	Props.Reset();
+	BuildHull();
+	Hull->SetVisibility(bExternal, true);
 }
 
 void AZvAGunship::Rearm()
@@ -57,11 +74,14 @@ void AZvAGunship::BuildHull()
 		C->SetRelativeLocation(At);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->RegisterComponent();
+		HullParts.Add(C);
 		return C;
 	};
-	if (UStaticMesh* Custom = GetDefault<UZvASettings>()->Gunship.LoadSynchronous()) { AddPart(Custom, FVector::ZeroVector); return; }
+	const UZvASettings* Art = GetDefault<UZvASettings>();
+	if (UStaticMesh* Custom = (bGhost ? Art->Ghostrider : Art->Gunship).LoadSynchronous()) { AddPart(Custom, FVector::ZeroVector); return; }
 
-	const FLinearColor Grey(.36f, .38f, .42f), Dark(.13f, .135f, .15f), Mid(.30f, .32f, .355f), Glass(.05f, .07f, .10f), Steel(.09f, .09f, .10f);
+	// The Ghostrider is one flat, darker grey.
+	const FLinearColor Grey = bGhost ? FLinearColor(.215f, .225f, .245f) : FLinearColor(.36f, .38f, .42f), Dark(.13f, .135f, .15f), Mid = bGhost ? FLinearColor(.18f, .19f, .21f) : FLinearColor(.30f, .32f, .355f), Glass(.05f, .07f, .10f), Steel(.09f, .09f, .10f);
 	FZvASoup S;
 	S.Loft({{1500, 0, -62, 14, 14}, {1465, 0, -60, 55, 52}, {1395, 0, -52, 92, 84}, {1330, 0, -44, 112, 104}}, 12, Dark);
 	S.Loft({{1330, 0, -44, 112, 104}, {1270, 0, -22, 145, 140}, {1190, 0, 6, 180, 188}, {1090, 0, 0, 212, 214}, {-330, 0, 0, 214, 214}, {-620, 0, 22, 204, 192},
@@ -92,6 +112,20 @@ void AZvAGunship::BuildHull()
 		}
 		S.Loft({{440, Y * 755, 92, 8, 8}, {330, Y * 755, 92, 46, 46}, {40, Y * 755, 92, 54, 54}, {-190, Y * 755, 92, 34, 34}, {-300, Y * 755, 92, 5, 5}}, 8, Mid);
 		S.Box(FVector(60, Y * 755, 165), FVector(80, 8, 38), Mid);
+		if (bGhost)
+		{
+			// Outboard pylons: Hellfires on the left wing, small bombs on the right
+			S.Box(FVector(90, Y * 1350, 172), FVector(85, 8, 36), Mid);
+			S.Box(FVector(90, Y * 1350, 132), FVector(95, 34, 8), Dark);
+			for (int32 a = -1; a <= 1; a += 2) for (int32 b = 0; b < 2; ++b)
+			{
+				const FVector At(90, Y * 1350 + a * 26, 108 - b * 34);
+				const double L = s < 0 ? 82 : 92, R = s < 0 ? 9 : 11;
+				S.Frustum(At - FVector(L, 0, 0), At + FVector(L * .8, 0, 0), R, R, 6, s < 0 ? FLinearColor(.16f, .17f, .12f) : FLinearColor(.34f, .35f, .37f));
+				S.Frustum(At + FVector(L * .8, 0, 0), At + FVector(L, 0, 0), R, R * .3, 6, Dark);
+				S.Box(At - FVector(L * .8, 0, 0), FVector(12, 2, 22), Dark); S.Box(At - FVector(L * .8, 0, 0), FVector(12, 22, 2), Dark);
+			}
+		}
 		// Wheel sponsons
 		S.Loft({{470, Y * 205, -118, 20, 34}, {330, Y * 222, -128, 62, 74}, {-300, Y * 222, -128, 62, 74}, {-420, Y * 205, -118, 18, 30}}, 8, Mid);
 		// Tailplane
@@ -113,8 +147,17 @@ void AZvAGunship::BuildHull()
 		S.Frustum(FVector(X, -200, Z), FVector(X, -200 - Len, Z - Len * .22), Rad, Rad * .8, 7, Steel);
 		S.Frustum(FVector(X, -200 - Len * .9, Z - Len * .198), FVector(X, -200 - Len * 1.03, Z - Len * .2266), Rad * 1.5, Rad * 1.5, 7, Steel);
 	};
-	Gun(760, -45, 130, 13, 50);
-	Gun(-480, -40, 230, 8, 48);
+	if (bGhost)
+	{
+		Gun(760, -45, 190, 10, 56);
+		// Ten launch tubes in the cargo ramp
+		for (int32 i = 0; i < 10; ++i) { const FVector T(-1010 - (i / 5) * 60, -88 + (i % 5) * 44, 10 + (i / 5) * 26); S.Frustum(T, T + FVector(-70, 0, -62), 17, 17, 7, Dark); }
+	}
+	else
+	{
+		Gun(760, -45, 130, 13, 50);
+		Gun(-480, -40, 230, 8, 48);
+	}
 	Gun(-640, -10, 235, 17, 66);
 	S.Ico(FVector(1250, -70, -170), 34, 1, Steel);
 	S.Ico(FVector(560, -165, -205), 46, 1, Steel);
@@ -167,6 +210,11 @@ void AZvAGunship::Fly(float Dt)
 
 FVector AZvAGunship::MuzzlePos(EZvAWeapon W) const
 {
+	const double Rack = Ammo[(int32)W] % 2 ? 26 : -26;
+	if (W == EZvAWeapon::Gun30) return GetActorTransform().TransformPosition(FVector(760, -395, -88));
+	if (W == EZvAWeapon::Hellfire) return GetActorTransform().TransformPosition(FVector(170, -1350 + Rack, 80));
+	if (W == EZvAWeapon::SmallBomb) return GetActorTransform().TransformPosition(FVector(170, 1350 + Rack, 80));
+	if (W == EZvAWeapon::Griffin || W == EZvAWeapon::SmallGlide) return GetActorTransform().TransformPosition(FVector(-1110, Rack * 2, -60));
 	const FVector L = W == EZvAWeapon::Gun25 ? FVector(760, -335, -75) : W == EZvAWeapon::Gun40 ? FVector(-480, -435, -92) : FVector(-640, -440, -63);
 	return GetActorTransform().TransformPosition(L);
 }
@@ -237,10 +285,11 @@ bool AZvAGunship::TryFire()
 	const FVector P = MuzzlePos(Weapon);
 	G->Combat->Fire(Weapon, P, Aim, AmmoType[I]);
 	--Ammo[I];
+	if (S.Guide != EZvAGuide::None) G->Mission->OnGuidedAway(Weapon);
 	// += keeps the true rate when a frame is longer than one shot.
 	Cooldown[I] += S.Interval();
 	SinceShot = 0;
-	if (bExternal) G->Fx->Muzzle(P, (Aim - P).GetSafeNormal(), Weapon);
+	if (bExternal && S.Guide == EZvAGuide::None) G->Fx->Muzzle(P, (Aim - P).GetSafeNormal(), Weapon);
 	if (Weapon == EZvAWeapon::Gun25)
 	{
 		Heat += .0062f;
@@ -249,6 +298,8 @@ bool AZvAGunship::TryFire()
 		else if (Ammo[I] % 2 == 0) G->Sound(TEXT("gun25"), .5f, FMath::FRandRange(.95f, 1.05f));
 		ShakeAmt = FMath::Max(ShakeAmt, .10);
 	}
+	else if (Weapon == EZvAWeapon::Gun30) { G->Sound(TEXT("gun30"), .7f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .26); }
+	else if (S.Guide != EZvAGuide::None) { G->Sound(S.bPowered ? TEXT("missile_launch") : TEXT("bomb_release"), .9f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .35); }
 	else if (Weapon == EZvAWeapon::Gun40) { G->Sound(TEXT("gun40"), .8f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .42); }
 	else { G->Sound(TEXT("gun105"), 1.2f); G->Sound(TEXT("ready"), .8f, .7f, S.Interval() - .4f); ShakeAmt = 1.5; }
 	return true;
@@ -258,17 +309,17 @@ void AZvAGunship::ReadInput(float Dt)
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !bInputOn) return;
-	// Number keys pick the gun; the same number again changes its shell.
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three};
-	for (int32 i = 0; i < 3; ++i)
-		if (PC->WasInputKeyJustPressed(Keys[i])) { if ((int32)Weapon == i) CycleAmmo(); else Select((EZvAWeapon)i); }
+	// Number keys pick the weapon; the same number again changes its shell or fuze.
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+	for (int32 i = 0; i < Load.Num(); ++i)
+		if (PC->WasInputKeyJustPressed(Keys[i])) { if (Weapon == Load[i]) CycleAmmo(); else Select(Load[i]); }
 	if (PC->WasInputKeyJustPressed(EKeys::F) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right)) CycleAmmo();
 	const bool bUp = PC->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder), bDn = PC->WasInputKeyJustPressed(EKeys::Gamepad_LeftShoulder);
 	if (bUp || bDn)
-		for (int32 k = 1; k <= 2; ++k)
+		for (int32 k = 1; k < Load.Num(); ++k)
 		{
-			const int32 W = ((int32)Weapon + (bUp ? k : 3 - k)) % 3;
-			if (Unlocked & (1 << W)) { Select((EZvAWeapon)W); break; }
+			const EZvAWeapon W = Load[(Load.Find(Weapon) + (bUp ? k : Load.Num() - k)) % Load.Num()];
+			if (Unlocked & (1 << (int32)W)) { Select(W); break; }
 		}
 	if (PC->WasInputKeyJustPressed(EKeys::MouseScrollUp) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up)) ZoomBy(1);
 	if (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Down)) ZoomBy(-1);
@@ -300,7 +351,11 @@ void AZvAGunship::ReadInput(float Dt)
 		const FVector D = R.Vector();
 		AimAt(O + D * ((O.Z - Aim.Z) / -D.Z));
 	}
-	if (PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis) > .4f)
+	// Guns fire while the trigger is held. Missiles and bombs are few, so each one takes its own pull.
+	const bool bPulled = PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis) > .4f, bNew = bPulled && !bTrigger;
+	bTrigger = bPulled;
+	if (bPulled && ZvASpec(Weapon).Guide != EZvAGuide::None) { if (bNew && !TryFire()) AZvAGameMode::Get(this)->Sound(TEXT("click"), .5f); }
+	else if (bPulled)
 	{
 		for (int32 n = 0; n < 4 && TryFire(); ++n) {}
 		if (Ammo[(int32)Weapon] <= 0 && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)) AZvAGameMode::Get(this)->Sound(TEXT("click"), .5f);

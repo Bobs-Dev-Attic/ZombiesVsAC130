@@ -208,7 +208,7 @@ void UZvAAudio::Init(UWorld* InWorld)
 		{TEXT("click"), .15f}, {TEXT("ready"), .9f}, {TEXT("squelch"), .5f}, {TEXT("warn"), .5f}, {TEXT("good"), .7f}, {TEXT("hit_stone"), .6f}, {TEXT("hit_wood"), .6f},
 		{TEXT("hit_metal"), 1.f}, {TEXT("glass"), 1.6f}, {TEXT("splash"), 2.5f}, {TEXT("creak"), 1.6f}, {TEXT("collapse"), 5.5f},
 		{TEXT("burst_air"), 3.5f}, {TEXT("burst_inside"), 4.5f}, {TEXT("ignite"), 2.f}, {TEXT("debris_metal"), 1.2f}, {TEXT("debris_stone"), 1.2f}, {TEXT("metal_bend"), 2.5f},
-		{TEXT("dirt_rain"), 3.f}, {TEXT("smoke_whoosh"), 3.f}};
+		{TEXT("dirt_rain"), 3.f}, {TEXT("smoke_whoosh"), 3.f}, {TEXT("gun30"), .4f}, {TEXT("missile_launch"), 3.f}, {TEXT("bomb_release"), 1.2f}};
 	struct FJob { FName Name; FString Path; FZvAClip Clip; bool bRead = false; };
 	TArray<FJob> Jobs;
 	for (const FName Name : Names) for (const FString& F : FZvAClip::FindTakes(Files, Name.ToString())) Jobs.Add({Name, F});
@@ -279,6 +279,9 @@ void UZvAAudio::Synth()
 	Make(TEXT("gun25"), .11f, [&](double t, double n) { return (Low(n, .55) * 2.2 + FMath::Sin(Tau * 95 * t)) * FMath::Exp(-t * 34); });
 	Reset(); Make(TEXT("gun40"), .55f, [&](double t, double n) { return (Low(n, .28) * 4 + FMath::Sin(Tau * (75 - 40 * t) * t) * 1.6) * FMath::Exp(-t * 9); });
 	Reset(); Make(TEXT("gun105"), 1.6f, [&](double t, double n) { return (Low(n, .14) * 9 + FMath::Sin(Tau * (52 - 14 * t) * t) * 2.6) * FMath::Exp(-t * 3.4); });
+	Reset(); Make(TEXT("gun30"), .3f, [&](double t, double n) { return (Low(n, .42) * 3 + FMath::Sin(Tau * (92 - 60 * t) * t) * 1.4) * FMath::Exp(-t * 17); });
+	Reset(); Make(TEXT("missile_launch"), 2.2f, [&](double t, double n) { return (Low(n, .1 + .3 * FMath::Exp(-t * 3)) * 6 + n * .25 * FMath::Exp(-t * 2)) * FMath::Min(1.0, t * 40) * FMath::Exp(-t * 1.7); });
+	Reset(); Make(TEXT("bomb_release"), .8f, [&](double t, double n) { return FMath::Sin(Tau * 190 * t) * .8 * FMath::Exp(-t * 30) + Low(n, .3) * 3 * FMath::Exp(-t * 24) + Low(n, .08) * 3 * FMath::Exp(-FMath::Square((t - .3) * 7)); });
 	Reset(); Make(TEXT("hit25"), .22f, [&](double t, double n) { return Low(n, .2) * 5 * FMath::Exp(-t * 22); });
 	Reset(); Make(TEXT("hit40"), .9f, [&](double t, double n) { return (Low(n, .09) * 10 + FMath::Sin(Tau * 44 * t)) * FMath::Exp(-t * 5.5); });
 	Reset(); Make(TEXT("hit105"), 3.4f, [&](double t, double n) { return (Low(n, .035 + .05 * FMath::Exp(-t * 3)) * 26 + FMath::Sin(Tau * 31 * t) * 1.7) * FMath::Exp(-t * 1.5) * FMath::Min(1.0, t * 60); });

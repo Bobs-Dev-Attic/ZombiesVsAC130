@@ -17,13 +17,17 @@ bool FZvAWeapons::RunTest(const FString&)
 	TestEqual(TEXT("40mm rate"), ZvASpec(EZvAWeapon::Gun40).Rpm, 120.f);
 	const float R = ZvASpec(EZvAWeapon::Gun105).Rpm;
 	TestTrue(TEXT("105mm rate is 6-10"), R >= 6 && R <= 10);
+	TestEqual(TEXT("30mm rate"), ZvASpec(EZvAWeapon::Gun30).Rpm, 200.f);
+	auto N = [](EZvAWeapon W) { return ZvASpec(W).Ammo; };
+	TestEqual(TEXT("ten in the ramp tubes"), N(EZvAWeapon::Griffin) + N(EZvAWeapon::SmallGlide), 10);
+	TestEqual(TEXT("eight under the wings"), N(EZvAWeapon::Hellfire) + N(EZvAWeapon::SmallBomb), 8);
 	return true;
 }
 
 ZVA_TEST(Ballistics)
 bool FZvABallistics::RunTest(const FString&)
 {
-	for (int32 w = 0; w < 3; ++w)
+	for (int32 w = 0; w < 4; ++w)
 	{
 		const FVector From(40000, 1000, 35000), To(-3000, 9000, 0);
 		FVector P = From, V = ZvALaunchVelocity(From, To, ZvASpec((EZvAWeapon)w).Speed, ZvAGravity);
@@ -48,7 +52,7 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 107);
+	TestEqual(TEXT("line count"), L.Num(), 157);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());
@@ -108,7 +112,7 @@ bool FZvALoads::RunTest(const FString&)
 	B[1].bAlive = B[2].bAlive = false;
 	ZvASolveLoads(B);
 	TestTrue(TEXT("nothing left holding it up"), B[3].Overhang < 0 && B[8].Overhang < 0);
-	for (int32 w = 0; w < 3; ++w) TestEqual(TEXT("first shell is the standard one"), ZvAAmmo((EZvAWeapon)w, 0).Blast, 1.f);
+	for (int32 w = 0; w < (int32)EZvAWeapon::Count; ++w) TestEqual(TEXT("first shell is the standard one"), ZvAAmmo((EZvAWeapon)w, 0).Blast, 1.f);
 	return true;
 }
 

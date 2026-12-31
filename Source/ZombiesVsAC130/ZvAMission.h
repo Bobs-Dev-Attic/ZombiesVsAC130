@@ -38,6 +38,7 @@ public:
 	virtual void Tick(float Dt) override;
 	void OnUnitDied(EZvAUnit T, int32 Group, int32 Weapon);
 	void OnImpact(const FVector& P, EZvAWeapon W, float Scale = 1.f);
+	void OnGuidedAway(EZvAWeapon W);
 	void OnRideHurt(float Was, float Now, bool bYou);
 
 	/** Reads the voice sheet. Columns are matched by header name, so order does not matter. */
@@ -49,6 +50,8 @@ public:
 	int32 Choice = 0; // line picked in the menu
 	static constexpr int32 NumMissions = (int32)EZvAJob::Count;
 	FString Best[NumMissions]; // grades earned so far
+	bool bPickGhost = false;   // aircraft picked in the menu
+	void PickAircraft(bool bGhost);
 	TArray<TPair<FString, FString>> Results;
 	/** A place that is lost when its health runs out. Building -1 is just a spot on the ground. */
 	struct FSite { FString Name; FVector P; float Hp = 100; int32 Building = -1, Field = 0; double Radius = 0, Clawed = 0; bool bLost = false; };
@@ -61,6 +64,7 @@ public:
 	float PhaseTime = 0, LiveTime = 0, HoldFrac = 0;
 	int32 CivTotal = 0;
 	int32 MissingLines = 0;
+	TMap<FName, int32> Said;
 	static constexpr float LiveLength = 150.f;
 	static constexpr int32 MaxCivLost = 10;
 	float Accuracy() const;
@@ -69,16 +73,30 @@ private:
 	TMap<FName, FZvALine> Lines;
 	TArray<FName> Queue;
 	FZvALine Now;
+	int32* LastPick = nullptr;
 	bool bTalking = false, bBot = false, bStarted = false;
 	float TalkLeft = 0, Gap = 0, WarnCd = 0, BotWait = 0;
 	int32 Step = 0, NextEvent = 0, ShotHits = 0;
 	TArray<int32> Targets; // building ids
 	TArray<FVector> Points;
 	TMap<FName, double> LastSaid;
+	FVector BotHold = FVector::ZeroVector;
 
 	void Say(std::initializer_list<const TCHAR*> Ids);
 	void Bark(const TCHAR* Id, float Cooldown);
-	bool Quiet() const { return !bTalking && Queue.IsEmpty(); }
+	bool Quiet() const { return !bTalking && Queue.IsEmpty() && Chatter.IsEmpty(); }
+	// Crew talk, in ZvACrewTalk.cpp
+	struct FRemark { FName Id; double Until; bool bReply = false; }; // a reply goes unsaid if what it answers did
+	struct FWatch { float In = 0; int32 W = 0, Kills = 0, Fallen = 0, Crawlers = 0; FVector P = FVector::ZeroVector; bool bOurs = false; };
+	TArray<FRemark> Chatter;
+	FWatch Watch;
+	float ChatRest = 0, WasBig = 0, WasNext = 99, LookIn = 0, StillFor = 0;
+	double LastMovers = -100, LastOurs = -100;
+	int32 SaidLow = 0, SaidEmpty = 0, Movers = 0;
+	bool bWasIr = false, bGreenAsked = false;
+	bool Chat(std::initializer_list<const TCHAR*> Pick, float Cd, float Rest = 4.f);
+	void Talk(std::initializer_list<const TCHAR*> Ids, float Patience);
+	void TickCrewTalk(float Dt);
 	void TickTalk(float Dt);
 	void Go(EZvAPhase P);
 	void TickLive(float Dt);

@@ -16,7 +16,7 @@ static const FLinearColor Amber(1.f, .72f, .2f), Red(1.f, .25f, .18f), Green(.35
 const FZvAMissionDef& ZvAMissionDef(int32 I)
 {
 	static const FZvAMissionDef D[(int32)EZvAJob::Count] = {
-		{TEXT("Training sortie"), TEXT("Range Kilo, dusk"), TEXT("Learn the cameras and all three guns on the range. The day does not end the way anyone planned."),
+		{TEXT("Training sortie"), TEXT("Range Kilo, dusk"), TEXT("Learn the cameras and the Spooky's three guns on the range. The day does not end the way anyone planned."),
 			TEXT(""), TEXT(""), TEXT("SHELTER HELD"), TEXT("Crew rated for combat"), EZvALook::Dusk},
 		{TEXT("Last lift from Mercy"), TEXT("Mercy Clinic, dawn"), TEXT("Twenty-four survivors are barricaded inside a clinic. Keep the building standing while a helicopter makes three trips for them."),
 			TEXT("Protect the clinic until everyone is flown out"), TEXT("The clinic can fall to your shells as well as theirs. Clear the helipad before each landing"), TEXT("CLINIC EVACUATED"), TEXT("The last helicopter is away"), EZvALook::Dawn},
@@ -25,7 +25,7 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 		{TEXT("Three lights"), TEXT("Town centre, midday"), TEXT("The clinic, the school and the fire station still have power and people. They will be attacked from every side. Lose two and the town is gone."),
 			TEXT("Defend the clinic, school and fire station"), TEXT("Three places, one gunship. Watch the health of each and go where you are needed"), TEXT("TOWN DEFENDED"), TEXT("The lights are still on"), EZvALook::Noon},
 		{TEXT("Long haul"), TEXT("Main supply route, dusk"), TEXT("Five vehicles have to cross the infected town. They push cars aside, but roadblocks are yours to clear. Three have to make it."),
-			TEXT("Escort the convoy through town"), TEXT("Clear the road ahead. When the column stops, break the roadblock with the 40mm or 105mm"), TEXT("CONVOY THROUGH"), TEXT("The column reached the highway"), EZvALook::Dusk},
+			TEXT("Escort the convoy through town"), TEXT("Clear the road ahead. When the column stops, break the roadblock with something heavier than bullets"), TEXT("CONVOY THROUGH"), TEXT("The column reached the highway"), EZvALook::Dusk},
 		{TEXT("Dustoff at midnight"), TEXT("South woods, night"), TEXT("A rescue helicopter is down in the woods with ten people around it. Hold the tree line in thermal until the next one can land."),
 			TEXT("Protect the crash site until rescue arrives"), TEXT("T changes the camera. People show brighter than the dead. Trees hide what is close"), TEXT("CREW RECOVERED"), TEXT("Everyone who could walk is aboard"), EZvALook::Night},
 	};
@@ -44,6 +44,7 @@ void AZvAMission::TickMenu()
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
 	if (Pressed({EKeys::Down, EKeys::S, EKeys::MouseScrollDown, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down})) Choice = (Choice + 1) % NumMissions;
 	if (Pressed({EKeys::Up, EKeys::W, EKeys::MouseScrollUp, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up})) Choice = (Choice + NumMissions - 1) % NumMissions;
+	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); }
 	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); }
 	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::LeftMouseButton, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
 	// Nothing has been damaged while the menu was up, so this world will do.
@@ -181,6 +182,11 @@ void AZvAMission::StartSortie()
 	default: break;
 	}
 	G->Gunship->SetOrbit(Orbit, true);
+	// Then ask for permission to fire, and read the answer back. The convoy is under attack too soon for that.
+	if (Index == (int32)EZvAJob::Convoy) return;
+	if (G->Gunship->bGhost) Talk({TEXT("GST_001"), TEXT("GST_002"), TEXT("GST_003")}, 29);
+	else if (Index % 2) Talk({TEXT("CTK_001"), TEXT("CTK_002"), TEXT("CTK_003")}, 29);
+	else Talk({TEXT("CTK_004"), TEXT("CTK_005"), TEXT("CTK_006")}, 29);
 }
 
 /** Health of the places being defended: hands at the walls, and whatever has been shot away. */

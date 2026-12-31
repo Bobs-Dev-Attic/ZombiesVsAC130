@@ -102,8 +102,10 @@ FVector AZvARides::ConvoyCentre() const
 
 void AZvARides::Blast(const FVector& P, EZvAWeapon W, float Scale)
 {
-	const double Reach = W == EZvAWeapon::Gun105 ? 22 * M : W == EZvAWeapon::Gun40 ? 5.5 * M : 2 * M;
-	const float Dmg = (W == EZvAWeapon::Gun105 ? 150.f : W == EZvAWeapon::Gun40 ? 34.f : 3.f) * Scale;
+	const FZvAWeaponSpec& S = ZvASpec(W);
+	const bool bLarge = S.Punch == EZvAPunch::Large, bMedium = S.Punch == EZvAPunch::Medium;
+	const double Reach = (bLarge ? 22 * M : bMedium ? 5.5 * M : 2 * M) * S.Size;
+	const float Dmg = (bLarge ? 150.f : bMedium ? 34.f : 3.f) * S.Size * Scale;
 	TArray<TPair<int32, float>> Hit;
 	for (const FRide& R : Rides)
 	{

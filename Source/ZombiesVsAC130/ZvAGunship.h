@@ -9,7 +9,7 @@ class UMaterialParameterCollection;
 
 enum class EZvASensor : uint8 { Day, WhiteHot, BlackHot };
 
-/** The aircraft: flies a left-hand pylon turn and carries the three guns and their cameras. */
+/** The aircraft, AC-130U Spooky or AC-130J Ghostrider: flies a left-hand pylon turn and carries the weapons and their cameras. */
 UCLASS()
 class AZvAGunship : public APawn
 {
@@ -18,6 +18,13 @@ public:
 	AZvAGunship();
 	void Setup();
 	virtual void Tick(float Dt) override;
+
+	/** Swaps between the two aircraft, with their looks and weapons. */
+	void SetAircraft(bool bInGhost);
+	bool bGhost = false;
+	/** What this aircraft carries, in the order of the number keys. */
+	TArray<EZvAWeapon> Load = {EZvAWeapon::Gun25, EZvAWeapon::Gun40, EZvAWeapon::Gun105};
+	uint8 LoadMask() const { uint8 B = 0; for (EZvAWeapon W : Load) B |= 1 << (int32)W; return B; }
 
 	void SetOrbit(const FVector& Centre, bool bSnap);
 	/** Moves the orbit along with something without disturbing the gunner's aim. */
@@ -56,6 +63,8 @@ private:
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<USceneComponent> Hull;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Props;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> HullParts;
+	bool bTrigger = false;
 	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Mpc;
 	struct FKick { float Amount, Delay; };
 	TArray<FKick> Kicks;

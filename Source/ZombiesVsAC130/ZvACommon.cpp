@@ -9,11 +9,18 @@
 const FZvAWeaponSpec& ZvASpec(EZvAWeapon W)
 {
 	static const FZvAWeaponSpec S[] = {
-		//  name               short   rpm    speed    fov  zoom spread lethal shock  shkspd  dmg   blkR   blkD  throw  ammo
-		{ TEXT("25MM GAU-12/U"), TEXT("25MM"),  1800.f, 104000.f, 11.f, 5.5f, 0.16f,  170.f,  420.f, 9000.f,  60.f,  230.f,   9.f,  650.f, 3000 },
-		{ TEXT("40MM L60 BOFORS"), TEXT("40MM"), 120.f,  88000.f, 16.f, 8.f,  0.05f,  550.f, 1500.f, 9000.f, 160.f,  520.f, 120.f, 1300.f,  256 },
-		{ TEXT("105MM M102"),  TEXT("105MM"),      8.f,  47000.f, 24.f, 12.f, 0.02f, 1700.f, 6000.f, 14000.f, 900.f, 1300.f, 900.f, 2400.f,  100 },
+		//  name               short   rpm    speed    fov  zoom spread lethal shock  shkspd  dmg   blkR   blkD  throw  ammo  kind  size  danger  guidance  motor
+		{ TEXT("25MM GAU-12/U"), TEXT("25MM"),  1800.f, 104000.f, 11.f, 5.5f, 0.16f,  170.f,  420.f, 9000.f,  60.f,  230.f,   9.f,  650.f, 3000, EZvAPunch::Small, 1.f, 400.f },
+		{ TEXT("40MM L60 BOFORS"), TEXT("40MM"), 120.f,  88000.f, 16.f, 8.f,  0.05f,  550.f, 1500.f, 9000.f, 160.f,  520.f, 120.f, 1300.f,  256, EZvAPunch::Medium, 1.f, 1200.f },
+		{ TEXT("105MM M102"),  TEXT("105MM"),      8.f,  47000.f, 24.f, 12.f, 0.02f, 1700.f, 6000.f, 14000.f, 900.f, 1300.f, 900.f, 2400.f,  100, EZvAPunch::Large, 1.f, 3200.f },
+		// The Ghostrider's own. Ten tubes on the ramp and eight places under the wings.
+		{ TEXT("30MM GAU-23/A"), TEXT("30MM"),   200.f, 103000.f, 13.f, 6.5f, 0.07f,  300.f,  800.f, 9000.f, 130.f,  330.f,  45.f,  950.f,  900, EZvAPunch::Small, 1.6f, 600.f },
+		{ TEXT("AGM-176 GRIFFIN"), TEXT("AGM-176"), 20.f, 22000.f, 16.f, 8.f, 0.f,    900.f, 2800.f, 10000.f, 420.f, 650.f, 330.f, 1700.f,    6, EZvAPunch::Medium, 1.5f, 1800.f, EZvAGuide::Laser, true },
+		{ TEXT("AGM-114 HELLFIRE"), TEXT("AGM-114"), 12.f, 30000.f, 18.f, 9.f, 0.f,  1300.f, 4200.f, 12000.f, 800.f, 950.f, 800.f, 2200.f,    4, EZvAPunch::Large, .8f, 2600.f, EZvAGuide::Laser, true },
+		{ TEXT("GBU-69 SMALL GLIDE"), TEXT("GBU-69"), 15.f, 10500.f, 18.f, 9.f, 0.f, 1450.f, 4600.f, 12000.f, 800.f, 900.f, 500.f, 2200.f,    4, EZvAPunch::Large, .85f, 2800.f, EZvAGuide::Laser },
+		{ TEXT("GBU-39 SMALL DIAMETER"), TEXT("GBU-39"), 10.f, 12000.f, 24.f, 12.f, 0.f, 2100.f, 7500.f, 15000.f, 1500.f, 1700.f, 1400.f, 3000.f, 4, EZvAPunch::Large, 1.3f, 4200.f, EZvAGuide::Fixed },
 	};
+	static_assert(UE_ARRAY_COUNT(S) == (int32)EZvAWeapon::Count);
 	return S[(int32)W];
 }
 
@@ -30,6 +37,16 @@ const FZvAAmmoSpec& ZvAAmmo(EZvAWeapon W, int32 T)
 		{ { TEXT("HE"),    TEXT("Impact fuze"),              1,     1,     1,     11 },
 		  { TEXT("DELAY"), TEXT("Delay fuze, bursts inside"), .7f,  1.5f,  1.35f, 9,   false, true },
 		  { TEXT("AIR"),   TEXT("Airburst over open ground"), 1.45f, .3f,   0,     0,   false, false, true } },
+		{ { TEXT("HEI"),   TEXT("High explosive incendiary"), 1,     1,     1,     0 },
+		  { TEXT("API"),   TEXT("Armour piercing incendiary"), .3f,  .3f,   1,     0,   true },  {} },
+		{ { TEXT("IMPACT"), TEXT("Laser guided. Hold the crosshair on target"), 1, 1, 1, 5 },
+		  { TEXT("AIR"),   TEXT("Laser guided, bursts overhead"), 1.35f, .3f, 0,   0,   false, false, true }, {} },
+		{ { TEXT("BLAST"), TEXT("Laser guided. Hold the crosshair on target"), 1, 1, 1, 10 },
+		  { TEXT("DELAY"), TEXT("Laser guided, bursts inside"), .7f, 1.5f, 1.2f,   9,   false, true }, {} },
+		{ { TEXT("AIR"),   TEXT("Glide bomb, bursts overhead. Follows the crosshair"), 1, .4f, 0, 0, false, false, true },
+		  { TEXT("IMPACT"), TEXT("Glide bomb, bursts on impact. Follows the crosshair"), .8f, 1, 1, 8 }, {} },
+		{ { TEXT("IMPACT"), TEXT("Glide bomb. Flies to the spot you mark"), 1, 1,  1,     12 },
+		  { TEXT("DELAY"), TEXT("Glide bomb to a marked spot, bursts inside"), .7f, 1.6f, 1.35f, 10, false, true }, {} },
 	};
 	return A[(int32)W][FMath::Clamp(T, 0, ZvAAmmoCount(W) - 1)];
 }

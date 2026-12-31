@@ -18,6 +18,8 @@ public:
 
 	void Explosion(const FVector& P, EZvAWeapon W, EZvASurf Surf, bool bGround, float Scale = 1.f);
 	void Dust(const FVector& P, double Size, const FLinearColor& Col);
+	/** Rocket flame and the smoke it leaves between Was and P. */
+	void Exhaust(const FVector& P, const FVector& Dir, const FVector& Was);
 	void Muzzle(const FVector& P, const FVector& Dir, EZvAWeapon W);
 	/** Blood and flesh. Drops leave stains where they land. */
 	void Gore(const FVector& P, const FVector& Vel, int32 Meat, int32 Drops);
@@ -80,6 +82,7 @@ private:
 	TArray<float> LightPeak, LightAge;
 	int32 NextLight = 0;
 	FPart& Last() { return Parts.Last(); }
+	float PuffScale = 1.f; // sizes every puff of the explosion being built
 	void Puff(const FVector& P, const FVector& V, float S0, float S1, float Life, FLinearColor C0, FLinearColor C1, float Glow, float Heat, float Drag, float Grav);
 	void Chunk(const FVector& P, const FVector& V, const FVector& Shape, float Life, FLinearColor C, float Glow, bool bTrail);
 	void Flash(const FVector& P, float Intensity, float Radius);

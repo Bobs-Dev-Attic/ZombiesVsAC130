@@ -87,7 +87,7 @@ void AZvAFx::Puff(const FVector& P, const FVector& V, float S0, float S1, float 
 	if (Parts.Num() > 3400) return;
 	FPart& X = Parts.AddDefaulted_GetRef();
 	X.Under = C0 * .55f;
-	X.P = P; X.V = V; X.S0 = S0; X.S1 = S1; X.Life = Life; X.C0 = C0; X.C1 = C1;
+	X.P = P; X.V = V * FMath::Sqrt(PuffScale); X.S0 = S0 * PuffScale; X.S1 = S1 * PuffScale; X.Life = Life; X.C0 = C0; X.C1 = C1;
 	X.G0 = Glow; X.H0 = Heat; X.H1 = FMath::Min(Heat, .3f); X.Drag = Drag; X.Grav = Grav;
 	X.Q = FRotator(Rnd(0, 360), Rnd(0, 360), 0).Quaternion();
 	X.Spin = FMath::VRand() * Rnd(.1f, .8f);
@@ -125,7 +125,10 @@ void AZvAFx::Explosion(const FVector& P, EZvAWeapon W, EZvASurf Surf, bool bGrou
 	const FLinearColor Spray = bSnow ? FLinearColor(.66f, .70f, .76f) : bWater ? FLinearColor(.55f, .64f, .67f) : Surf == EZvASurf::Cement ? FLinearColor(.38f, .37f, .35f) : Surf == EZvASurf::Sand ? FLinearColor(.44f, .36f, .24f) : Surf == EZvASurf::Rock ? FLinearColor(.29f, .27f, .25f) : FLinearColor(.24f, .175f, .11f);
 	const FLinearColor Clod = bSnow ? FLinearColor(.6f, .64f, .7f) : Surf == EZvASurf::Dirt || Surf == EZvASurf::Grass ? FLinearColor(.12f, .08f, .05f) : Spray * .8f;
 
-	if (W == EZvAWeapon::Gun25)
+	const FZvAWeaponSpec& Spec = ZvASpec(W);
+	TGuardValue<float> Sized(PuffScale, Spec.Size);
+	Scale *= Spec.Size;
+	if (Spec.Punch == EZvAPunch::Small)
 	{
 		if (bWater) { Splash(P, .45f); return; }
 		Puff(P + FVector(0, 0, 40), FVector(0, 0, 120), 40, 130, .22f, Hot, Flame, 9, 1, 2, 0);
@@ -134,7 +137,7 @@ void AZvAFx::Explosion(const FVector& P, EZvAWeapon W, EZvASurf Surf, bool bGrou
 		if (bGround && FMath::RandBool()) Land->Decal(P, Rnd(45, 80), Clod * .55f, .34f);
 		return;
 	}
-	if (W == EZvAWeapon::Gun40)
+	if (Spec.Punch == EZvAPunch::Medium)
 	{
 		Flash(P + FVector(0, 0, 250), bWater ? 6 : 14, 3500);
 		Rings.Add({G + FVector(0, 0, 60), 1500, 9000, 0, .3f, FLinearColor(1.f, .9f, .75f), false});
@@ -258,9 +261,16 @@ void AZvAFx::SmokePuff(const FVector& P, const FLinearColor& Col, double Size)
 	Puff(P, FVector(140, 60, Rnd(260, 420)), Size * .4, Size, Rnd(2.5f, 4.f), Col, Col * .8f, 0, .3f, .25f, 0);
 }
 
+void AZvAFx::Exhaust(const FVector& P, const FVector& Dir, const FVector& Was)
+{
+	Streak(P - Dir * 420, P, 46, FLinearColor(1.f, .62f, .25f), 22);
+	const int32 N = FMath::Clamp((int32)(FVector::Dist(P, Was) / 450), 1, 4);
+	for (int32 i = 0; i < N; ++i) Puff(FMath::Lerp(Was, P, (i + Rnd(0, 1)) / N) - Dir * 350, FMath::VRand() * 90, 45, Rnd(120, 190), Rnd(1.1f, 1.9f), Smoke * 2.4f, Smoke * 1.8f, 0, .5f, 1.2f, 25);
+}
+
 void AZvAFx::Muzzle(const FVector& P, const FVector& Dir, EZvAWeapon W)
 {
-	const float S = W == EZvAWeapon::Gun105 ? 210 : W == EZvAWeapon::Gun40 ? 95 : 42;
+	const float S = W == EZvAWeapon::Gun105 ? 210 : W == EZvAWeapon::Gun40 ? 95 : W == EZvAWeapon::Gun25 ? 42 : 60;
 	for (int32 i = 0; i < 3; ++i) Puff(P + Dir * S * (.5 + i * .9), Dir * S * 5, S * (1 - i * .22f), S * (1.3f - i * .3f), .09f, Hot, Flame, 14, 1, 0, 0);
 	if (W != EZvAWeapon::Gun25) for (int32 i = 0; i < 5; ++i) Puff(P + Dir * S * 2, Dir * Rnd(500, 1900) + FMath::VRand() * 150, S * .5f, S * 1.5f, Rnd(.6f, 1.3f), Smoke * 2, Smoke * 1.5f, 0, .5f, 2.5f, 60);
 	Flash(P, S * .06f, S * 12);

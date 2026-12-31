@@ -1153,8 +1153,8 @@ void AZvAWorld::Descend(int32 BI, float Dt, int32& Budget)
 int32 AZvAWorld::Damage(const FVector& P, EZvAWeapon W, float Scale)
 {
 	const FZvAWeaponSpec& S = ZvASpec(W);
-	if (W == EZvAWeapon::Gun105) PhysicsBudget = FMath::Max(PhysicsBudget, BodiesPerFrame);
-	return Hurt(P, S.BlockRadius * FMath::Sqrt(Scale), S.BlockDamage * Scale, S.Throw, W != EZvAWeapon::Gun25);
+	if (S.Punch == EZvAPunch::Large) PhysicsBudget = FMath::Max(PhysicsBudget, BodiesPerFrame);
+	return Hurt(P, S.BlockRadius * FMath::Sqrt(Scale), S.BlockDamage * Scale, S.Throw, S.Punch != EZvAPunch::Small);
 }
 
 void AZvAWorld::Undermine(int32 BI, const FVector& Side)

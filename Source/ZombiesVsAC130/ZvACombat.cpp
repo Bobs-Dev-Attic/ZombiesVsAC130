@@ -14,10 +14,44 @@ AZvACombat::AZvACombat() { PrimaryActorTick.bCanEverTick = true; }
 void AZvACombat::Fire(EZvAWeapon W, const FVector& Muzzle, const FVector& Aim, int32 Type)
 {
 	const FZvAWeaponSpec& S = ZvASpec(W);
+	if (S.Guide != EZvAGuide::None)
+	{
+		// Wing stores drop off forwards; the ramp tubes push theirs out behind. Then they turn in.
+		const AActor* Plane = AZvAGameMode::Get(this)->Gunship;
+		const bool bRamp = W == EZvAWeapon::Griffin || W == EZvAWeapon::SmallGlide;
+		FShell& N = Shells.Add_GetRef({Muzzle, Plane->GetActorForwardVector() * (bRamp ? -2500 : 5500) + FVector(0, 0, -1800), W, 0, (float)(FVector::Dist(Muzzle, Aim) / S.Speed) + 1, Type});
+		N.Goal = Aim;
+		++Fired[(int32)W];
+		return;
+	}
 	const FVector V0 = ZvALaunchVelocity(Muzzle, Aim, S.Speed, ZvAGravity);
 	const FVector V = FMath::VRandCone(V0.GetSafeNormal(), FMath::DegreesToRadians(S.SpreadDeg)) * V0.Size();
 	Shells.Add({Muzzle, V, W, 0, (float)(FVector::Dist(Muzzle, Aim) / S.Speed), Type});
 	++Fired[(int32)W];
+}
+
+/** Turns a missile or bomb towards its target. The turn tightens with age so it can never circle for ever. */
+void AZvACombat::Steer(FShell& S, float Dt)
+{
+	const FZvAWeaponSpec& Sp = ZvASpec(S.W);
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	if (Sp.Guide == EZvAGuide::Laser) S.Goal = G->Gunship->Aim;
+	FVector To = S.Goal;
+	if (ZvAAmmo(S.W, S.Type).bAirburst) To.Z += 8.5 * M; // aim at the burst height, not through it to the ground beyond
+	// Bombs stay high and come down steeply, over the rooftops.
+	if (!Sp.bPowered) To.Z = FMath::Min(To.Z + FVector::Dist2D(S.P, S.Goal) * .8, FMath::Max(S.P.Z - 1500, S.Goal.Z));
+	const double Speed = FMath::FInterpConstantTo((float)S.V.Size(), Sp.Speed, Dt, Sp.Speed * (Sp.bPowered ? 1.1f : .8f));
+	const double Turn = S.Age < .25f ? 0 : (2.4 + S.Age * 1.6) * Dt;
+	const FVector Dir = S.V.GetSafeNormal(), Want = (To - S.P).GetSafeNormal();
+	const double Off = FMath::Acos(FMath::Clamp(Dir | Want, -1.0, 1.0));
+	S.V = (Off < 1e-3 ? Want : FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Dir, Want), FMath::Min(1.0, Turn / Off)).RotateVector(Dir)) * Speed;
+	S.Eta = S.Age + FVector::Dist(S.P, S.Goal) / Sp.Speed;
+}
+
+void AZvACombat::Guided(TArray<TPair<FVector, float>>& Out, bool bLaserOnly) const
+{
+	for (const FShell& S : Shells)
+		if (const EZvAGuide K = ZvASpec(S.W).Guide; K == EZvAGuide::Laser || (K == EZvAGuide::Fixed && !bLaserOnly)) Out.Emplace(S.P, FMath::Max(S.Eta - S.Age, 0.f));
 }
 
 int32 AZvACombat::InFlight(EZvAWeapon W) const
@@ -40,6 +74,7 @@ void AZvACombat::Detonate(const FVector& P, EZvAWeapon W, int32 Type)
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	const FZvAWeaponSpec& S = ZvASpec(W);
 	const FZvAAmmoSpec& Am = ZvAAmmo(W, Type);
+	const bool bLarge = S.Punch == EZvAPunch::Large, bSmall = S.Punch == EZvAPunch::Small;
 	++Detonations;
 	AZvATerrain* Land = G->WorldGen->Terrain;
 	const double Wl = Land->WaterAt(P.X, P.Y);
@@ -48,16 +83,16 @@ void AZvACombat::Detonate(const FVector& P, EZvAWeapon W, int32 Type)
 	const EZvASurf Surf = Land->SurfaceAt(P);
 	{ FZvATimer T(TEXT("explosion")); G->Fx->Explosion(P, W, Surf, bGround, FMath::Sqrt(Am.Blast)); }
 	{ FZvATimer T(TEXT("damage")); G->WorldGen->Damage(P, W, Am.Block); }
-	if (bGround && Am.Crater > 0) { FZvATimer T(TEXT("crater")); Land->Crater(P, W, Am.Crater); }
+	if (bGround && Am.Crater > 0) { FZvATimer T(TEXT("crater")); Land->Crater(P, W, Am.Crater * S.Size); }
 	{ FZvATimer T(TEXT("plants")); Land->BlastPlants(P, W); }
 	Shocks.Add({P, W, 0, Am.Blast});
 	if (Am.Fire > 0 && Surf != EZvASurf::Water)
 	{
 		const FVector At(P.X, P.Y, Land->HeightAt(P.X, P.Y));
-		if (Surf != EZvASurf::Snow || W == EZvAWeapon::Gun40) G->Fx->AddFire(At, W == EZvAWeapon::Gun105 ? 1.2f : .9f, Am.Fire * FMath::FRandRange(.8f, 1.3f));
+		if (Surf != EZvASurf::Snow || W == EZvAWeapon::Gun40) G->Fx->AddFire(At, bLarge ? 1.2f : .9f, Am.Fire * FMath::FRandRange(.8f, 1.3f));
 		if (W == EZvAWeapon::Gun40) for (int32 n = 0; n < 4; ++n) { const FVector Q = P + FVector(FMath::FRandRange(-520., 520.), FMath::FRandRange(-520., 520.), 0); if (Land->WaterAt(Q.X, Q.Y) <= AZvATerrain::NoWater) G->Fx->AddFire(FVector(Q.X, Q.Y, Land->HeightAt(Q.X, Q.Y)), .5f, Am.Fire * .7f); }
 		// Fire catches in the rooms the blast opened up.
-		for (int32 n = 0; n < (W == EZvAWeapon::Gun105 ? 3 : 2); ++n)
+		for (int32 n = 0; n < (bLarge ? 3 : 2); ++n)
 		{
 			FVector Room;
 			int32 B, I;
@@ -67,22 +102,23 @@ void AZvACombat::Detonate(const FVector& P, EZvAWeapon W, int32 Type)
 	G->Mission->OnImpact(P, W, Am.Blast);
 	// The bang climbs to the aircraft a moment after the flash.
 	const float Lag = FMath::Clamp((float)FVector::Dist(P, G->Gunship->GetActorLocation()) / 34300.f, 0.f, 3.f) * .45f;
-	if (bGround && Surf == EZvASurf::Water && W != EZvAWeapon::Gun25) G->Sound(TEXT("splash"), W == EZvAWeapon::Gun105 ? 1.1f : .6f, 1.f, Lag);
+	if (bGround && Surf == EZvASurf::Water && !bSmall) G->Sound(TEXT("splash"), bLarge ? 1.1f : .6f, 1.f, Lag);
 	const bool bWet = Surf == EZvASurf::Water;
 	if (W == EZvAWeapon::Gun25) { if (Detonations % 3 == 0) G->Sound(TEXT("hit25"), .35f, FMath::FRandRange(.85f, 1.15f), Lag); }
-	else if (W == EZvAWeapon::Gun40)
+	else if (bSmall) G->Sound(TEXT("hit25"), .55f, FMath::FRandRange(.68f, .82f), Lag);
+	else if (S.Punch == EZvAPunch::Medium)
 	{
-		G->Sound(TEXT("hit40"), Am.Fire > 0 ? .5f : .75f, FMath::FRandRange(.9f, 1.1f), Lag);
-		if (Am.Fire > 0 && !bWet) G->Sound(TEXT("ignite"), .7f, FMath::FRandRange(.9f, 1.1f), Lag + .05f);
+		G->Sound(TEXT("hit40"), W != EZvAWeapon::Gun40 ? 1.f : Am.Fire > 0 ? .5f : .75f, FMath::FRandRange(.9f, 1.1f) / FMath::Sqrt(S.Size), Lag);
+		if (Am.Fire > 0 && W == EZvAWeapon::Gun40 && !bWet) G->Sound(TEXT("ignite"), .7f, FMath::FRandRange(.9f, 1.1f), Lag + .05f);
 		if (bGround && !bWet) G->Audio->PlaySparse(TEXT("dirt_rain"), .8f, .22f, FMath::FRandRange(1.f, 1.2f), Lag + .6f);
 	}
 	else
 	{
-		G->Sound(Am.bAirburst ? TEXT("burst_air") : Am.bDelay ? TEXT("burst_inside") : TEXT("hit105"), 1.2f, FMath::FRandRange(.94f, 1.04f), Lag);
+		G->Sound(Am.bAirburst ? TEXT("burst_air") : Am.bDelay ? TEXT("burst_inside") : TEXT("hit105"), 1.2f, FMath::FRandRange(.94f, 1.04f) / FMath::Sqrt(S.Size), Lag);
 		if (!Am.bAirburst && !bWet) G->Sound(TEXT("smoke_whoosh"), .35f, FMath::FRandRange(.9f, 1.05f), Lag + .9f);
 		if (bGround && !bWet) G->Sound(TEXT("dirt_rain"), .5f, FMath::FRandRange(.85f, 1.f), Lag + 1.3f); // what went up comes down
 	}
-	G->Gunship->Shake(W == EZvAWeapon::Gun105 ? .55f : W == EZvAWeapon::Gun40 ? .08f : 0.f, Lag);
+	G->Gunship->Shake((bLarge ? .55f : S.Punch == EZvAPunch::Medium ? .08f : 0.f) * S.Size, Lag);
 }
 
 void AZvACombat::Tick(float Dt)
@@ -95,8 +131,11 @@ void AZvACombat::Tick(float Dt)
 	{
 		FShell& S = Shells[i];
 		const FVector A = S.P;
-		FVector B = A + S.V * Dt + FVector(0, 0, .5 * ZvAGravity * Dt * Dt);
-		S.V.Z += ZvAGravity * Dt;
+		const FZvAWeaponSpec& Sp = ZvASpec(S.W);
+		const bool bGuided = Sp.Guide != EZvAGuide::None;
+		if (bGuided) Steer(S, Dt);
+		FVector B = A + S.V * Dt + (bGuided ? FVector::ZeroVector : FVector(0, 0, .5 * ZvAGravity * Dt * Dt));
+		if (!bGuided) S.V.Z += ZvAGravity * Dt;
 		S.Age += Dt;
 		bool bHit = false;
 		FHitResult H;
@@ -107,9 +146,14 @@ void AZvACombat::Tick(float Dt)
 		FVector U;
 		if (G->Units->SegmentHit(A, B, U)) { B = U; bHit = true; }
 		const FVector Dir = (B - A).GetSafeNormal();
-		const float Len = S.W == EZvAWeapon::Gun105 ? 900.f : 1500.f, Wd = S.W == EZvAWeapon::Gun25 ? 16.f : S.W == EZvAWeapon::Gun40 ? 34.f : 60.f;
+		if (bGuided)
+		{
+			G->Fx->Streak(B - Dir * 260, B, 26, FLinearColor(.75f, .77f, .8f), .6f);
+			if (Sp.bPowered && S.Age > .2f) G->Fx->Exhaust(B - Dir * 280, Dir, A);
+		}
+		const float Len = S.W == EZvAWeapon::Gun105 ? 900.f : 1500.f, Wd = S.W == EZvAWeapon::Gun25 ? 16.f : S.W == EZvAWeapon::Gun30 ? 24.f : S.W == EZvAWeapon::Gun40 ? 34.f : 60.f;
 		// Only some 25 mm rounds carry tracer.
-		if (S.Age > .03f && (S.W != EZvAWeapon::Gun25 || ((int32)(S.Eta * 1e5f) % 2) == 0)) G->Fx->Streak(B - Dir * Len, B, Wd, FLinearColor(1.f, .42f, .12f), 12);
+		if (!bGuided && S.Age > .03f && (S.W != EZvAWeapon::Gun25 || ((int32)(S.Eta * 1e5f) % 2) == 0)) G->Fx->Streak(B - Dir * Len, B, Wd, FLinearColor(1.f, .42f, .12f), 12);
 		const FZvAAmmoSpec& Am = ZvAAmmo(S.W, S.Type);
 		if (Am.bAirburst && Dir.Z < 0 && !bHit)
 		{
@@ -137,7 +181,8 @@ void AZvACombat::Tick(float Dt)
 			}
 		}
 		S.P = B;
-		if (!bHit && S.Age < 6) continue;
+		if (!bHit && S.Age < (bGuided ? 16 : 6)) continue;
+		if (bGuided) UE_LOG(LogZvA, Display, TEXT("ZVA_GUIDED %s %.1f s, %.1f m from the mark, hit %d"), Sp.Short, S.Age, FVector::Dist2D(B, S.Goal) / 100, bHit);
 		const EZvAWeapon W = S.W;
 		const int32 Type = S.Type;
 		Shells.RemoveAtSwap(i);

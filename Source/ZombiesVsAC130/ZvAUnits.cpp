@@ -275,7 +275,7 @@ void AZvAUnits::ShockPass(const FVector& P, double R0, double R1, EZvAWeapon W, 
 		const FVector Vel = (D.GetSafeNormal2D() + FVector(0, 0, .55) + FMath::VRand() * .2) * S.Throw * (.25 + F) * Rnd(.8f, 1.2f);
 		U.Hp -= S.Damage * F * (U.IsFriendly() && R > S.LethalRadius ? 0 : 1);
 		// How badly it comes apart depends on how close it was and how big the shell.
-		const float Tear = FMath::Clamp((W == EZvAWeapon::Gun105 ? 1.35f : W == EZvAWeapon::Gun40 ? 1.0f : .75f) * (float)F * Rnd(.75f, 1.15f), 0.f, 1.f);
+		const float Tear = FMath::Clamp((S.Punch == EZvAPunch::Large ? 1.35f : S.Punch == EZvAPunch::Medium ? 1.0f : .75f) * (float)F * Rnd(.75f, 1.15f), 0.f, 1.f);
 		if (U.Hp <= 0) Kill(i, Vel, (int32)W, Tear);
 		else if (U.IsZombie() && S.Damage * F > 6 && FMath::FRand() < .55f && (U.Type != EZvAUnit::Brute || U.Hp < 200))
 		{
@@ -283,7 +283,7 @@ void AZvAUnits::ShockPass(const FVector& P, double R0, double R1, EZvAWeapon W, 
 			Sever(U, Limbs[FMath::RandRange(0, 5)], Vel);
 			U.Down = FMath::Max(U.Down, 1.f);
 		}
-		else if (W != EZvAWeapon::Gun25 && U.Type != EZvAUnit::Brute) { U.Down = FMath::Max(U.Down, Rnd(1.4f, 2.6f)); U.V = Vel * .25; }
+		else if (S.Punch != EZvAPunch::Small && U.Type != EZvAUnit::Brute) { U.Down = FMath::Max(U.Down, Rnd(1.4f, 2.6f)); U.V = Vel * .25; }
 	}
 	if (R0 > 0)
 		for (FZvARagdoll& G : Ragdolls)

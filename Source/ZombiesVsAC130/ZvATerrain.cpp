@@ -28,8 +28,8 @@ AZvATerrain::AZvATerrain()
 
 AZvATerrain::FCraterSpec AZvATerrain::CraterFor(EZvASurf S, EZvAWeapon W)
 {
-	if (W == EZvAWeapon::Gun25) return {0, 0};
-	const bool b = W == EZvAWeapon::Gun105;
+	if (ZvASpec(W).Punch == EZvAPunch::Small) return {0, 0};
+	const bool b = ZvASpec(W).Punch == EZvAPunch::Large;
 	switch (S)
 	{
 	case EZvASurf::Sand: return b ? FCraterSpec{9.0 * M, 2.1 * M} : FCraterSpec{3.1 * M, .75 * M};
@@ -376,10 +376,10 @@ EZvASurf AZvATerrain::Crater(const FVector& P, EZvAWeapon W, float Scale)
 			TileIsm->UpdateInstanceTransform(T.Inst, FTransform(FQuat::Identity, FVector(0, 0, -300000), FVector(.01)), true, true, true);
 			if (T.bMark) continue;
 			++TilesBroken;
-			const int32 Np = W == EZvAWeapon::Gun105 ? 4 : 3;
+			const int32 Np = ZvASpec(W).Punch == EZvAPunch::Large ? 4 : 3;
 			for (int32 n = 0; n < Np; ++n)
 				G->WorldGen->SpawnDebris(EZvAMat::Concrete, FTransform(FRotator(Rng.FRandRange(-30.f, 30.f), Rng.FRandRange(0.f, 360.f), 0), T.P + FVector(Rng.FRandRange(-150.f, 150.f), Rng.FRandRange(-150.f, 150.f), 60)),
-					FVector(Rng.FRandRange(90.f, 210.f), Rng.FRandRange(70.f, 160.f), 34), (Away * Rng.FRandRange(.3f, 1.f) + FVector(0, 0, Rng.FRandRange(.6f, 1.3f))) * (W == EZvAWeapon::Gun105 ? 1250 : 620), T.Col * 1.35f);
+					FVector(Rng.FRandRange(90.f, 210.f), Rng.FRandRange(70.f, 160.f), 34), (Away * Rng.FRandRange(.3f, 1.f) + FVector(0, 0, Rng.FRandRange(.6f, 1.3f))) * (ZvASpec(W).Punch == EZvAPunch::Large ? 1250 : 620), T.Col * 1.35f);
 		}
 		else if (!T.bMark)
 		{
@@ -487,7 +487,7 @@ void AZvATerrain::BreakPlant(FPlant& T, const FVector& From, float Force)
 void AZvATerrain::BlastPlants(const FVector& P, EZvAWeapon W)
 {
 	const FZvAWeaponSpec& S = ZvASpec(W);
-	const double Reach = W == EZvAWeapon::Gun25 ? 260 : S.LethalRadius * 1.9;
+	const double Reach = S.Punch == EZvAPunch::Small ? 260 : S.LethalRadius * 1.9;
 	for (FPlant& T : Plants)
 	{
 		if (T.State >= 2 || FMath::Abs(T.P.X - P.X) > Reach || FMath::Abs(T.P.Y - P.Y) > Reach) continue;
@@ -495,7 +495,7 @@ void AZvATerrain::BlastPlants(const FVector& P, EZvAWeapon W)
 		if (D > Reach) continue;
 		T.Hp -= S.Damage * FMath::Square(1 - D / Reach);
 		if (T.Hp <= 0 && (D < S.LethalRadius * .6 || T.Kind >= Boulder)) BreakPlant(T, P, S.Throw * .7f);
-		else if (T.State == 0 && T.Kind <= Pine && W != EZvAWeapon::Gun25 && (T.Hp <= 0 || D < S.LethalRadius * 1.5))
+		else if (T.State == 0 && T.Kind <= Pine && S.Punch != EZvAPunch::Small && (T.Hp <= 0 || D < S.LethalRadius * 1.5))
 		{
 			// Too far to shatter: snapped at the root and thrown over, away from the blast.
 			T.State = 1;

@@ -101,8 +101,8 @@ private:
 	struct FHurt { int32 Id; FVector Dir; float Dmg; };
 	TArray<FHurt> Shots;
 	void Pose(const FUnit& U, FPart (&Out)[NumParts]) const;
-	static constexpr int32 ByCrush = 3; // killed by wreckage the player brought down
-	static constexpr int32 ByFire = 4;
+	static constexpr int32 ByCrush = 100; // killed by wreckage the player brought down
+	static constexpr int32 ByFire = 101;
 	void Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear = 0.f);
 	void Sever(FUnit& U, int32 Part, const FVector& Vel);
 	void Stand(FUnit& U);
