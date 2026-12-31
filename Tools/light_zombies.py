@@ -10,7 +10,7 @@ D = '/Game/Imported'
 sp = f'{D}/LOD_Horde'
 lod = A.load_asset(sp) if A.does_asset_exist(sp) else T.create_asset('LOD_Horde', D, u.SkeletalMeshLODSettings, u.DataAssetFactory())
 groups = []
-for share, screen in ((.16, 1.), (.05, .06)):
+for share, screen in ((1., 1.), (.16, .4), (.05, .05)):
     g = u.SkeletalMeshLODGroupSettings()
     r = u.SkeletalMeshOptimizationSettings()
     r.set_editor_property('termination_criterion', u.SkeletalMeshTerminationCriterion.SMTC_NUM_OF_TRIANGLES)
@@ -23,20 +23,20 @@ lod.set_editor_property('lod_groups', groups)
 A.save_loaded_asset(lod)
 for z in ('Zombie1', 'Zombie2', 'Zombie3'):
     d = f'{D}/{z}'
-    if A.does_asset_exist(f'{d}/{z}'): A.delete_asset(f'{d}/{z}')
-    m = A.duplicate_asset(f'/Game/Characters/{z}/{z}', f'{d}/{z}')
+    m = A.load_asset(f'{d}/{z}') if A.does_asset_exist(f'{d}/{z}') else A.duplicate_asset(f'/Game/Characters/{z}/{z}', f'{d}/{z}')
     before = sub.get_num_verts(m, 0)
     t = u.AssetExportTask()
     for k, v in dict(object=m, filename=ROOT + f'Art/Clips/{z}.fbx', automated=True, prompt=False, replace_identical=True, exporter=u.SkeletalMeshExporterFBX(), options=u.FbxExportOption()).items():
         t.set_editor_property(k, v)
     ok = u.Exporter.run_asset_export_task(t)
     m.set_editor_property('lod_settings', lod)
-    done = sub.regenerate_lod(m, 2, True, True)
+    done = sub.regenerate_lod(m, 3, True, False)
     path = f'{d}/MI_{z}'
     mi = A.load_asset(path) if A.does_asset_exist(path) else T.create_asset(f'MI_{z}', d, u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(mi, A.load_asset('/Game/Materials/M_Char'))
     MEL.set_material_instance_texture_parameter_value(mi, 'Color', A.load_asset(f'/Game/Characters/{z}/T_BaseColor'))
     MEL.set_material_instance_scalar_parameter_value(mi, 'Heat', .55)
+    MEL.set_material_instance_scalar_parameter_value(mi, 'Bright', 1.5)  # easier to see from altitude
     A.save_loaded_asset(mi)
     mats = []
     for x in m.get_editor_property('materials'):

@@ -51,7 +51,7 @@ public:
 		FLinearColor Skin, Shirt, Pants, Hair;
 		USkeletalMeshComponent* Skel = nullptr;
 		int32 AnimState = -1;
-		uint8 Look = 0;    // which of the imported models it wears
+		uint8 Look = 0, Gait = 0; // which imported model it wears, and which of its walks
 		bool IsFriendly() const { return Type == EZvAUnit::Civilian || Type == EZvAUnit::Soldier; }
 		bool IsZombie() const { return Type <= EZvAUnit::Brute; }
 	};
@@ -111,10 +111,12 @@ private:
 	void RetireRagdoll(int32 I);
 	void AttachArt(FUnit& U);
 	void PlayArt(FUnit& U);
-	const FZvACharacterArt* ArtFor(EZvAUnit T, int32 Look = 0) const;
+	const TArray<FZvACharacterArt>* ArtFor(EZvAUnit T) const;
+	const FZvACharacterArt* ArtOf(const FUnit& U) const;
 	static float HeatOf(EZvAUnit T);
 	UPROPERTY() TArray<FZvARagdoll> Ragdolls;
 	UPROPERTY() TArray<TObjectPtr<UObject>> ArtRefs;
+	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Fallen; // imported bodies left lying where they settled
 	TArray<FPendingDeath> Dying;
 	TArray<FTurn> Turning;
 	FZvAInstances Bodies;

@@ -16,7 +16,7 @@
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 
 enum { Pelvis, Torso, Head, Hair, ArmL, ArmR, ThighL, ThighR, ShinL, ShinR };
-static constexpr int32 MaxUnits = 260, MaxRagdolls = 32, MaxCorpseParts = 2400, RagdollsPerFrame = 5;
+static constexpr int32 MaxUnits = 260, MaxRagdolls = 32, MaxFallen = 48, MaxCorpseParts = 2400, RagdollsPerFrame = 5;
 static const int32 PartParent[AZvAUnits::NumParts] = {-1, Pelvis, Torso, Head, Torso, Torso, Pelvis, Pelvis, ThighL, ThighR};
 static const FLinearColor Flesh(.24f, .015f, .012f);
 static float Rnd(float A, float B) { return FMath::FRandRange(A, B); }
@@ -34,14 +34,17 @@ void AZvAUnits::Setup()
 	Bodies.Init(this, ZvACube(), Inst, MaxUnits * (NumParts + 1) + 400, true);
 	Corpses = FZvAInstances::MakeComponent(this, ZvACube(), Inst, true, false);
 	// Load art up front so nothing hitches when the horde arrives.
+	auto Keep = [this](UObject* O) { if (O) ArtRefs.AddUnique(O); };
 	for (EZvAUnit T : {EZvAUnit::Zombie, EZvAUnit::Runner, EZvAUnit::Brute, EZvAUnit::Civilian, EZvAUnit::Soldier})
-		for (int32 i = 0, n = T == EZvAUnit::Civilian ? GetDefault<UZvASettings>()->Civilians.Num() : 1; i < n; ++i)
-		{
-			const FZvACharacterArt* A = ArtFor(T, i);
-			if (!A) continue;
-			for (UObject* O : {(UObject*)A->Mesh.LoadSynchronous(), (UObject*)A->Move.LoadSynchronous(), (UObject*)A->Idle.LoadSynchronous(), (UObject*)A->Attack.LoadSynchronous()})
-				if (O) ArtRefs.Add(O);
-		}
+		if (const TArray<FZvACharacterArt>* List = ArtFor(T))
+			for (const FZvACharacterArt& A : *List)
+			{
+				Keep(A.Mesh.LoadSynchronous());
+				Keep(A.Idle.LoadSynchronous());
+				Keep(A.Crawl.Clip.LoadSynchronous());
+				for (const FZvAStride& G : A.Moves) Keep(G.Clip.LoadSynchronous());
+				for (const TSoftObjectPtr<UAnimSequenceBase>& C : A.Attacks) Keep(C.LoadSynchronous());
+			}
 }
 
 float AZvAUnits::HeatOf(EZvAUnit T)
@@ -50,55 +53,69 @@ float AZvAUnits::HeatOf(EZvAUnit T)
 	return T == EZvAUnit::Civilian || T == EZvAUnit::Soldier ? 1.f : T == EZvAUnit::Dummy ? .5f : .55f;
 }
 
-const FZvACharacterArt* AZvAUnits::ArtFor(EZvAUnit T, int32 Look) const
+const TArray<FZvACharacterArt>* AZvAUnits::ArtFor(EZvAUnit T) const
 {
 	const UZvASettings* S = GetDefault<UZvASettings>();
-	const FZvACharacterArt* A = nullptr;
+	const TArray<FZvACharacterArt>* A = nullptr;
 	switch (T)
 	{
-	case EZvAUnit::Zombie: A = &S->Zombie; break;
-	case EZvAUnit::Runner: A = S->Runner.Mesh.IsNull() ? &S->Zombie : &S->Runner; break;
-	case EZvAUnit::Brute: A = S->Brute.Mesh.IsNull() ? &S->Zombie : &S->Brute; break;
-	case EZvAUnit::Civilian: if (!S->Civilians.Num()) return nullptr; A = &S->Civilians[Look % S->Civilians.Num()]; break;
-	case EZvAUnit::Soldier: A = &S->Soldier; break;
+	case EZvAUnit::Zombie: A = &S->Zombies; break;
+	case EZvAUnit::Runner: A = S->Runners.Num() ? &S->Runners : &S->Zombies; break;
+	case EZvAUnit::Brute: A = S->Brutes.Num() ? &S->Brutes : &S->Zombies; break;
+	case EZvAUnit::Civilian: A = &S->Civilians; break;
+	case EZvAUnit::Soldier: A = &S->Soldiers; break;
 	default: return nullptr;
 	}
-	return A->Mesh.IsNull() ? nullptr : A;
+	return A->Num() ? A : nullptr;
+}
+
+const FZvACharacterArt* AZvAUnits::ArtOf(const FUnit& U) const
+{
+	const TArray<FZvACharacterArt>* A = ArtFor(U.Type);
+	return A ? &(*A)[U.Look % A->Num()] : nullptr;
 }
 
 void AZvAUnits::AttachArt(FUnit& U)
 {
 	U.Look = (uint8)FMath::RandRange(0, 251);
-	const FZvACharacterArt* A = ArtFor(U.Type, U.Look);
-	USkeletalMesh* Mesh = A ? A->Mesh.LoadSynchronous() : nullptr;
+	U.Gait = (uint8)FMath::RandRange(0, 251);
+	const FZvACharacterArt* A = ArtOf(U);
+	USkeletalMesh* Mesh = A ? A->Mesh.LoadSynchronous() : nullptr; // missing files fall back to the blocky figure
 	if (!Mesh) return;
 	USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(this);
 	C->SetupAttachment(RootComponent);
 	C->SetSkeletalMeshAsset(Mesh);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetGenerateOverlapEvents(false);
 	C->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	C->bEnableUpdateRateOptimizations = true; // small on screen, so fewer pose updates
 	C->SetWorldScale3D(FVector(A->Scale * U.Scale / 1.3f));
 	C->RegisterComponent();
 	if (bThermal)
 		for (int32 m = 0; m < C->GetNumMaterials(); ++m) C->SetMaterial(m, AZvAGameMode::Get(this)->WorldGen->Paint(FLinearColor::Gray, HeatOf(U.Type)));
 	U.Skel = C;
+	if (U.IsZombie()) { U.Skin = FLinearColor(.40f, .31f, .25f); U.Shirt = FLinearColor(.13f, .07f, .05f); U.Pants = FLinearColor(.17f, .11f, .08f); } // for the limbs that come off
 }
 
 void AZvAUnits::PlayArt(FUnit& U)
 {
-	const FZvACharacterArt* A = ArtFor(U.Type, U.Look);
-	if (!U.Skel || !A) return;
-	const int32 Want = U.State == EState::Attack ? 2 : U.State == EState::Hold ? 1 : 0;
+	const FZvACharacterArt* A = U.Skel ? ArtOf(U) : nullptr;
+	if (!A) return;
+	enum { Moving, Waiting, Attacking, Crawling };
+	const int32 Want = U.bCrawl && !A->Crawl.Clip.IsNull() ? Crawling : U.State == EState::Attack && A->Attacks.Num() ? Attacking : U.State == EState::Hold && !A->Idle.IsNull() ? Waiting : Moving;
+	const FZvAStride* Step = Want == Crawling ? &A->Crawl : Want == Moving && A->Moves.Num() ? &A->Moves[U.Gait % A->Moves.Num()] : nullptr;
 	if (Want != U.AnimState)
 	{
 		U.AnimState = Want;
-		UAnimSequenceBase* Seq = (Want == 2 && !A->Attack.IsNull() ? A->Attack : Want == 1 && !A->Idle.IsNull() ? A->Idle : A->Move).LoadSynchronous();
+		UAnimSequenceBase* Seq = Step ? Step->Clip.LoadSynchronous() : Want == Attacking ? A->Attacks[U.Gait % A->Attacks.Num()].LoadSynchronous() : Want == Waiting ? A->Idle.LoadSynchronous() : nullptr;
+		if (!Seq && Want == Moving && A->Moves.Num()) { U.Gait = 0; Step = &A->Moves[0]; Seq = Step->Clip.LoadSynchronous(); } // that clip is not on this PC
 		if (Seq)
 		{
 			U.Skel->PlayAnimation(Seq, true);
 			U.Skel->SetPosition(U.Seed * Seq->GetPlayLength()); // so a crowd does not move in step
 		}
 	}
+	U.Skel->SetPlayRate(Step && Step->Speed > 0 ? FMath::Clamp(U.V.Size2D() / (Step->Speed * U.Skel->GetComponentScale().X), .25, 2.2) : 1.f);
 	const double Lean = U.Down > 0 ? 85 * FMath::Min(U.Down, 1.f) : 0;
 	U.Skel->SetWorldLocationAndRotation(U.P, FRotator(Lean, U.Yaw, 0).Quaternion() * FRotator(0, A->YawOffset, 0).Quaternion());
 }
@@ -298,7 +315,7 @@ void AZvAUnits::Sever(FUnit& U, int32 Part, const FVector& Vel)
 	{
 		if ((p != Part && PartParent[p] != Part) || (U.Gone & (1 << p))) continue;
 		U.Gone |= 1 << p;
-		if (!U.Skel) G->Fx->Shard(Parts[p].T, Parts[p].T.GetScale3D() * 100, Vel * Rnd(.6f, 1.1f) + FVector(0, 0, 250), Col);
+		G->Fx->Shard(Parts[p].T, Parts[p].T.GetScale3D() * 100, Vel * Rnd(.6f, 1.1f) + FVector(0, 0, 250), Col);
 	}
 	G->Fx->Gore(Parts[Part].Joint, Vel * .5, 3, 7);
 	++Severed;
@@ -482,7 +499,15 @@ void AZvAUnits::RetireRagdoll(int32 I)
 		if (i == Head) Keep(FTransform(T.GetRotation(), T.TransformPosition(FVector(0, 0, 40)), T.GetScale3D() * FVector(1.12, 1.12, .37)), R.Cols[Hair]);
 		R.Bodies[i]->DestroyComponent();
 	}
-	if (R.Skel) R.Skel->DestroyComponent();
+	if (R.Skel)
+	{
+		// Freeze it in the pose it landed in. The oldest goes once there are enough.
+		R.Skel->SetComponentTickEnabled(false);
+		R.Skel->bNoSkeletonUpdate = true;
+		R.Skel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Fallen.Add(R.Skel);
+		if (Fallen.Num() > MaxFallen) { Fallen[0]->DestroyComponent(); Fallen.RemoveAt(0); }
+	}
 	Ragdolls.RemoveAt(I);
 }
 
@@ -496,7 +521,7 @@ void AZvAUnits::Clear(bool bCorpses)
 	Dying.Reset();
 	Turning.Reset();
 	while (Ragdolls.Num()) RetireRagdoll(0);
-	if (bCorpses) { Corpses->ClearInstances(); NextCorpse = 0; }
+	if (bCorpses) { for (USkeletalMeshComponent* C : Fallen) if (C) C->DestroyComponent(); Fallen.Reset(); Corpses->ClearInstances(); NextCorpse = 0; }
 }
 
 void AZvAUnits::SetThermal(bool bOn)
@@ -511,6 +536,7 @@ void AZvAUnits::SetThermal(bool bOn)
 	};
 	for (FUnit& U : Units) Swap(U.Skel, HeatOf(U.Type));
 	for (FZvARagdoll& R : Ragdolls) Swap(R.Skel, R.Heat);
+	for (USkeletalMeshComponent* C : Fallen) Swap(C, .27f);
 }
 
 void AZvAUnits::Tick(float Dt)

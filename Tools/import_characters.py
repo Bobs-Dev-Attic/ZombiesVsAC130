@@ -29,7 +29,19 @@ def first(folder, cls):
         a = A.load_asset(p)
         if isinstance(a, cls): return a
 
-for f in sorted(glob.glob(ROOT + 'Art/Clips/*.fbx')):
+def clip(file, dest, name, skeleton):
+    run(file, dest, name, options(True, skeleton))
+    a = A.load_asset(f'{dest}/{name}')
+    assert isinstance(a, u.AnimSequence), name
+    u.log(f'ZVA_CLIP {name} {a.get_play_length():.2f}s on {a.get_editor_property("skeleton").get_name()}')
+
+# Runs for the zombie packs, whose models are already Unreal assets.
+for c in sorted(glob.glob(ROOT + 'Art/Clips/Zombie*_*.fbx')):
+    cn = os.path.splitext(os.path.basename(c))[0]
+    z = cn.split('_')[0]
+    clip(c, f'/Game/Imported/{z}', cn, A.load_asset(f'/Game/Characters/{z}/{z}').get_editor_property('skeleton'))
+
+for f in sorted(glob.glob(ROOT + 'Art/Clips/Civilian_*.fbx')):
     name = os.path.splitext(os.path.basename(f))[0]
     if name.count('_') > 1: continue
     d = f'/Game/Imported/{name}'
@@ -56,7 +68,7 @@ for f in sorted(glob.glob(ROOT + 'Art/Clips/*.fbx')):
     A.save_loaded_asset(mesh)
     for c in sorted(glob.glob(ROOT + f'Art/Clips/{name}_*.fbx')):
         cn = os.path.splitext(os.path.basename(c))[0]
-        run(c, d, cn, options(True, mesh.get_editor_property('skeleton')))
+        clip(c, d, cn, mesh.get_editor_property('skeleton'))
     b = mesh.get_bounds()
     u.log(f'ZVA_CHAR {mesh.get_path_name()} half={b.box_extent} centre={b.origin} physics={mesh.get_editor_property("physics_asset") is not None} mats={len(mats)}')
     for p in A.list_assets(d, recursive=True):

@@ -2,16 +2,20 @@
 
 Everything has a stand-in, so the game runs with none, some or all of these. Do them in this order.
 
-| # | What | Sheet (Content/Data) | Rows | Workflow |
+| # | What | Sheet (Content/Data) | Rows | Status |
 |---|---|---|---|---|
-| 1 | HQ and ground radio | training-radio.csv | 14 | War Game Radio Traffic |
-| 2 | Aircraft crew voices | training-voices.csv | 25 | War Game Voices |
-| 3 | Sounds | training-sounds.csv | 32 | War Game Sounds |
-| 4 | Characters | training-models.csv, Kind = character | 5 | your image to FBX workflow |
-| 5 | Aircraft | training-models.csv, Kind = aircraft | 1 | same |
-| 6 | Props | training-models.csv, Kind = prop | 11 | same |
+| 1 | Training radio | training-radio.csv | 14 | done |
+| 2 | Training crew voices | training-voices.csv | 25 | done |
+| 3 | Sounds | training-sounds.csv | 34 | 12 left: `creak`, `burst_air`, `burst_inside`, `ignite`, `fire`, `debris_metal`, `debris_stone`, `metal_bend`, `dirt_rain`, `smoke_whoosh`, `rotor`, `truck_engine` |
+| 4 | **Mission radio** | missions-radio.csv | 46 | to record, War Game Radio Traffic workflow |
+| 5 | **Mission crew voices** | missions-voices.csv | 22 | to record, War Game Voices workflow |
+| 6 | Characters | training-models.csv, Kind = character | 5 | zombies and civilians done; **soldier** left |
+| 7 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
+| 8 | Props | training-models.csv, Kind = prop | 11 | to make |
 
-## Audio (rows 1-3)
+Record from these sheets, not from `Design/Missions`. Those were a proposal with different mission details and wording, and the game does not read them.
+
+## Audio (rows 1-5)
 
 In each workflow, change three things:
 
@@ -30,32 +34,37 @@ Subfolders are fine. There is nothing to import. If several takes are there, the
 - Leave the tone, static and click nodes **on** for radio. The game plays those files untouched.
 - Leave them **bypassed** for voices, as they are now. The game adds the intercom sound itself.
 - The Voices template ends with "in a calm, conversational voice". Several crew lines are urgent, so shorten that to "speaking in [LANGUAGE]" for this sheet.
-- `engine`, `gun25_loop` and `fire` are loops. The 25 mm switches from single shots to a real continuous burst once `gun25_loop` exists; make `gun25_tail` with it.
+- `engine`, `gun25_loop`, `fire`, `rotor` and `truck_engine` are loops. The 25 mm switches from single shots to a real continuous burst once `gun25_loop` exists; make `gun25_tail` with it.
 
-## Characters (row 4)
+## Characters (row 6)
 
-`training-models.csv` has an image prompt, real size and triangle limit for each model.
+In the game now: three zombies (also used for runners and brutes) and four civilians. A type can have any number of models, and each new character picks one. The lists are in Project Settings > Game > Zombies vs AC130 Art.
 
-- One skinned mesh each, FBX, in centimetres, feet at the origin, A-pose or T-pose.
-- Use **Mixamo or Unreal bone names**. Losing arms and legs works by bone name (`LeftArm`, `LeftUpLeg`, `LeftLeg`, or `upperarm_l`, `thigh_l`, `calf_l`).
-- Gaps between arms, legs and body matter most in the source image. Fused limbs cannot be rigged or blown off cleanly.
-- Flat colours in one material. Thermal view replaces the material, so nothing important should exist only in a texture.
+For each new character, make:
 
-| Model | Animations (looping, in place, no forward movement) |
+- **One rigged FBX**, in centimetres, feet at the origin, T-pose, with Unreal bone names (`upperarm_l`, `thigh_l`, `calf_l`). Your civilian files are exactly right.
+- **Its BaseColor PNG.** The colours come from this picture.
+- Not needed: the GLB, the character sheet image, normal and ORM maps.
+
+About 4,000 triangles is fine. The zombies are heavier, so `Tools/light_zombies.py` makes lighter copies with 16% and 5% of the detail for use at a distance.
+
+| Model | Animations used now |
 |---|---|
-| zombie | shamble, idle sway, attack |
-| runner | sprint, idle, attack |
-| brute | heavy walk, idle, attack |
-| civilian | panicked run, idle cower |
-| soldier | jog, rifle idle, rifle firing |
+| zombie | Injured Run, Drunk Run, swipes and slam, Crawl once a leg is gone |
+| runner | Running, Fast Run |
+| brute | Shamble |
+| civilian | Slow Run, Injured Run, and a run and a crouch made by `Tools/make_clips.py` |
+| soldier | none yet. The zombie packs already hold rifle clips that could be transferred |
 
-No death animations: physics does that. Import them into `Content/Imported` with "create physics asset" on, then choose them in Project Settings > Game > Zombies vs AC130 Art.
+Death animations are not needed: physics does that.
 
-## Aircraft (row 5)
+**Not on GitHub.** The repo is public, and the zombie packs and running animations look like licensed Epic and Mixamo files, so they stay on this PC (listed in `.git/info/exclude`). Without them the game uses blocky zombies and the made-up run. Keep your own copies.
+
+## Aircraft (row 7)
 
 Static FBX, nose along +X, centimetres. It has a slot on the same settings page.
 
-## Props (row 6)
+## Props (row 8)
 
 There are no slots for these yet. Send me the first one and I will add them. Keep each car as separate body, doors, bonnet and wheels if your workflow can, so it can come apart.
 

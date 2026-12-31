@@ -126,7 +126,7 @@ g.done()
 # Imported characters: their own small colour picture by day, body heat on thermal.
 g = G('M_Char', used_with_skeletal_mesh=True, tangent_space_normal=False)
 tex = g.n('TextureSampleParameter2D', parameter_name='Color')
-surface(g, tex, g.n('ScalarParameter', parameter_name='Heat', default_value=1.), g.k(0.))
+surface(g, g.op('Multiply', tex, g.n('ScalarParameter', parameter_name='Bright', default_value=1.)), g.n('ScalarParameter', parameter_name='Heat', default_value=1.), g.k(0.))
 # One flat normal per triangle, so detailed models match the faceted world.
 g.out(custom(g, 'float3 n = cross(ddy(WP), ddx(WP)); return normalize(n + 1e-9);', F3, WP=world_pos(g)), P.MP_NORMAL)
 g.done()

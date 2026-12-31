@@ -17,7 +17,7 @@
 
 void AZvAGameMode::Demo(float Dt)
 {
-	static const TCHAR* Names[] = {TEXT("brick"), TEXT("siding"), TEXT("concrete"), TEXT("dirt"), TEXT("cement"), TEXT("snow"), TEXT("water"), TEXT("trees"), TEXT("tower"), TEXT("fire"), TEXT("domino"), TEXT("shells"), TEXT("debris"), TEXT("burning")};
+	static const TCHAR* Names[] = {TEXT("brick"), TEXT("siding"), TEXT("concrete"), TEXT("dirt"), TEXT("cement"), TEXT("snow"), TEXT("water"), TEXT("trees"), TEXT("tower"), TEXT("fire"), TEXT("domino"), TEXT("shells"), TEXT("debris"), TEXT("burning"), TEXT("cast")};
 	constexpr int32 Count = UE_ARRAY_COUNT(Names);
 	constexpr float Len = 6.5f;
 	int32 First = 0;
@@ -32,8 +32,8 @@ void AZvAGameMode::Demo(float Dt)
 	if (S >= Count) { QuitAt = .01f; bDemo = false; return; }
 	AZvATerrain* Land = WorldGen->Terrain;
 	const bool bB = S < 3 || S > 7;
-	const FVector Range(AZvAWorld::RangeX, S == 11 ? 70 * M : S == 12 ? -70 * M : S == 13 ? 35 * M : 0, 0);
-	if (T0 <= 0 && S >= 10)
+	const FVector Range(AZvAWorld::RangeX, S == 11 ? 70 * M : S == 12 ? -70 * M : S == 13 ? 35 * M : S == 14 ? 110 * M : 0, 0);
+	if (T0 <= 0 && S >= 10 && S != 14)
 	{
 		// Built to order on the open range: a tower with a house ten metres away, or one block and a crowd.
 		DemoB = WorldGen->AddBuilding(FVector2D(Range), 0, S == 10 ? FIntVector(3, 3, 6) : FIntVector(4, 4, 3), FLinearColor(.31f, .30f, .28f), 0, S == 10 ? EZvAMat::Concrete : EZvAMat::Brick);
@@ -79,7 +79,7 @@ void AZvAGameMode::Demo(float Dt)
 		}
 		DemoP.Z = FMath::Max(Land->HeightAt(DemoP.X, DemoP.Y), Land->WaterAt(DemoP.X, DemoP.Y));
 		if (!DemoCam) DemoCam = GetWorld()->SpawnActor<ACameraActor>();
-		const double D = S == 10 ? 48 * M : S >= 11 ? 46 * M : S == 8 ? 62 * M : bB ? 34 * M : 21 * M;
+		const double D = S == 10 ? 48 * M : S == 14 ? 15 * M : S >= 11 ? 46 * M : S == 8 ? 62 * M : bB ? 34 * M : 21 * M;
 		FVector Eye = DemoP;
 		double Low = 1e18;
 		for (int32 a = 0; a < 12; ++a) // whichever side is most open
@@ -90,7 +90,7 @@ void AZvAGameMode::Demo(float Dt)
 			if (Cost < Low) { Low = Cost; Eye = E; }
 		}
 		if (S >= 10) Eye = DemoP + FVector(-D, 11 * M * (S == 10), 0);
-		Eye.Z = FMath::Max(Land->HeightAt(Eye.X, Eye.Y), DemoP.Z) + (S >= 10 ? 16 : S == 8 ? 18 : bB ? 13 : 8) * M;
+		Eye.Z = FMath::Max(Land->HeightAt(Eye.X, Eye.Y), DemoP.Z) + (S == 14 ? 5 : S >= 10 ? 16 : S == 8 ? 18 : bB ? 13 : 8) * M;
 		DemoCam->SetActorLocationAndRotation(Eye, (DemoP + FVector(0, S == 10 ? 11 * M : 0, S == 10 ? 800 : S == 8 ? 900 : bB ? 350 : 120) - Eye).Rotation());
 		DemoCam->GetCameraComponent()->SetFieldOfView(62);
 		DemoCam->GetCameraComponent()->bConstrainAspectRatio = false;
@@ -102,11 +102,26 @@ void AZvAGameMode::Demo(float Dt)
 				const FVector P = DemoP + (bB ? Side * (11 * M) : FVector::ZeroVector) + FVector(FMath::FRandRange(-5., 5.), FMath::FRandRange(-5., 5.), 0) * M;
 				if (!WorldGen->IsBlocked(P)) Units->Spawn(i % 5 ? EZvAUnit::Zombie : EZvAUnit::Runner, P, 0, true);
 			}
+		if (S == 14)
+		{
+			// The whole cast: three rows, waiting ones in front, then walkers, a crawler, a brute and people running.
+			auto Put = [&](EZvAUnit U, double X, double Y, bool bHold, bool bCrawl = false)
+			{
+				Units->Spawn(U, DemoP + FVector(X, Y, 0) * M, 79, bHold);
+				Units->Units.Last().bCrawl = bCrawl;
+				if (bCrawl) Units->Units.Last().Speed = 80;
+			};
+			for (int32 i = 0; i < 4; ++i) { Put(EZvAUnit::Zombie, -4, i * 2.6 - 8, true); Put(EZvAUnit::Civilian, -4, i * 2.4 + 2, true); Put(EZvAUnit::Zombie, 1, i * 3 - 8, false); Put(EZvAUnit::Civilian, 1, i * 3 + 3, false); Put(EZvAUnit::Runner, 5, i * 4 - 5, false); }
+			Put(EZvAUnit::Zombie, -5.5, 0, false, true);
+			Put(EZvAUnit::Brute, 6, -2, false);
+			Put(EZvAUnit::Soldier, 6, 4, true);
+		}
 		DemoCount = FIntVector4(Units->Crushed, Units->Severed, Units->Burst, WorldGen->PiecesBroken);
 	}
 	// Small shells first, so the parts show, then the howitzer.
 	const FVector Off = DemoCam->GetActorRightVector().GetSafeNormal2D() * 350;
-	if (S == 10) { if (At(.8f)) WorldGen->Undermine(DemoB, FVector::YAxisVector); }
+	if (S == 14) { if (At(2.3f)) Combat->Detonate(DemoP + FVector(0, -5 * M, 0), EZvAWeapon::Gun40); }
+	else if (S == 10) { if (At(.8f)) WorldGen->Undermine(DemoB, FVector::YAxisVector); }
 	else if (S == 13)
 	{
 		// Fire alone, no blast.
