@@ -49,6 +49,8 @@ public:
 		bool bCrawl = false;
 		bool bRun = false; // a soldier who has been told to leave
 		uint8 Goal = 0;    // which walking route it follows
+		FVector Post = FVector::ZeroVector; // where a soldier has been told to stand
+		bool bPost = false;
 		FLinearColor Skin, Shirt, Pants, Hair;
 		USkeletalMeshComponent* Skel = nullptr;
 		int32 AnimState = -1;
@@ -70,6 +72,8 @@ public:
 	bool Shoot(const FVector& From, double Range, float Dmg, float Chance);
 	/** A vehicle driving through. */
 	void RunOver(const FVector& P, double Radius, const FVector& Vel);
+	/** Sends a squad to a new position, by way of a walking route if it is far off. */
+	void Order(int32 Group, const FVector& Post, int32 Goal);
 	/** Sends everyone friendly towards a goal. */
 	void Evacuate(int32 Goal);
 	float Gnaw[4] = {};                          // damage done at each goal since the mission last looked
@@ -92,7 +96,7 @@ public:
 
 	TArray<FUnit> Units;
 	int32 Kills[(int32)EZvAWeapon::Count] = {};
-	int32 CiviliansSaved = 0, CiviliansLost = 0, FriendlyFire = 0, SoldiersLost = 0, BiggestBlast = 0;
+	int32 CiviliansSaved = 0, CiviliansLost = 0, FriendlyFire = 0, SoldiersLost = 0, SoldiersSent = 0, BiggestBlast = 0;
 	float BunkerHp = 100;
 
 private:
