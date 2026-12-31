@@ -24,6 +24,17 @@ bool FZvAWeapons::RunTest(const FString&)
 	return true;
 }
 
+ZVA_TEST(Compass)
+bool FZvACompass::RunTest(const FString&)
+{
+	auto To = [](double X, double Y) { return ZvAHeading(FVector(X, Y, 0).Rotation().Yaw); };
+	TestEqual(TEXT("north is -Y"), To(0, -1), 0);
+	TestEqual(TEXT("east is +X"), To(1, 0), 90);
+	TestEqual(TEXT("south is +Y"), To(0, 1), 180);
+	TestEqual(TEXT("west is -X"), To(-1, 0), 270);
+	return true;
+}
+
 ZVA_TEST(Ballistics)
 bool FZvABallistics::RunTest(const FString&)
 {

@@ -9,6 +9,9 @@ class UInstancedStaticMeshComponent;
 /** 1 metre in Unreal units. */
 constexpr double M = 100.0;
 
+/** Compass heading for a yaw. On this map +X is east and -Y is north. */
+inline int32 ZvAHeading(double Yaw) { return ((FMath::RoundToInt32(Yaw) + 90) % 360 + 360) % 360; }
+
 enum class EZvAWeapon : uint8 { Gun25, Gun40, Gun105, Gun30, Griffin, Hellfire, SmallGlide, SmallBomb, Count };
 
 /** How big a bang it makes: this picks the kind of explosion, crater and injuries. */

@@ -305,7 +305,7 @@ void AZvAHUD::DrawHUD()
 		Text(FString::Printf(TEXT("%s   %.1fX"), Sens[(int32)S->Sensor], S->Magnification()), R, 36 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("ALT %5.0f FT"), S->GetActorLocation().Z / 30.48), R, 58 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("SLANT %4.0f M"), S->SlantRange() / 100), R, 80 * K, 13, White, 1);
-		Text(FString::Printf(TEXT("HDG %03d"), (FMath::RoundToInt32(S->GetActorRotation().Yaw) + 360) % 360), R, 102 * K, 13, White, 1);
+		Text(FString::Printf(TEXT("HDG %03d"), ZvAHeading(S->GetActorRotation().Yaw)), R, 102 * K, 13, White, 1);
 		if (!Ms->Hint.IsEmpty() && Ms->PhaseTime < 16) Text(Ms->Hint, W / 2, 150 * K, 15, Amber, .5f, TEXT("Regular"));
 	}
 	Radio(G);

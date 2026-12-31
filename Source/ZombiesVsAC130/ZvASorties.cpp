@@ -26,7 +26,7 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Defend the clinic, school and fire station"), TEXT("Three places, one gunship. Watch the health of each and go where you are needed"), TEXT("TOWN DEFENDED"), TEXT("The lights are still on"), EZvALook::Noon},
 		{TEXT("Long haul"), TEXT("Main supply route, dusk"), TEXT("Five vehicles have to cross the infected town. They push cars aside, but roadblocks are yours to clear. Three have to make it."),
 			TEXT("Escort the convoy through town"), TEXT("Clear the road ahead. When the column stops, break the roadblock with something heavier than bullets"), TEXT("CONVOY THROUGH"), TEXT("The column reached the highway"), EZvALook::Dusk},
-		{TEXT("Dustoff at midnight"), TEXT("South woods, night"), TEXT("A rescue helicopter is down in the woods with ten people around it. Hold the tree line in thermal until the next one can land."),
+		{TEXT("Dustoff at midnight"), TEXT("North woods, night"), TEXT("A rescue helicopter is down in the woods with ten people around it. Hold the tree line in thermal until the next one can land."),
 			TEXT("Protect the crash site until rescue arrives"), TEXT("T changes the camera. People show brighter than the dead. Trees hide what is close"), TEXT("CREW RECOVERED"), TEXT("Everyone who could walk is aboard"), EZvALook::Night},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];

@@ -5,6 +5,7 @@ public class ZombiesVsAC130 : ModuleRules
 	public ZombiesVsAC130(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		bUseUnity = false; // the files share short helper names, so each must compile on its own
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"RenderCore", "RHI", "Core", "CoreUObject", "Engine", "InputCore", "PhysicsCore",
 			"MeshDescription", "StaticMeshDescription", "MeshConversion", "ProceduralMeshComponent", "DeveloperSettings", "AudioMixer", "Slate", "SlateCore"
