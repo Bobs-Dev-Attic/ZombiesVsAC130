@@ -3,6 +3,7 @@
 #include "RenderTimer.h"
 #include "RHIStats.h"
 #include "ZvAAudio.h"
+#include "ZvABody.h"
 #include "ZvACombat.h"
 #include "ZvAFx.h"
 #include "ZvAGunship.h"
@@ -12,7 +13,10 @@
 #include "ZvAUnits.h"
 #include "ZvATerrain.h"
 #include "ZvAWorld.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/HUD.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/App.h"
@@ -122,6 +126,8 @@ void AZvAGameMode::Boot(APlayerController* PC)
 	UWorld* W = GetWorld();
 	Audio = NewObject<UZvAAudio>(this);
 	Audio->Init(W);
+	int32 Seed = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("ZvASeed="), Seed)) { FMath::RandInit(Seed); FMath::SRandInit(Seed); } // -benchmark runs are otherwise all alike
 	WorldGen = W->SpawnActor<AZvAWorld>();
 	Fx = W->SpawnActor<AZvAFx>();
 	Units = W->SpawnActor<AZvAUnits>();
@@ -206,6 +212,47 @@ void AZvAGameMode::TestHooks(float Dt)
 			if (T > 1.5 && Stage == 0) { Gunship->AimAt(At); if (Gunship->TryFire()) Stage = 1; }
 			if (Stage == 1 && ZvASpec(W).Punch == EZvAPunch::Small && T < 5) Gunship->TryFire();
 			if (T > Len - .5 && Stage < 2) { UE_LOG(LogZvA, Display, TEXT("ZVA_ARMS %s %s: %d of 16 down, %d fired"), ZvASpec(W).Name, ZvAAmmo(W, N % 2).Short, 16 - Units->CountGroup(100 + N), Combat->Fired[(int32)W]); Stage = 2; }
+		}
+	}
+	// -ZvACrowd: walks a mixed crowd past a camera on the ground and lists who is in it.
+	static const bool bCrowd = FParse::Param(FCommandLine::Get(), TEXT("ZvACrowd")), bBuilds = FParse::Param(FCommandLine::Get(), TEXT("ZvABuilds"));
+	if (bCrowd && Clock > 3)
+	{
+		static ACameraActor* Cam = nullptr;
+		APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		const FVector At(AZvAWorld::RangeX, 0, 0);
+		if (!Cam)
+		{
+			// -ZvABuilds: five standing side by side instead, thin to fat, all the same model, from the front and the side.
+			static const float Builds[] = {.62f, .78f, 1.f, 1.4f, 1.8f};
+			if (bBuilds) for (int32 i = 0; i < 10;)
+			{
+				const float B = Builds[i % 5];
+				Units->Spawn(EZvAUnit::Zombie, At + FVector(i / 5 * 3, (i % 5 - 2) * 1.9 + i / 5 * .95, 0) * M, 100, true);
+				AZvAUnits::FUnit& U = Units->Units.Last();
+				if (U.Gone || !U.Skel) { if (!U.Skel) break; U.Skel->DestroyComponent(); Units->Units.Pop(); continue; }
+				++i;
+				U.Yaw = i > 5 ? 90 : 180;
+				U.Skel->SetWorldScale3D(FVector(1.3));
+				U.Skel->SetSkeletalMeshAsset(Units->Units[0].Skel->GetSkeletalMeshAsset()); CastChecked<UZvABody>(U.Skel)->SetGirth(B);
+				U.AnimState = -1;
+			}
+			else for (int32 i = 0; i < 33; ++i) Units->Spawn(i % 11 == 9 ? EZvAUnit::Runner : i % 11 == 10 ? EZvAUnit::Brute : EZvAUnit::Zombie, At + FVector(i / 11 * 4.5, (i % 11 - 5) * 2.6, 0) * M, 100, false, 1);
+			for (const AZvAUnits::FUnit& U : Units->Units) UE_LOG(LogZvA, Display, TEXT("ZVA_CROWD type=%d height=%.2f girth=%.2f speed=%.0f hp=%.0f crawl=%d gone=%x clip=%d"), (int32)U.Type, U.Scale / 1.3f, U.Girth, U.Speed, U.Hp, U.bCrawl, U.Gone, U.Gait);
+			Cam = GetWorld()->SpawnActor<ACameraActor>();
+			Cam->GetCameraComponent()->SetConstraintAspectRatio(false);
+			Cam->GetCameraComponent()->SetFieldOfView(62);
+			if (PC->GetHUD()) PC->GetHUD()->bShowHUD = false;
+			PC->SetViewTarget(Cam);
+		}
+		static bool bHit = false;
+		if (bBuilds && !bHit && Clock > 6) { bHit = true; Units->ShockPass(At + FVector(-2, 0, 0) * M, 0, 9 * M, EZvAWeapon::Gun40); } // and then how each build falls
+		if (!bHit)
+		{
+			FVector Mid = FVector::ZeroVector, Go = FVector::ZeroVector;
+			for (const AZvAUnits::FUnit& U : Units->Units) { Mid += U.P / Units->Units.Num(); Go += U.V; }
+			const FVector Ahead = Go.IsNearlyZero() ? FVector(-1, 0, 0) : Go.GetSafeNormal2D(), Eye = Mid + (Ahead + FVector(0, 0, bBuilds ? .3 : .42)) * (bBuilds ? 9 : 17) * M;
+			Cam->SetActorLocationAndRotation(Eye, (Mid + FVector(0, 0, 90) - Eye).Rotation());
 		}
 	}
 	if (bCinematic && !Gunship->bExternal) Gunship->SetExternal(true);
