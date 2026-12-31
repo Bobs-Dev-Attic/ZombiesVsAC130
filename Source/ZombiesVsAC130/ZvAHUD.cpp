@@ -1,0 +1,320 @@
+#include "ZvAHUD.h"
+#include "ZvACombat.h"
+#include "ZvAGameMode.h"
+#include "ZvAGunship.h"
+#include "ZvAMission.h"
+#include "ZvARides.h"
+#include "ZvAUnits.h"
+#include "CanvasItem.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
+#include "Styling/CoreStyle.h"
+
+static const FLinearColor Amber(1.f, .72f, .2f), Red(1.f, .25f, .18f), Green(.35f, 1.f, .5f), Blue(.3f, .7f, 1.f), White(.95f, .97f, .95f), Shade(0, 0, 0, .5f);
+
+FVector2D AZvAHUD::Measure(const FString& S, float Size, const TCHAR* Face) const
+{
+	if (!FSlateApplication::IsInitialized()) return FVector2D(S.Len() * Size * .8f, Size * 1.5f);
+	return FVector2D(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S, FCoreStyle::GetDefaultFontStyle(Face, FMath::Max(6, FMath::RoundToInt32(Size * K)))));
+}
+
+float AZvAHUD::Text(const FString& S, float X, float Y, float Size, const FLinearColor& C, float Align, const TCHAR* Face)
+{
+	const FVector2D M2 = Measure(S, Size, Face);
+	FCanvasTextItem I(FVector2D(FMath::RoundToFloat(X - M2.X * Align), FMath::RoundToFloat(Y)), FText::FromString(S), FCoreStyle::GetDefaultFontStyle(Face, FMath::Max(6, FMath::RoundToInt32(Size * K))), C);
+	I.Font = GEngine->GetMediumFont(); // the item refuses to draw without one, even with a Slate font set
+	I.EnableShadow(FLinearColor(0, 0, 0, .75f), FVector2D(1, 1));
+	Canvas->DrawItem(I);
+	return M2.X;
+}
+
+void AZvAHUD::Ln(float X0, float Y0, float X1, float Y1, const FLinearColor& C, float T)
+{
+	FCanvasLineItem I(FVector2D(X0, Y0), FVector2D(X1, Y1));
+	I.SetColor(C);
+	I.LineThickness = FMath::Max(1.f, T * K);
+	Canvas->DrawItem(I);
+}
+
+void AZvAHUD::Fill(float X, float Y, float SX, float SY, const FLinearColor& C)
+{
+	FCanvasTileItem I(FVector2D(X, Y), FVector2D(SX, SY), C);
+	I.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(I);
+}
+
+void AZvAHUD::Box(float X, float Y, float SX, float SY, const FLinearColor& C, float T)
+{
+	Ln(X, Y, X + SX, Y, C, T); Ln(X + SX, Y, X + SX, Y + SY, C, T); Ln(X + SX, Y + SY, X, Y + SY, C, T); Ln(X, Y + SY, X, Y, C, T);
+}
+
+bool AZvAHUD::Spot(const FVector& P, FVector2D& Out) const
+{
+	const FVector S = Canvas->Project(P);
+	Out = FVector2D(S.X, S.Y);
+	return S.Z > 0 && S.X > 0 && S.Y > 0 && S.X < W && S.Y < H;
+}
+
+TArray<FString> AZvAHUD::Wrap(const FString& S, float Size, float Max, const TCHAR* Face) const
+{
+	TArray<FString> Words, Out;
+	S.ParseIntoArray(Words, TEXT(" "));
+	FString L;
+	for (const FString& Wd : Words)
+	{
+		const FString T = L.IsEmpty() ? Wd : L + TEXT(" ") + Wd;
+		if (!L.IsEmpty() && Measure(T, Size, Face).X > Max) { Out.Add(L); L = Wd; } else L = T;
+	}
+	if (!L.IsEmpty()) Out.Add(L);
+	return Out;
+}
+
+void AZvAHUD::Reticle(AZvAGameMode* G)
+{
+	const AZvAGunship* S = G->Gunship;
+	const float X = W / 2, Y = H / 2;
+	auto Cross = [&](float In, float Out) { Ln(X - Out, Y, X - In, Y, Ink); Ln(X + In, Y, X + Out, Y, Ink); Ln(X, Y - Out, X, Y - In, Ink); Ln(X, Y + In, X, Y + Out, Ink); };
+	auto Corners = [&](float R, float L)
+	{
+		for (int32 a = -1; a <= 1; a += 2) for (int32 b = -1; b <= 1; b += 2)
+		{
+			Ln(X + a * R, Y + b * R * .75f, X + a * (R - L), Y + b * R * .75f, Ink);
+			Ln(X + a * R, Y + b * R * .75f, X + a * R, Y + b * (R * .75f - L), Ink);
+		}
+	};
+	const FZvAWeaponSpec& Now = ZvASpec(S->Weapon);
+	if (Now.Punch == EZvAPunch::Small)
+	{
+		Cross(16 * K, 74 * K);
+		for (int32 i = 0; i < 24; ++i)
+		{
+			const float A = i * UE_PI / 12, B = A + UE_PI / 20;
+			Ln(X + FMath::Cos(A) * 40 * K, Y + FMath::Sin(A) * 40 * K, X + FMath::Cos(B) * 40 * K, Y + FMath::Sin(B) * 40 * K, Ink);
+		}
+	}
+	else if (Now.Guide != EZvAGuide::None)
+	{
+		// Laser weapons get a diamond on the spot; marked-spot bombs a circle.
+		Cross(34 * K, 120 * K);
+		Corners(150 * K, 40 * K);
+		const float R = 26 * K;
+		if (Now.Guide == EZvAGuide::Laser) { Ln(X, Y - R, X + R, Y, Ink); Ln(X + R, Y, X, Y + R, Ink); Ln(X, Y + R, X - R, Y, Ink); Ln(X - R, Y, X, Y - R, Ink); }
+		else for (int32 i = 0; i < 20; ++i) { const float A = i * UE_PI / 10, B = A + UE_PI / 10; Ln(X + FMath::Cos(A) * R, Y + FMath::Sin(A) * R, X + FMath::Cos(B) * R, Y + FMath::Sin(B) * R, Ink); }
+		Text(Now.Guide == EZvAGuide::Laser ? TEXT("LASER") : TEXT("MARK"), X + 160 * K, Y - 9 * K, 12, Ink);
+	}
+	else if (S->Weapon == EZvAWeapon::Gun40)
+	{
+		Cross(22 * K, 150 * K);
+		for (int32 i = 1; i <= 4; ++i) { const float O = 30 * K * i, T = 7 * K; Ln(X - T, Y + O, X + T, Y + O, Ink); Ln(X - O, Y - T, X - O, Y + T, Ink); Ln(X + O, Y - T, X + O, Y + T, Ink); }
+		Corners(210 * K, 26 * K);
+	}
+	else
+	{
+		Cross(40 * K, 330 * K);
+		Box(X - 40 * K, Y - 40 * K, 80 * K, 80 * K, Ink);
+		Corners(400 * K, 60 * K);
+	}
+	TArray<TPair<FVector, float>> Air;
+	G->Combat->Guided(Air);
+	for (const auto& A : Air)
+		if (FVector2D P; Spot(A.Key, P)) { Box(P.X - 9 * K, P.Y - 9 * K, 18 * K, 18 * K, Amber); Text(FString::Printf(TEXT("%.0f"), A.Value), P.X + 14 * K, P.Y - 9 * K, 12, Amber); }
+	const float Eta = G->Combat->TimeToImpact(S->Weapon);
+	if (Now.Punch != EZvAPunch::Small && Eta >= 0) Text(FString::Printf(TEXT("SPLASH %.1f"), Eta), X, Y + 54 * K, 13, Amber, .5f);
+	// Nearest friendly inside the danger area
+	const double F = G->Units->NearestFriendly(S->Aim), D = Now.Danger;
+	if (S->bWeaponsFree && F < D && FMath::Fmod(GetWorld()->GetTimeSeconds(), .5) < .32) Text(TEXT("DANGER CLOSE"), X, Y - 92 * K, 17, Red, .5f, TEXT("Bold"));
+}
+
+void AZvAHUD::Weapons(AZvAGameMode* G)
+{
+	const AZvAGunship* S = G->Gunship;
+	const float BW = 250 * K, BH = 46 * K, X = W - BW - 36 * K;
+	const float Top = H - 36 * K - S->Load.Num() * (BH + 8 * K);
+	float Y = Top;
+	for (int32 n = 0; n < S->Load.Num(); ++n, Y += BH + 8 * K)
+	{
+		const EZvAWeapon E = S->Load[n];
+		const int32 i = (int32)E;
+		const FZvAWeaponSpec& Sp = ZvASpec(E);
+		const bool bOn = S->Weapon == E, bOpen = (S->Unlocked & (1 << i)) != 0;
+		const FLinearColor C = !bOpen ? FLinearColor(.5f, .5f, .5f, .5f) : bOn ? White : FLinearColor(.7f, .74f, .7f, .8f);
+		Fill(X, Y, BW, BH, bOn ? FLinearColor(0, 0, 0, .62f) : FLinearColor(0, 0, 0, .32f));
+		if (bOn) Fill(X, Y, 4 * K, BH, Amber);
+		Text(FString::Printf(TEXT("%d  %s"), n + 1, Sp.Short), X + 14 * K, Y + 7 * K, 14, C, 0, TEXT("Bold"));
+		if (bOpen) Text(ZvAAmmo(E, S->AmmoType[i]).Short, X + 128 * K, Y + 9 * K, 12, bOn ? Amber : C);
+		Text(bOpen ? FString::FromInt(S->Ammo[i]) : TEXT("LOCKED"), X + BW - 12 * K, Y + 9 * K, 12, bOpen && !S->Ammo[i] ? Red : C, 1);
+		if (!bOpen) continue;
+		const float Bar = BW - 26 * K;
+		float F = 1.f;
+		FLinearColor BC = Green;
+		if (E == EZvAWeapon::Gun25) { F = S->Heat; BC = S->bJammedHot ? Red : F > .7f ? Amber : FLinearColor(.6f, .65f, .6f); }
+		else { F = 1 - FMath::Clamp(S->Cooldown[i] / Sp.Interval(), 0.f, 1.f); if (F < 1) BC = Amber; }
+		Fill(X + 14 * K, Y + BH - 10 * K, Bar, 3 * K, FLinearColor(1, 1, 1, .15f));
+		Fill(X + 14 * K, Y + BH - 10 * K, Bar * F, 3 * K, BC);
+	}
+	Text(ZvAAmmo(S->Weapon, S->AmmoType[(int32)S->Weapon]).Name, W - 36 * K, Top - 24 * K, 12, White, 1);
+	if (S->bJammedHot && S->Weapon == EZvAWeapon::Gun25) Text(TEXT("BARRELS HOT"), W / 2, H / 2 + 88 * K, 15, Red, .5f, TEXT("Bold"));
+}
+
+void AZvAHUD::World(AZvAGameMode* G)
+{
+	const AZvAGunship* S = G->Gunship;
+	FVector2D P;
+	if (!S->bExternal)
+		for (const AZvAUnits::FUnit& U : G->Units->Units)
+		{
+			if (!U.IsFriendly() || !Spot(U.P + FVector(0, 0, 110), P)) continue;
+			const float R = FMath::Clamp(330.f / S->CurrentFov(), 9.f, 46.f) * K;
+			Box(P.X - R * .6f, P.Y - R, R * 1.2f, R * 2, Blue, 1.3f);
+		}
+	if (!S->bExternal)
+		for (const AZvARides::FRide& R : G->Rides->Rides)
+		{
+			if (!Spot(R.P + FVector(0, 0, 170), P)) continue;
+			const float X = FMath::Clamp(900.f / S->CurrentFov(), 16.f, 110.f) * K, Full = FMath::Clamp(R.Hp / R.MaxHp, 0.f, 1.f);
+			Box(P.X - X * .6f, P.Y - X * .45f, X * 1.2f, X * .9f, Blue, 1.3f);
+			Text(R.Name(), P.X, P.Y - X * .45f - 20 * K, 11, Blue, .5f);
+			Fill(P.X - 30 * K, P.Y + X * .45f + 5 * K, 60 * K, 4 * K, FLinearColor(0, 0, 0, .5f));
+			Fill(P.X - 30 * K, P.Y + X * .45f + 5 * K, 60 * K * Full, 4 * K, Full < .4f ? Red : Green);
+		}
+	for (const AZvAMission::FMarker& Mk : G->Mission->Markers)
+	{
+		const bool bIn = Spot(Mk.P, P);
+		if (!bIn)
+		{
+			// Point towards it from the screen edge.
+			const FVector V = GetOwningPlayerController()->PlayerCameraManager->GetCameraRotation().UnrotateVector(Mk.P - GetOwningPlayerController()->PlayerCameraManager->GetCameraLocation());
+			FVector2D D(V.Y, -V.Z);
+			if (V.X < 0) D *= 1;
+			D = D.GetSafeNormal();
+			P = FVector2D(W / 2 + D.X * H * .36f, H / 2 + D.Y * H * .36f);
+			const FVector2D N(-D.Y, D.X), T = P + D * 18 * K, A = P - D * 6 * K + N * 11 * K, B = P - D * 6 * K - N * 11 * K;
+			Ln(T.X, T.Y, A.X, A.Y, Mk.Col, 2.4f); Ln(T.X, T.Y, B.X, B.Y, Mk.Col, 2.4f);
+			if (!Mk.Label.IsEmpty()) Text(Mk.Label, P.X - D.X * 30 * K, P.Y - D.Y * 30 * K - 8 * K, 11, Mk.Col, .5f);
+			if (Mk.Label.IsEmpty()) break;
+			continue;
+		}
+		const float R = 15 * K;
+		Ln(P.X, P.Y - R, P.X + R, P.Y, Mk.Col); Ln(P.X + R, P.Y, P.X, P.Y + R, Mk.Col); Ln(P.X, P.Y + R, P.X - R, P.Y, Mk.Col); Ln(P.X - R, P.Y, P.X, P.Y - R, Mk.Col);
+		if (!Mk.Label.IsEmpty()) Text(Mk.Label, P.X, P.Y - R - 22 * K, 12, Mk.Col, .5f);
+	}
+	if (G->Mission->HoldFrac > 0) { Fill(W / 2 - 60 * K, H / 2 + 88 * K, 120 * K, 5 * K, FLinearColor(1, 1, 1, .2f)); Fill(W / 2 - 60 * K, H / 2 + 88 * K, 120 * K * FMath::Min(1.f, G->Mission->HoldFrac), 5 * K, Amber); }
+}
+
+void AZvAHUD::Radio(AZvAGameMode* G)
+{
+	const FZvALine* L = G->Mission->Current();
+	if (!L) return;
+	const TArray<FString> T = Wrap(L->Text, 18, 900 * K, TEXT("Regular"));
+	float Y = H - 118 * K - T.Num() * 30 * K;
+	float Wide = 0;
+	for (const FString& S : T) Wide = FMath::Max(Wide, (float)Measure(S, 18, TEXT("Regular")).X);
+	Wide = FMath::Max(Wide, 180 * K);
+	Fill(W / 2 - Wide / 2 - 18 * K, Y - 32 * K, Wide + 36 * K, T.Num() * 30 * K + 46 * K, Shade);
+	Text(L->Speaker.ToUpper(), W / 2, Y - 26 * K, 12, Amber, .5f, TEXT("Bold"));
+	for (const FString& S : T) { Text(S, W / 2, Y, 18, White, .5f, TEXT("Regular")); Y += 30 * K; }
+}
+
+void AZvAHUD::Menus(AZvAGameMode* G)
+{
+	const AZvAMission* Ms = G->Mission;
+	const AZvAUnits* U = G->Units;
+	const float X = 110 * K;
+	if (Ms->Phase == EZvAPhase::Title)
+	{
+		const float L = 80 * K;
+		Fill(0, 0, 800 * K, H, FLinearColor(.01f, .012f, .012f, .70f));
+		Text(TEXT("ZOMBIES VS AC130"), L, H * .07f, 46, White, 0, TEXT("Black"));
+		float Y = H * .19f;
+		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 50 * K)
+		{
+			const bool bOn = i == Ms->Choice;
+			if (bOn) { Fill(L - 18 * K, Y - 8 * K, 680 * K, 44 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 8 * K, 4 * K, 44 * K, Amber); }
+			Text(FString::FromInt(i + 1), L, Y, 17, bOn ? Amber : FLinearColor(.6f, .64f, .6f));
+			Text(ZvAMissionDef(i).Name, L + 40 * K, Y, 18, bOn ? White : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
+			if (!Ms->Best[i].IsEmpty()) Text(TEXT("BEST ") + Ms->Best[i], L + 640 * K, Y + 3 * K, 14, Amber, 1);
+		}
+		const FZvAMissionDef& D = ZvAMissionDef(Ms->Choice);
+		Y += 22 * K;
+		Text(D.Place, L, Y, 15, Amber, 0, TEXT("Regular"));
+		Y += 32 * K;
+		for (const FString& S : Wrap(D.Brief, 17, 640 * K, TEXT("Regular"))) { Text(S, L, Y, 17, White, 0, TEXT("Regular")); Y += 28 * K; }
+		Y += 14 * K;
+		const bool bGh = G->Gunship->bGhost;
+		Text(bGh ? TEXT("<  AC-130J GHOSTRIDER  >") : TEXT("<  AC-130U SPOOKY  >"), L, Y, 17, Amber, 0, TEXT("Bold"));
+		Y += 28 * K;
+		Text(Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : bGh ? TEXT("30mm, 105mm, 6 Griffin, 4 Hellfire, 8 glide bombs") : TEXT("25mm, 40mm, 105mm"), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
+		const TCHAR* Keys[][2] = {{TEXT("MOUSE"), TEXT("Aim")}, {TEXT("LEFT MOUSE"), TEXT("Fire")}, {TEXT("WHEEL"), TEXT("Zoom level")}, {TEXT("RIGHT MOUSE"), TEXT("Closest zoom")}, {TEXT("NUMBERS"), TEXT("Choose weapon")}, {TEXT("SAME KEY / F"), TEXT("Shell or fuze")}, {TEXT("T"), TEXT("Day / thermal")}, {TEXT("V"), TEXT("Outside view")}};
+		for (int32 i = 0; i < 8; ++i)
+		{
+			const float X0 = L + (i % 2) * 340 * K, Y0 = H * .72f + (i / 2) * 27 * K;
+			Text(Keys[i][0], X0, Y0, 12, White);
+			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
+		}
+		Text(TEXT("UP / DOWN mission    LEFT / RIGHT aircraft    SPACE fly"), L, H * .89f, 17, Amber, 0, TEXT("Bold"));
+		return;
+	}
+	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)
+	{
+		const bool bWin = Ms->Phase == EZvAPhase::Debrief;
+		Fill(X - 34 * K, H * .14f, 600 * K, H * .58f, FLinearColor(0, 0, 0, .62f));
+		Text(bWin ? ZvAMissionDef(Ms->Index).Win : TEXT("MISSION FAILED"), X, H * .17f, 38, bWin ? White : Red, 0, TEXT("Black"));
+		Text(bWin ? ZvAMissionDef(Ms->Index).WinSub : *Ms->FailReason, X, H * .17f + 62 * K, 17, Amber, 0, TEXT("Regular"));
+		if (bWin) Text(Ms->Grade, X + 520 * K, H * .16f, 70, Amber, 1, TEXT("Black"));
+		TArray<TPair<FString, FString>> R = Ms->Results;
+		{
+			int32 Smart = 0;
+			for (EZvAWeapon E : G->Gunship->Load) if (ZvASpec(E).Guide != EZvAGuide::None) Smart += U->Kills[(int32)E];
+			if (G->Gunship->bGhost) R.Emplace(TEXT("Kills 30 / 105 / missiles, bombs"), FString::Printf(TEXT("%d / %d / %d"), U->Kills[(int32)EZvAWeapon::Gun30], U->Kills[2], Smart));
+			else R.Emplace(TEXT("Kills 25 / 40 / 105"), FString::Printf(TEXT("%d / %d / %d"), U->Kills[0], U->Kills[1], U->Kills[2]));
+		}
+		R.Append({{TEXT("Crushed by wreckage"), FString::FromInt(U->Crushed)}, {TEXT("Biggest single blast"), FString::FromInt(U->BiggestBlast)}, {TEXT("People hit by your guns"), FString::FromInt(U->FriendlyFire)}});
+		float Y = H * .17f + 130 * K;
+		for (const auto& r : R) { Text(r.Key, X, Y, 16, White, 0, TEXT("Regular")); Text(r.Value, X + 520 * K, Y, 16, White, 1); Y += 38 * K; }
+		Text(bWin ? TEXT("N  next mission      R  fly it again      M  missions") : TEXT("R  try again      M  missions"), X, Y + 24 * K, 14, Amber);
+	}
+}
+
+void AZvAHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	if (!Canvas || !G || !G->bReady) return;
+	W = Canvas->ClipX;
+	H = Canvas->ClipY;
+	K = H / 1080.f;
+	const AZvAGunship* S = G->Gunship;
+	const AZvAMission* Ms = G->Mission;
+	Ink = S->Sensor == EZvASensor::BlackHot ? FLinearColor(.08f, .1f, .08f) : White;
+	if (S->bInputOn)
+	{
+		World(G);
+		if (!S->bExternal) Reticle(G);
+		Weapons(G);
+		const float L = 36 * K;
+		const TCHAR* Sens[] = {TEXT("DAY TV"), TEXT("IR WHITE HOT"), TEXT("IR BLACK HOT")};
+		Fill(L - 12 * K, 28 * K, FMath::Max(520 * K, (float)FMath::Max(Measure(Ms->Progress, 13, TEXT("Mono")).X, Measure(Ms->Objective, 17, TEXT("Bold")).X) + 26 * K), 104 * K, Shade);
+		Text(TEXT("OBJECTIVE"), L, 36 * K, 11, Amber, 0, TEXT("Bold"));
+		Text(Ms->Objective, L, 56 * K, 17, White, 0, TEXT("Bold"));
+		Text(Ms->Progress, L, 94 * K, 13, White);
+		const float R = W - 36 * K;
+		Text(FString::Printf(TEXT("%s   %.1fX"), Sens[(int32)S->Sensor], S->Magnification()), R, 36 * K, 13, White, 1);
+		Text(FString::Printf(TEXT("ALT %5.0f FT"), S->GetActorLocation().Z / 30.48), R, 58 * K, 13, White, 1);
+		Text(FString::Printf(TEXT("SLANT %4.0f M"), S->SlantRange() / 100), R, 80 * K, 13, White, 1);
+		Text(FString::Printf(TEXT("HDG %03d"), ZvAHeading(S->GetActorRotation().Yaw)), R, 102 * K, 13, White, 1);
+		if (!Ms->Hint.IsEmpty() && Ms->PhaseTime < 16) Text(Ms->Hint, W / 2, 150 * K, 15, Amber, .5f, TEXT("Regular"));
+	}
+	Radio(G);
+	Menus(G);
+	if (G->IsLeaving()) { Fill(0, 0, W, H, FLinearColor(0, 0, 0, .85f)); Text(TEXT("LOADING"), W / 2, H * .47f, 26, Amber, .5f, TEXT("Bold")); }
+	if (GetOwningPlayerController()->IsPaused())
+	{
+		Fill(0, 0, W, H, FLinearColor(0, 0, 0, .6f));
+		Text(TEXT("PAUSED"), W / 2, H * .42f, 44, White, .5f, TEXT("Black"));
+		Text(TEXT("P  resume      BACKSPACE  missions      Q  quit"), W / 2, H * .42f + 80 * K, 18, Amber, .5f);
+	}
+}

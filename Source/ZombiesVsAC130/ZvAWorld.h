@@ -1,0 +1,223 @@
+#pragma once
+#include "GameFramework/Actor.h"
+#include "Async/Future.h"
+#include "ZvACommon.h"
+#include "ZvAWorld.generated.h"
+
+class AZvATerrain;
+class UMaterialInstanceDynamic;
+class UPrimitiveComponent;
+class UStaticMeshComponent;
+
+/** What things are built from. Order matches the table in ZvAWorld.cpp. */
+enum class EZvAMat : uint8 { Brick, Plywood, Stud, Drywall, Concrete, Metal, Glass, Roofing, Wood, Count };
+
+struct FZvAMatSpec
+{
+	const TCHAR* Name;
+	FLinearColor Col, Dust;
+	float Hp;        // blast damage a piece shrugs off
+	float Density;   // kg per cubic metre; decides how hard falling pieces hit
+	float Drag;      // light sheets flutter
+	int32 Shards;    // extra visual fragments when it breaks
+	bool bBearing;   // holds up what is above
+	bool bSolid;     // stops shells once exposed
+	float Tough;     // joules needed to punch through one square metre of it
+	float Bounce, Grip;
+};
+const FZvAMatSpec& ZvAMat(EZvAMat M);
+/** Time of day and weather. */
+enum class EZvALook : uint8 { Dusk, Dawn, Overcast, Noon, Night };
+/** Speed (cm/s) left after a piece goes through a wall layer, or -1 when it cannot. Area is its leading face in square metres. */
+double ZvAPunch(EZvAMat Wall, double MassKg, double Speed, double Area);
+/** Leading face of a box flying along Dir, in square metres. */
+double ZvAFrontArea(const FQuat& Q, const FVector& Size, const FVector& Dir);
+
+/** One storey-sized block as the load solver sees it. */
+struct FZvALoadBlock { FIntVector Cell; float Weight = 1, Strength = 1; bool bAlive = true; float Load = 0; int32 Overhang = -1; };
+/**
+ * Works out what every block is carrying. Weight goes straight down; blocks with nothing under them hang off
+ * neighbours up to two bays away, which then carry it too. Overhang stays -1 for anything nothing holds up.
+ */
+void ZvASolveLoads(TArray<FZvALoadBlock>& Blocks);
+
+/**
+ * Structures. Each storey-sized block is one solid textured box until something hurts it. Then it opens
+ * into the bricks, plywood, studs and drywall it is made of, and each piece breaks and falls on its own.
+ */
+UCLASS()
+class AZvAWorld : public AActor
+{
+	GENERATED_BODY()
+public:
+	struct FPiece { EZvAMat Mat; FVector L, Size; FLinearColor Col; float Hp; int32 Inst = -1; bool bAlive = true; };
+	struct FBlock
+	{
+		FVector P, Size;
+		FLinearColor Col;
+		FIntVector Cell;
+		EZvAMat Skin = EZvAMat::Concrete;
+		float Hp = 90.f, Heat = .14f;
+		int32 Inst = -1;
+		uint8 Faces = 0;       // which sides are outside walls: +X -X +Y -Y
+		uint8 Windowed = 0;
+		bool bAlive = true, bOpen = false, bRoof = false;
+		float Strength = 1e9f; // load it was built to carry
+		float Char = 0;        // how far fire has eaten into it
+		TArray<int32, TInlineAllocator<5>> Trim;
+		TArray<FPiece> Pieces;
+	};
+	struct FBuilding
+	{
+		TArray<FBlock> Blocks;
+		TMap<FIntVector, int32> Map;
+		FQuat Rot = FQuat::Identity;
+		FVector Centre = FVector::ZeroVector;
+		double Radius = 0;
+		int32 Alive = 0;
+		bool bIndestructible = false, bBridge = false;
+		// Coming down as one piece: tips over an edge or drops, breaking up from the first contact.
+		bool bFalling = false, bTopple = false;
+		FVector Vel = FVector::ZeroVector, Axis = FVector::XAxisVector, Pivot = FVector::ZeroVector;
+		double Rate = 0, Tilt = 0, Tall = 1;
+		float FallAge = 0, DustIn = 0;
+		FVector VelAt(const FVector& P) const { return Vel + (Axis * Rate ^ (P - Pivot)); }
+		float Integrity() const { return Blocks.Num() ? (float)Alive / Blocks.Num() : 0.f; }
+	};
+
+	static constexpr double RangeX = 430 * M;
+	static constexpr int32 GridN = 300;
+	static constexpr double CellSize = 4 * M;
+
+	AZvAWorld();
+	void Generate();
+	virtual void Tick(float Dt) override;
+
+	UPROPERTY() TObjectPtr<AZvATerrain> Terrain;
+	double HeightAt(double X, double Y) const;
+	/** Where feet go: ground, or the deck of a bridge that is still standing. */
+	double StandAt(double X, double Y) const;
+	bool IsWading(double X, double Y) const;
+
+	int32 Damage(const FVector& P, EZvAWeapon W, float Scale = 1.f);
+	/** Test aid: knocks out the ground floor on one side. */
+	void Undermine(int32 B, const FVector& Side);
+	/** Fire eats wood, board and roofing near P. */
+	void Burn(const FVector& P, double Radius, float Dmg);
+	/** Finds a damaged, still standing room near P for a fire to take hold in. */
+	bool FindFuel(const FVector& P, double Radius, FVector& Out, int32& B, int32& I);
+	bool IsStanding(int32 B, int32 I) const { return Buildings.IsValidIndex(B) && Buildings[B].Blocks[I].bAlive && !Buildings[B].bFalling; }
+	/** Moves a flying fragment into whatever wall is in its way: through it, or off it. True if it touched one. */
+	bool Collide(FVector& P, FVector& V, float Dt, float Mass, const FVector& Size, const FQuat& Q, EZvAMat Mat);
+	/** Armour-piercing shot: makes a hole and says whether it kept going. */
+	bool Pierce(const FHitResult& H, const FVector& Dir);
+	void ShockPass(const FVector& P, double R0, double R1, float Speed);
+	void TerrainChanged(const FVector& P, double Radius);
+	/** Throws a loose piece. Big ones are physical and crush what they land on. */
+	void SpawnDebris(EZvAMat Mat, const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col);
+
+	int32 AddBuilding(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, float Ruin, EZvAMat Skin);
+	int32 AddWreck(const FVector2D& At, double Yaw, bool bTruck, const FLinearColor& Col, float Heat);
+	TArray<FBuilding> Buildings;
+
+	bool IsBlocked(const FVector& P) const;
+	FVector FindOpen(const FVector& Near, double MinR, double MaxR) const;
+	/** Walking routes. Each field leads everywhere on the map to its own goal; field 0 is Shelter Echo. */
+	static constexpr int32 MaxFields = 4;
+	/** bNow waits for the new routes; otherwise they are worked out in the background and arrive a frame or two later. */
+	void SetGoal(int32 Field, const FVector& P, double Half, bool bNow = true);
+	FVector GoalAt(int32 Field) const { return Fields[Field].P; }
+	FVector FlowDir(const FVector& P, int32 Field = 0) const;
+	double FlowDistance(const FVector& P, int32 Field = 0) const;
+
+	void SetLook(EZvALook L);
+	/** Shoves loose vehicles out of the way of something heavy, except the buildings listed. */
+	void Plow(const FVector& P, double Radius, const FVector& Vel, const TArray<int32>& Except);
+	/** Hands tearing at a wall near P. */
+	void Claw(const FVector& P) { Hurt(P, 260, 24, 90); }
+	int32 AddCrash(const FVector2D& At, double Yaw);
+	void Sandbags(const FVector& From, const FVector& To);
+	/** Strength left in the weakest span, 0 to 1. */
+	float BridgeHealth(int32 B) const;
+	void ReinforceBridge(int32 B, float Hp);
+	void PoundBridge(int32 B, const FVector& P, float Dmg);
+	int32 Clinic = -1, School = -1, Station = -1, Bridges[3] = {-1, -1, -1};
+	static FVector PadAt() { return FVector(81, 81, 0) * M; }
+
+	UMaterialInstanceDynamic* Paint(const FLinearColor& Col, float Heat);
+	void SetSensorLook(bool bThermal);
+
+	int32 BlocksOpened = 0, PiecesBroken = 0, DebrisHits = 0, Punched = 0, Bounced = 0, Collapses = 0, Toppled = 0, Overloads = 0, Collateral = 0;
+	int32 LiveDebris() const;
+
+private:
+	struct FDebris { UStaticMeshComponent* C = nullptr; EZvAMat Mat = EZvAMat::Brick; FVector Size, LastV; FLinearColor Col; float Age = 0, Mass = 1, Still = 0, SoundCd = 0; bool bOn = false; };
+	struct FRef { int32 B = -1, I = -1; };
+	struct FFall { int32 B, I; float Delay; FVector From; float Push; };
+	struct FGroan { int32 B, I; float Left, Next; };
+	struct FCrush { FVector P; double R; float Delay; };
+	struct FKnock { FVector P; float Dmg; };
+	struct FDeck { int32 B, I; };
+	UPROPERTY() TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> Paints;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> DebrisComps;
+	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Fog;
+	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> Sun;
+	UPROPERTY() TObjectPtr<class USkyLightComponent> Amb;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Dome;
+	UInstancedStaticMeshComponent *BlockIsm = nullptr, *TrimIsm = nullptr, *HardIsm = nullptr, *SoftIsm = nullptr, *RubbleIsm = nullptr, *BaseIsm = nullptr;
+	TArray<int32> FreeHard, FreeSoft;
+	TArray<FRef> BlockRef, HardRef; // which block an instance belongs to
+	UPROPERTY() TArray<TObjectPtr<class UPhysicalMaterial>> PhysMats;
+	TArray<FDebris> Debris;
+	TArray<FFall> Falling;
+	TArray<FGroan> Groans;
+	TMap<int32, FVector> Unsettled; // buildings to re-check, and where they were hit
+	int32 Traces = 0;
+	float CollapseCd = 0;
+	TArray<FCrush> Crushes;
+	TArray<FKnock> Knocks;
+	TArray<FDeck> Decks;
+	TArray<uint8> Solid, Wet;
+	struct FField { FVector P = FVector::ZeroVector; double Half = 0; TArray<uint16> D; bool bDirty = false; };
+	FField Fields[MaxFields];
+	float DeckHp = 150.f;
+	float FlowTimer = 0;
+	bool bFlowDirty = true;
+	int32 NextDebris = 0, NextRubble = 0, PhysicsBudget = 0;
+	FRandomStream Rng{1130};
+
+	int32 AddInst(UInstancedStaticMeshComponent* C, const FTransform& T, const FLinearColor& Col, float Heat = .14f, float Pattern = 0.f);
+	void SetInst(UInstancedStaticMeshComponent* C, int32 I, const FLinearColor& Col, float Heat, float Pattern);
+	int32 AddBlock(FBuilding& B, FIntVector Cell, const FVector& P, const FVector& Size, const FLinearColor& Col, float Hp, EZvAMat Skin, float Heat = .14f);
+	void Finish(FBuilding& B);
+	void Open(FBuilding& B, FBlock& K);
+	void MakePieces(FBlock& K);
+	void ShowPieces(int32 BI, int32 I);
+	/** Drops the block if too little of it is left to stand. */
+	bool Weaken(int32 BI, int32 I, const FVector& From, float Push);
+	/** Lets fast, heavy pieces go through what is in their way. Physics handles the ones that bounce. */
+	void Punch(FDebris& D, float Dt);
+	void DropPiece(FBuilding& B, FBlock& K, FPiece& Pc, const FVector& From, float Push);
+	void Break(int32 B, int32 I, const FVector& From, float Push);
+	void CheckSupport(int32 B, const FVector& From);
+	float Sound(const FBlock& K) const; // share of the load-bearing parts still standing
+	void Solve(int32 B, const FVector& From);
+	int32 Detach(int32 B, const TArray<int32>& Which);
+	void Release(int32 B, const FVector& Lean, bool bTopple);
+	void Descend(int32 B, float Dt, int32& Budget);
+	/** Drives something into a wall. Returns the speed it comes out with, or -1 if the wall stopped it. */
+	double Ram(const FHitResult& H, const FVector& P, const FVector& Dir, double Speed, double Mass, double Area, double Reach);
+	int32 Hurt(const FVector& P, double Radius, float Dmg, float Push, bool bScorch = false);
+	void Settle(FDebris& D);
+	void Rubble(const FTransform& T, const FLinearColor& Col);
+	void MarkSolid(const FBlock& B, const FQuat& Rot, int32 Delta);
+	void RebuildWet();
+	void RebuildFlow(int32 Field);
+	static TArray<uint16> SolveFlow(const TArray<uint8>& Solid, const TArray<uint8>& Wet, const FVector& P, double Half);
+	TFuture<TArray<uint16>> Solving;
+	int32 SolvingField = -1;
+	static int32 CellAt(double V) { return FMath::FloorToInt32(V / CellSize) + GridN / 2; }
+	void BuildTown();
+	void BuildLights();
+	UFUNCTION() void OnDebrisHit(UPrimitiveComponent* Me, AActor* Other, UPrimitiveComponent* OtherComp, FVector Impulse, const FHitResult& Hit);
+};

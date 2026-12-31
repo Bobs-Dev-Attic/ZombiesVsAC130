@@ -1,0 +1,468 @@
+// The support missions: what happens in each, and how it is won and lost.
+#include "ZvAMission.h"
+#include "ZvAAudio.h"
+#include "ZvACombat.h"
+#include "ZvAFx.h"
+#include "ZvAGameMode.h"
+#include "ZvAGunship.h"
+#include "ZvARides.h"
+#include "ZvATerrain.h"
+#include "ZvAWorld.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+static const FLinearColor Amber(1.f, .72f, .2f), Red(1.f, .25f, .18f), Green(.35f, 1.f, .5f), Blue(.3f, .7f, 1.f);
+
+const FZvAMissionDef& ZvAMissionDef(int32 I)
+{
+	static const FZvAMissionDef D[(int32)EZvAJob::Count] = {
+		{TEXT("Training sortie"), TEXT("Range Kilo, dusk"), TEXT("Learn the cameras and the Spooky's three guns on the range. The day does not end the way anyone planned."),
+			TEXT(""), TEXT(""), TEXT("SHELTER HELD"), TEXT("Crew rated for combat"), EZvALook::Dusk},
+		{TEXT("Last lift from Mercy"), TEXT("Mercy Clinic, dawn"), TEXT("Twenty-four survivors are barricaded inside a clinic. Keep the building standing while a helicopter makes three trips for them."),
+			TEXT("Protect the clinic until everyone is flown out"), TEXT("The clinic can fall to your shells as well as theirs. Clear the helipad before each landing"), TEXT("CLINIC EVACUATED"), TEXT("The last helicopter is away"), EZvALook::Dawn},
+		{TEXT("Hold the bridge"), TEXT("Stonewater crossing, overcast"), TEXT("Refugees are walking in from the west with the dead behind them. The bridge is their only way over, so do not drop it yourself."),
+			TEXT("Hold the bridge until the refugees are across"), TEXT("Your 105 can break the bridge. Hit the far bank. Brutes will try to pound it down"), TEXT("BRIDGE HELD"), TEXT("The last group is across"), EZvALook::Overcast},
+		{TEXT("Three lights"), TEXT("Town centre, midday"), TEXT("The clinic, the school and the fire station still have power and people. They will be attacked from every side. Lose two and the town is gone."),
+			TEXT("Defend the clinic, school and fire station"), TEXT("Three places, one gunship. Watch the health of each and go where you are needed"), TEXT("TOWN DEFENDED"), TEXT("The lights are still on"), EZvALook::Noon},
+		{TEXT("Long haul"), TEXT("Main supply route, dusk"), TEXT("Five vehicles have to cross the infected town. They push cars aside, but roadblocks are yours to clear. Three have to make it."),
+			TEXT("Escort the convoy through town"), TEXT("Clear the road ahead. When the column stops, break the roadblock with something heavier than bullets"), TEXT("CONVOY THROUGH"), TEXT("The column reached the highway"), EZvALook::Dusk},
+		{TEXT("Dustoff at midnight"), TEXT("North woods, night"), TEXT("A rescue helicopter is down in the woods with ten people around it. Hold the tree line in thermal until the next one can land."),
+			TEXT("Protect the crash site until rescue arrives"), TEXT("T changes the camera. People show brighter than the dead. Trees hide what is close"), TEXT("CREW RECOVERED"), TEXT("Everyone who could walk is aboard"), EZvALook::Night},
+	};
+	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
+}
+
+static const FVector BridgeC(-160 * M, 0, 0), Block(-116 * M, 0, 0), CrashC(40 * M, -290 * M, 0), CrashPad(66 * M, -276 * M, 0);
+static constexpr int32 RescueMaxLost = 8, BridgeMaxLost = 10, CrashMinAlive = 5, ConvoyMinLeft = 3;
+
+void AZvAMission::TickMenu()
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	if (PhaseTime < .4f) return;
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+	const int32 Was = Choice;
+	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
+	if (Pressed({EKeys::Down, EKeys::S, EKeys::MouseScrollDown, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down})) Choice = (Choice + 1) % NumMissions;
+	if (Pressed({EKeys::Up, EKeys::W, EKeys::MouseScrollUp, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up})) Choice = (Choice + NumMissions - 1) % NumMissions;
+	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); }
+	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); }
+	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::LeftMouseButton, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
+	// Nothing has been damaged while the menu was up, so this world will do.
+	Index = Choice;
+	Go(Index > 0 ? EZvAPhase::Live : EZvAPhase::Intro);
+}
+
+void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, int32 Goal)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	for (int32 i = 0; i < N; ++i) G->Units->Spawn(T, G->WorldGen->FindOpen(FVector(X, Y, 0) * M, 0, Spread * M), 10, false, Goal);
+}
+
+int32 AZvAMission::AddSite(const TCHAR* Name, int32 Building, int32 Field)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	const AZvAWorld::FBuilding& B = G->WorldGen->Buildings[Building];
+	FSite& S = Sites.AddDefaulted_GetRef();
+	S.Name = Name;
+	S.P = B.Centre;
+	S.Building = Building;
+	S.Field = Field;
+	S.Radius = B.Radius;
+	double Half = 0;
+	for (const AZvAWorld::FBlock& K : B.Blocks) Half = FMath::Max3(Half, FMath::Abs(K.P.X - B.Centre.X), FMath::Abs(K.P.Y - B.Centre.Y));
+	G->WorldGen->SetGoal(Field, B.Centre, Half + 5 * M);
+	return Sites.Num() - 1;
+}
+
+void AZvAMission::Guard(const FVector& P, double R, int32 N)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	for (int32 i = 0; i < N; ++i)
+	{
+		const double A = (i + .5) * 2 * UE_DOUBLE_PI / N;
+		G->Units->Spawn(EZvAUnit::Soldier, G->WorldGen->FindOpen(P + FVector(FMath::Cos(A), FMath::Sin(A), 0) * R, 0, 2 * M), 5, true);
+	}
+}
+
+void AZvAMission::Run(TArrayView<const FEvent> Events)
+{
+	while (NextEvent < Events.Num() && LiveTime >= Events[NextEvent].T) Events[NextEvent++].Do();
+	bDone = NextEvent >= Events.Num();
+}
+
+void AZvAMission::StartSortie()
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAWorld* World = G->WorldGen;
+	AZvAUnits* U = G->Units;
+	const FZvAMissionDef& D = ZvAMissionDef(Index);
+	World->SetLook(D.Look);
+	Objective = D.Objective;
+	Hint = D.Hint;
+	Sites.Reset();
+	CivTotal = NextEvent = Lift = Seats = Helo = Called = 0;
+	LiveTime = DoorCd = HeldFor = 0;
+	HeldWaves = 0;
+	bDone = false;
+	FailReason.Reset();
+	FVector Orbit = FVector::ZeroVector;
+	switch ((EZvAJob)Index)
+	{
+	case EZvAJob::Rescue:
+		AddSite(TEXT("CLINIC"), World->Clinic, 1);
+		World->SetGoal(2, AZvAWorld::PadAt(), 5 * M);
+		U->bOpen[2] = false;
+		U->TurnGoal = 1;
+		Orbit = Sites[0].P;
+		Guard(Sites[0].P, 17 * M, 6);
+		CivTotal = 24;
+		Say({TEXT("RSQ_001"), TEXT("RSQ_002"), TEXT("RSQ_003")});
+		break;
+	case EZvAJob::Bridge:
+	{
+		const FVector Mid = World->Buildings[World->Bridges[1]].Centre;
+		Sites.Add({TEXT("ROADBLOCK"), Block, 100, -1, 1, 8 * M});
+		World->SetGoal(1, Block, 8 * M);
+		World->SetGoal(2, Mid, 7 * M);
+		World->ReinforceBridge(World->Bridges[1], 1000);
+		U->TurnGoal = 1;
+		Orbit = Mid;
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			World->AddWreck(FVector2D(Block) + FVector2D(1.5, s * 11) * M, 90 + s * 8, true, FLinearColor(.17f, .19f, .115f), .4f);
+			World->Sandbags(Block + FVector(-7, s * 3, 0) * M, Block + FVector(-7, s * 15, 0) * M);
+		}
+		for (int32 i = 0; i < 8; ++i) U->Spawn(EZvAUnit::Soldier, World->FindOpen(Block + FVector(-5 + (i & 1) * 2.5, -10.5 + i * 3, 0) * M, 0, 1 * M), 5, true);
+		Say({TEXT("BRG_001"), TEXT("BRG_002"), TEXT("BRG_003")});
+		break;
+	}
+	case EZvAJob::Town:
+		AddSite(TEXT("CLINIC"), World->Clinic, 1);
+		AddSite(TEXT("SCHOOL"), World->School, 2);
+		AddSite(TEXT("FIRE STATION"), World->Station, 3);
+		for (const FSite& K : Sites) Guard(K.P, 18 * M, 4);
+		Say({TEXT("TWN_001"), TEXT("TWN_002"), TEXT("TWN_003")});
+		break;
+	case EZvAJob::Convoy:
+	{
+		const TArray<FVector2D> Road = {FVector2D(-262, 128) * M, FVector2D(64, 128) * M, FVector2D(64, 64) * M, FVector2D(192, 64) * M, FVector2D(192, 0) * M, FVector2D(330, 0) * M};
+		// Two places where someone parked trucks across the road.
+		const FVector2D At[2] = {FVector2D(-20, 128) * M, FVector2D(132, 64) * M};
+		G->Rides->Roadblocks.Reset();
+		for (int32 r = 0; r < 2; ++r)
+		{
+			Roadblock[r].Reset();
+			World->Plow(FVector(At[r], 0), 14 * M, FVector::ZeroVector, {});
+			for (int32 n = -1; n <= 1; ++n) Roadblock[r].Add(World->AddWreck(At[r] + FVector2D((n & 1) * 2.5, n * 5.5) * M, 90 + n * 9, true, FLinearColor(.36f, .14f, .07f), .2f));
+			G->Rides->Roadblocks.Append(Roadblock[r]);
+		}
+		G->Rides->StartConvoy(Road, {EZvARide::GunTruck, EZvARide::Bus, EZvARide::Fuel, EZvARide::Ambulance, EZvARide::GunTruck}, 62 * M);
+		Tracked = G->Rides->ConvoyCentre();
+		World->SetGoal(1, Tracked, 10 * M);
+		U->TurnGoal = 1;
+		Orbit = Tracked;
+		Say({TEXT("CVY_001"), TEXT("CVY_002"), TEXT("CVY_003")});
+		break;
+	}
+	case EZvAJob::Crash:
+		World->AddCrash(FVector2D(CrashC), 35);
+		World->SetGoal(1, CrashC, 9 * M);
+		World->SetGoal(2, CrashPad, 5 * M);
+		U->bOpen[2] = false;
+		U->TurnGoal = 1;
+		Orbit = CrashC;
+		G->Fx->AddFire(World->FindOpen(CrashC, 4 * M, 6 * M), .9f, 70);
+		G->Fx->AddSmolder(CrashC + FVector(0, 0, World->HeightAt(CrashC.X, CrashC.Y) + 250), 1.5f, 200);
+		Guard(CrashC, 13 * M, 6);
+		for (int32 i = 0; i < 4; ++i) U->Spawn(EZvAUnit::Civilian, World->FindOpen(CrashC, 4 * M, 7 * M), 11, true);
+		CivTotal = 10;
+		G->Gunship->SetSensor(EZvASensor::WhiteHot);
+		Say({TEXT("CRS_001"), TEXT("CRS_002"), TEXT("CRS_003")});
+		break;
+	default: break;
+	}
+	G->Gunship->SetOrbit(Orbit, true);
+	// Then ask for permission to fire, and read the answer back. The convoy is under attack too soon for that.
+	if (Index == (int32)EZvAJob::Convoy) return;
+	if (G->Gunship->bGhost) Talk({TEXT("GST_001"), TEXT("GST_002"), TEXT("GST_003")}, 29);
+	else if (Index % 2) Talk({TEXT("CTK_001"), TEXT("CTK_002"), TEXT("CTK_003")}, 29);
+	else Talk({TEXT("CTK_004"), TEXT("CTK_005"), TEXT("CTK_006")}, 29);
+}
+
+/** Health of the places being defended: hands at the walls, and whatever has been shot away. */
+void AZvAMission::TickSites(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	for (FSite& S : Sites)
+	{
+		float& Dmg = G->Units->Gnaw[S.Field];
+		if (!S.bLost) { S.Hp -= Dmg; S.Clawed += Dmg; }
+		Dmg = 0;
+		if (S.Building < 0 || S.bLost) continue;
+		const AZvAWorld::FBuilding& B = G->WorldGen->Buildings[S.Building];
+		S.Hp = FMath::Min(S.Hp, FMath::Clamp((B.Integrity() - .5f) / .5f, 0.f, 1.f) * 100);
+		if (S.Clawed > 5)
+		{
+			S.Clawed = 0;
+			// Let the damage show where they are.
+			for (const AZvAUnits::FUnit& U : G->Units->Units)
+				if (U.IsZombie() && U.State == AZvAUnits::EState::Attack && U.Goal == S.Field && FMath::FRand() < .4f) { G->WorldGen->Claw(U.P + (S.P - U.P).GetSafeNormal2D() * 170 + FVector(0, 0, 150)); break; }
+		}
+	}
+	for (FSite& S : Sites) S.Hp = FMath::Max(S.Hp, 0.f);
+}
+
+void AZvAMission::TickSortie(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	LiveTime += Dt;
+	Markers.Reset();
+	Results.Reset();
+	TickSites(Dt);
+	switch ((EZvAJob)Index)
+	{
+	case EZvAJob::Rescue: TickRescue(Dt); break;
+	case EZvAJob::Bridge: TickBridge(Dt); break;
+	case EZvAJob::Town: TickTown(Dt); break;
+	case EZvAJob::Convoy: TickConvoy(Dt); break;
+	default: TickCrash(Dt); break;
+	}
+	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
+	if (bTrace && FMath::Fmod(LiveTime, 15.f) < Dt) UE_LOG(LogZvA, Display, TEXT("ZVA_TRACE %.0f s  %s  zombies %d  ragdolls %d"), LiveTime, *Progress, G->Units->CountZombies(), G->Units->LiveRagdolls());
+	if (Phase != EZvAPhase::Live) return;
+	if (G->Units->FriendlyFire + G->Rides->LostToYou * 2 >= 6) Fail(TEXT("Too many friendlies hit by your guns"));
+	if (!FailReason.IsEmpty()) Go(EZvAPhase::Failed);
+}
+
+void AZvAMission::OnRideHurt(float Was, float Left, bool bYou)
+{
+	if (Phase != EZvAPhase::Live) return;
+	if (bYou && Was - Left > .05f) Bark(TEXT("MIS_082"), 10);
+	else if (Was >= .5f && Left < .5f) Bark(TEXT("MIS_083"), 15);
+	if (Left <= 0) Bark(TEXT("MIS_084"), 12);
+}
+
+void AZvAMission::TickRescue(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	auto Fly = [&](const TCHAR* Line) { ++Lift; Seats += 8; Helo = G->Rides->SendHelo(AZvAWorld::PadAt(), AZvAWorld::PadAt() + FVector(-430, 380, 85) * M, Lift == 3 ? 60 : 42); Say({Line}); };
+	const FEvent Events[] = {
+		{4,   [&] { Wave(Z, 14, 106, 235, 24, 1); }},
+		{16,  [&] { Wave(Z, 14, 240, 100, 24, 1); }},
+		{32,  [&] { Fly(TEXT("RSQ_010")); }},
+		{36,  [&] { Wave(Rn, 8, 96, -55, 16, 1); }},
+		{52,  [&] { Wave(Z, 18, -40, 110, 24, 1); }},
+		{70,  [&] { Say({TEXT("RSQ_020")}); Wave(Br, 2, 220, 128, 10, 1); Wave(Z, 12, 230, 120, 20, 1); }},
+		{88,  [&] { Fly(TEXT("RSQ_011")); Wave(Z, 14, 64, 230, 20, 1); }},
+		{98,  [&] { Wave(Rn, 9, 240, 64, 16, 1); }},
+		{116, [&] { Wave(Z, 20, 100, -50, 26, 1); }},
+		{130, [&] { Say({TEXT("RSQ_021")}); Wave(Br, 3, -30, 128, 10, 1); Wave(Z, 14, 128, 240, 20, 1); }},
+		{146, [&] { Fly(TEXT("RSQ_012")); Wave(Z, 34, 235, 100, 34, 1); }},
+		{158, [&] { Wave(Rn, 10, 60, -60, 16, 1); }},
+	};
+	Run(Events);
+	FSite& Home = Sites[0];
+	AZvARides::FRide* H = Helo ? G->Rides->Find(Helo) : nullptr;
+	const bool bDown = H && H->Fly == AZvARides::EFly::Landed;
+	U->bOpen[2] = bDown;
+	int32 Out = U->CountType(EZvAUnit::Civilian);
+	if (bDown && Seats > 0 && (DoorCd -= Dt) <= 0 && Home.Hp > 0)
+	{
+		if (Called < Lift) { Called = Lift; Say({TEXT("RSQ_013")}); }
+		DoorCd = .8f;
+		--Seats;
+		U->Spawn(EZvAUnit::Civilian, G->WorldGen->FindOpen(Home.P + FVector(-13, -9, 0) * M, 0, 2 * M), 11, false, 2);
+		++Out;
+	}
+	if (bDown && Seats == 0 && Out == 0) H->bGo = true;
+	if (Helo && !H && G->Rides->Lost > 0) Fail(TEXT("The rescue helicopter was destroyed"));
+	const int32 Inside = 24 - Lift * 8 + Seats;
+	if (Home.Hp < 50) Bark(TEXT("RSQ_030"), 45);
+	Progress = FString::Printf(TEXT("FLOWN OUT %d/24   INSIDE %d   LOST %d/%d   CLINIC %.0f%%"), U->CiviliansSaved, Inside, U->CiviliansLost, RescueMaxLost, Home.Hp);
+	Markers.Add({Home.P + FVector(0, 0, 700), FString::Printf(TEXT("CLINIC %.0f%%"), Home.Hp), Home.Hp < 40 ? Red : Green});
+	if (H && H->Fly != AZvARides::EFly::Outbound) Markers.Add({AZvAWorld::PadAt() + FVector(0, 0, 100), bDown ? TEXT("LOADING") : TEXT("KEEP PAD CLEAR"), Amber});
+	Results = {{TEXT("Survivors flown out"), FString::Printf(TEXT("%d of 24"), U->CiviliansSaved)}, {TEXT("Clinic"), FString::Printf(TEXT("%.0f%%"), Home.Hp)}};
+	if (Home.Hp <= 0) Fail(TEXT("The clinic was overrun"));
+	if (U->CiviliansLost >= RescueMaxLost) Fail(TEXT("Too many survivors were lost"));
+	if (FailReason.IsEmpty() && bDone && Lift == 3 && !H)
+	{
+		// Anyone left on the pad when it lifted did not make it.
+		U->CiviliansLost += Out;
+		Finish(U->CiviliansSaved / 24.f, Home.Hp);
+		Go(EZvAPhase::Debrief);
+		Say({U->CiviliansSaved >= 21 ? TEXT("RSQ_090") : TEXT("RSQ_091"), TEXT("MIS_092")});
+	}
+}
+
+void AZvAMission::TickBridge(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	const int32 Id = G->WorldGen->Bridges[1];
+	auto Refugees = [&](int32 N, double X, double Y) { const FVector C = G->WorldGen->FindOpen(FVector(X, Y, 0) * M, 0, 10 * M); for (int32 i = 0; i < N; ++i) if (U->Spawn(EZvAUnit::Civilian, G->WorldGen->FindOpen(C, 0, 7 * M), 11, false, 1)) ++CivTotal; };
+	const FEvent Events[] = {
+		{3,   [&] { Refugees(7, -268, 0); Wave(Z, 14, -345, 0, 22, 1); }},
+		{22,  [&] { Wave(Z, 14, -300, 90, 22, 1); }},
+		{36,  [&] { Say({TEXT("BRG_010")}); Refugees(7, -285, 45); Wave(Rn, 7, -370, 60, 18, 1); Wave(Z, 12, -345, 40, 22, 1); }},
+		{58,  [&] { Say({TEXT("BRG_020")}); Wave(Br, 2, -290, 0, 10, 2); Wave(Z, 12, -320, -40, 20, 1); }},
+		{76,  [&] { Say({TEXT("BRG_011")}); Refugees(8, -280, -55); Wave(Z, 16, -350, -70, 24, 1); Wave(Rn, 5, -380, -40, 14, 1); }},
+		{98,  [&] { Wave(Z, 18, -215, 140, 22, 1); }},
+		{112, [&] { Say({TEXT("BRG_012")}); Refugees(8, -290, 0); Wave(Rn, 9, -390, 0, 18, 1); Wave(Z, 10, -350, 25, 18, 1); }},
+		{136, [&] { Say({TEXT("BRG_021"), TEXT("BRG_022")}); Wave(Z, 55, -330, 0, 36, 1); Wave(Br, 3, -315, 0, 14, 2); }},
+	};
+	Run(Events);
+	// Brutes that reach the middle hammer on the deck.
+	if (U->Gnaw[2] > 0) { G->WorldGen->PoundBridge(Id, G->WorldGen->GoalAt(2), U->Gnaw[2] * 9); U->Gnaw[2] = 0; Bark(TEXT("BRG_031"), 25); }
+	const float Span = G->WorldGen->BridgeHealth(Id) * 100;
+	FSite& Post = Sites[0];
+	const int32 Left = U->CountType(EZvAUnit::Civilian);
+	if (Post.Hp < 50) Bark(TEXT("BRG_030"), 40);
+	Progress = FString::Printf(TEXT("ACROSS %d   WALKING %d   LOST %d/%d   BRIDGE %.0f%%   ROADBLOCK %.0f%%"), U->CiviliansSaved, Left, U->CiviliansLost, BridgeMaxLost, Span, Post.Hp);
+	Markers.Add({G->WorldGen->GoalAt(2) + FVector(0, 0, 250), FString::Printf(TEXT("BRIDGE %.0f%%"), Span), Span < 45 ? Red : Green});
+	Markers.Add({Post.P + FVector(0, 0, 300), TEXT("ROADBLOCK"), Post.Hp < 40 ? Red : Green});
+	Results = {{TEXT("Refugees across"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("Bridge / roadblock"), FString::Printf(TEXT("%.0f%% / %.0f%%"), Span, Post.Hp)}};
+	if (Span <= 0) Fail(TEXT("The bridge is down"));
+	if (Post.Hp <= 0) Fail(TEXT("The roadblock was overrun"));
+	if (U->CiviliansLost >= BridgeMaxLost) Fail(TEXT("Too many refugees were lost"));
+	if (FailReason.IsEmpty() && bDone && LiveTime > 150 && Left == 0 && (U->CountZombies() <= 5 || LiveTime > 235))
+	{
+		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), (Span + Post.Hp) / 2);
+		Go(EZvAPhase::Debrief);
+		Say({TEXT("BRG_090"), TEXT("MIS_092")});
+	}
+}
+
+void AZvAMission::TickTown(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	const FEvent Events[] = {
+		{4,   [&] { Wave(Z, 12, 230, 130, 20, 1); }},
+		{18,  [&] { Say({TEXT("TWN_010")}); Wave(Z, 12, -120, -235, 20, 2); }},
+		{38,  [&] { Say({TEXT("TWN_011")}); Wave(Rn, 7, 240, -100, 16, 3); Wave(Z, 7, 215, -128, 16, 3); }},
+		{60,  [&] { Wave(Z, 13, 90, 240, 20, 1); }},
+		{76,  [&] { Say({TEXT("TWN_020")}); Wave(Br, 2, -200, -128, 8, 2); Wave(Z, 9, -128, -235, 18, 2); }},
+		{98,  [&] { Say({TEXT("TWN_012")}); Wave(Z, 12, 90, -240, 20, 3); Wave(Rn, 5, 235, 60, 14, 1); }},
+		{118, [&] { Wave(Rn, 7, -64, -240, 16, 2); Wave(Br, 1, 235, -64, 8, 3); }},
+		{138, [&] { Say({TEXT("TWN_021"), TEXT("TWN_022")}); Wave(Z, 17, 235, 128, 22, 1); Wave(Z, 15, -128, -240, 22, 2); }},
+		{150, [&] { Wave(Z, 15, 128, -240, 22, 3); Wave(Br, 1, 128, 235, 10, 1); }},
+	};
+	Run(Events);
+	int32 Lost = 0;
+	float Sum = 0;
+	FString Line;
+	for (FSite& S : Sites)
+	{
+		if (!S.bLost && S.Hp <= 0)
+		{
+			S.bLost = true;
+			Say({TEXT("TWN_031")});
+			G->Fx->AddFire(FVector(S.P.X, S.P.Y, G->WorldGen->HeightAt(S.P.X, S.P.Y) + 150), 1.3f, 60);
+		}
+		else if (!S.bLost && S.Hp < 50) Bark(S.Field == 1 ? TEXT("TWN_032") : S.Field == 2 ? TEXT("TWN_033") : TEXT("TWN_034"), 60);
+		Lost += S.bLost;
+		Sum += S.Hp;
+		Line += FString::Printf(TEXT("%s%s %s"), Line.IsEmpty() ? TEXT("") : TEXT("   "), *S.Name, S.bLost ? TEXT("LOST") : *FString::Printf(TEXT("%.0f%%"), S.Hp));
+		Markers.Add({S.P + FVector(0, 0, 500), S.bLost ? S.Name + TEXT(" LOST") : FString::Printf(TEXT("%s %.0f%%"), *S.Name, S.Hp), S.bLost || S.Hp < 40 ? Red : Green});
+		Results.Add({S.Name.Left(1) + S.Name.Mid(1).ToLower(), S.bLost ? TEXT("Lost") : FString::Printf(TEXT("%.0f%%"), S.Hp)});
+	}
+	Progress = Line;
+	// When a place falls, its attackers move on to the next one.
+	for (AZvAUnits::FUnit& X : U->Units)
+		if (X.IsZombie())
+			if (const FSite* S = Sites.FindByPredicate([&](const FSite& K) { return K.Field == X.Goal; }); !S || S->bLost)
+			{
+				double Near = 1e12;
+				for (const FSite& K : Sites) if (!K.bLost) if (const double D = FVector::Dist2D(K.P, X.P); D < Near) { Near = D; X.Goal = (uint8)K.Field; }
+			}
+	if (Lost >= 2) Fail(TEXT("The town has fallen"));
+	if (FailReason.IsEmpty() && bDone && LiveTime > 160 && (U->CountZombies() <= 5 || LiveTime > 245))
+	{
+		Finish(Sum / 300, Lost ? 0 : 100);
+		Go(EZvAPhase::Debrief);
+		Say({Lost ? TEXT("TWN_091") : TEXT("TWN_090"), TEXT("MIS_092")});
+	}
+}
+
+void AZvAMission::TickConvoy(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvARides* Rd = G->Rides;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	const FVector C = Rd->ConvoyCentre();
+	if (FVector::Dist2D(C, Tracked) > 12 * M) { Tracked = C; G->WorldGen->SetGoal(1, C, 10 * M, false); G->Gunship->Follow(C); }
+	// Ambushes wait for the column, not the clock: distances are metres driven by the lead vehicle.
+	const double S = Rd->LeadAlong() / M;
+	const FEvent Events[] = {
+		{66,  [&] { Wave(Z, 12, -120, 175, 16, 1); Wave(Z, 8, -110, 75, 14, 1); }},
+		{120, [&] { Say({TEXT("CVY_010")}); Wave(Rn, 8, -64, 225, 14, 1); Wave(Z, 12, -60, 60, 16, 1); }},
+		{195, [&] { Say({TEXT("CVY_020"), TEXT("CVY_021")}); Wave(Z, 16, 30, 205, 20, 1); Wave(Z, 12, -64, 215, 18, 1); }},
+		{250, [&] { Wave(Br, 2, 64, 200, 8, 1); Wave(Rn, 8, 140, 140, 14, 1); }},
+		{335, [&] { Say({TEXT("CVY_011")}); Wave(Z, 16, 64, -35, 18, 1); Wave(Z, 10, 150, 140, 16, 1); }},
+		{425, [&] { Say({TEXT("CVY_022")}); Wave(Z, 16, 200, 150, 20, 1); Wave(Br, 2, 200, -30, 8, 1); Wave(Rn, 7, 128, -40, 14, 1); }},
+		{520, [&] { Say({TEXT("CVY_012")}); Wave(Z, 26, 200, -95, 26, 1); Wave(Rn, 10, 285, 85, 18, 1); }},
+	};
+	while (NextEvent < UE_ARRAY_COUNT(Events) && S >= Events[NextEvent].T) Events[NextEvent++].Do();
+	// Held up too long and more of them find it.
+	if (Rd->bHeld) { if ((HeldFor += Dt) > 24 + HeldWaves * 11) { ++HeldWaves; Wave(Z, 7 + HeldWaves * 2, C.X / M - 40, C.Y / M + 75, 18, 1); if (HeldWaves > 2) Wave(Br, HeldWaves - 1, C.X / M + 70, C.Y / M + 40, 10, 1); Bark(TEXT("CVY_023"), 20); } }
+	else { HeldFor = 0; HeldWaves = 0; }
+	const int32 Left = Rd->Trucks(), Safe = Left + Rd->Arrived;
+	Progress = FString::Printf(TEXT("VEHICLES %d/5   NEED %d   ROUTE %.0f%%%s"), Safe, ConvoyMinLeft, FMath::Min(100.0, 100 * S * M / FMath::Max(Rd->RoadLength(), 1.0)), Rd->bHeld ? TEXT("   STOPPED: CLEAR THE ROADBLOCK") : TEXT(""));
+	for (const auto& R : Roadblock)
+		for (int32 B : R)
+			if (G->WorldGen->Buildings[B].Integrity() >= .5f && FVector::Dist2D(G->WorldGen->Buildings[B].Centre, C) < 170 * M) Markers.Add({G->WorldGen->Buildings[B].Centre, TEXT("ROADBLOCK"), Rd->bHeld ? Red : Amber});
+	Results = {{TEXT("Vehicles through"), FString::Printf(TEXT("%d of 5"), Rd->Arrived)}, {TEXT("Lost to your own guns"), FString::FromInt(Rd->LostToYou)}};
+	if (Safe < ConvoyMinLeft) Fail(TEXT("The convoy was destroyed"));
+	if (FailReason.IsEmpty() && Left == 0)
+	{
+		Finish(Rd->Arrived / 5.f, 100);
+		Go(EZvAPhase::Debrief);
+		Say({Rd->Arrived == 5 ? TEXT("CVY_090") : TEXT("CVY_091"), TEXT("MIS_092")});
+	}
+}
+
+void AZvAMission::TickCrash(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	const FEvent Events[] = {
+		{6,   [&] { Wave(Z, 12, 40, -160, 20, 1); }},
+		{20,  [&] { Say({TEXT("CRS_010")}); Wave(Z, 12, -90, -300, 20, 1); }},
+		{36,  [&] { Wave(Rn, 7, 150, -200, 16, 1); }},
+		{50,  [&] { Say({TEXT("CRS_011")}); Wave(Z, 16, 60, -420, 24, 1); }},
+		{70,  [&] { Say({TEXT("CRS_020")}); Wave(Br, 2, -80, -230, 10, 1); Wave(Z, 10, -90, -260, 18, 1); }},
+		{88,  [&] { Wave(Rn, 9, 90, -430, 16, 1); }},
+		{102, [&] { Wave(Z, 18, 40, -150, 26, 1); }},
+		{116, [&] { Say({TEXT("CRS_012")}); ++Lift; Helo = G->Rides->SendHelo(CrashPad, CrashPad + FVector(480, 330, 90) * M, 50); }},
+		{122, [&] { Say({TEXT("CRS_021")}); Wave(Z, 22, -100, -320, 28, 1); Wave(Br, 2, 150, -180, 10, 1); }},
+		{132, [&] { Wave(Rn, 10, 40, -440, 18, 1); }},
+	};
+	Run(Events);
+	AZvARides::FRide* H = Helo ? G->Rides->Find(Helo) : nullptr;
+	const bool bDown = H && H->Fly == AZvARides::EFly::Landed;
+	U->bOpen[2] = bDown;
+	if (bDown && Seats == 0) { Seats = 1; U->Evacuate(2); Say({TEXT("CRS_013")}); }
+	const int32 Ground = U->CountType(EZvAUnit::Civilian) + U->CountType(EZvAUnit::Soldier), Lost = U->CiviliansLost + U->SoldiersLost;
+	if (bDown && Ground == 0) H->bGo = true;
+	if (Helo && !H && G->Rides->Lost > 0) Fail(TEXT("The rescue helicopter was destroyed"));
+	if (Lost >= 3) Bark(TEXT("CRS_030"), 60);
+	const int32 Eta = FMath::Max(0, FMath::CeilToInt32(129 - LiveTime));
+	Progress = FString::Printf(TEXT("ALIVE %d/10   ABOARD %d   NEED %d   %s"), Ground + U->CiviliansSaved, U->CiviliansSaved, CrashMinAlive, bDown ? TEXT("BOARDING") : Eta > 0 ? *FString::Printf(TEXT("RESCUE IN %d:%02d"), Eta / 60, Eta % 60) : TEXT("RESCUE AWAY"));
+	Markers.Add({CrashC + FVector(0, 0, G->WorldGen->HeightAt(CrashC.X, CrashC.Y) + 450), TEXT("CRASH SITE"), Green});
+	if (H && H->Fly != AZvARides::EFly::Outbound) Markers.Add({CrashPad + FVector(0, 0, G->WorldGen->HeightAt(CrashPad.X, CrashPad.Y) + 100), bDown ? TEXT("BOARDING") : TEXT("LANDING ZONE"), Amber});
+	Results = {{TEXT("People recovered"), FString::Printf(TEXT("%d of 10"), U->CiviliansSaved)}, {TEXT("Lost on the ground"), FString::FromInt(Lost)}};
+	if (Ground + U->CiviliansSaved < CrashMinAlive) Fail(TEXT("The crash site was overrun"));
+	if (FailReason.IsEmpty() && Lift && !H)
+	{
+		if (U->CiviliansSaved < CrashMinAlive) { Fail(TEXT("Too few made it to the helicopter")); return; }
+		Finish(U->CiviliansSaved / 10.f, 100);
+		Go(EZvAPhase::Debrief);
+		Say({U->CiviliansSaved >= 9 ? TEXT("CRS_090") : TEXT("CRS_091"), TEXT("MIS_092")});
+	}
+}

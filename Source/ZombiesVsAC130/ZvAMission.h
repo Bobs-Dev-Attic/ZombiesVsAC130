@@ -1,0 +1,134 @@
+#pragma once
+#include "GameFramework/Actor.h"
+#include "ZvACommon.h"
+#include "ZvAUnits.h"
+#include "ZvAWorld.h"
+#include "ZvAMission.generated.h"
+
+/** One row of the voice-line sheet. */
+struct FZvALine
+{
+	FName Id;
+	FString Speaker, Text, File; // File is the sheet Id, which the recordings are named after
+	bool bRadio = true;          // recording already has the radio sound
+};
+
+enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
+
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Count };
+
+/** What the menu, the briefing and the results say about a mission. */
+struct FZvAMissionDef
+{
+	const TCHAR *Name, *Place, *Brief, *Objective, *Hint, *Win, *WinSub;
+	EZvALook Look;
+};
+const FZvAMissionDef& ZvAMissionDef(int32 Index);
+
+/** Runs the missions and all radio traffic. */
+UCLASS()
+class AZvAMission : public AActor
+{
+	GENERATED_BODY()
+public:
+	struct FMarker { FVector P; FString Label; FLinearColor Col; };
+
+	AZvAMission();
+	void Setup(int32 InMission, int32 StartPhase, bool bInBot);
+	virtual void Tick(float Dt) override;
+	void OnUnitDied(EZvAUnit T, int32 Group, int32 Weapon);
+	void OnImpact(const FVector& P, EZvAWeapon W, float Scale = 1.f);
+	void OnGuidedAway(EZvAWeapon W);
+	void OnRideHurt(float Was, float Now, bool bYou);
+
+	/** Reads the voice sheet. Columns are matched by header name, so order does not matter. */
+	static bool ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString& Error, bool bRadio = true);
+
+	static bool LoadSheets(TArray<FZvALine>& Out, FString& Error);
+
+	int32 Index = 0;  // mission being flown
+	int32 Choice = 0; // line picked in the menu
+	static constexpr int32 NumMissions = (int32)EZvAJob::Count;
+	FString Best[NumMissions]; // grades earned so far
+	bool bPickGhost = false;   // aircraft picked in the menu
+	void PickAircraft(bool bGhost);
+	TArray<TPair<FString, FString>> Results;
+	/** A place that is lost when its health runs out. Building -1 is just a spot on the ground. */
+	struct FSite { FString Name; FVector P; float Hp = 100; int32 Building = -1, Field = 0; double Radius = 0, Clawed = 0; bool bLost = false; };
+	TArray<FSite> Sites;
+
+	EZvAPhase Phase = EZvAPhase::Title;
+	FString Objective, Progress, Hint, FailReason, Grade;
+	TArray<FMarker> Markers;
+	const FZvALine* Current() const { return bTalking ? &Now : nullptr; }
+	float PhaseTime = 0, LiveTime = 0, HoldFrac = 0;
+	int32 CivTotal = 0;
+	int32 MissingLines = 0;
+	TMap<FName, int32> Said;
+	static constexpr float LiveLength = 150.f;
+	static constexpr int32 MaxCivLost = 10;
+	float Accuracy() const;
+
+private:
+	TMap<FName, FZvALine> Lines;
+	TArray<FName> Queue;
+	FZvALine Now;
+	int32* LastPick = nullptr;
+	bool bTalking = false, bBot = false, bStarted = false;
+	float TalkLeft = 0, Gap = 0, WarnCd = 0, BotWait = 0;
+	int32 Step = 0, NextEvent = 0, ShotHits = 0;
+	TArray<int32> Targets; // building ids
+	TArray<FVector> Points;
+	TMap<FName, double> LastSaid;
+	FVector BotHold = FVector::ZeroVector;
+
+	void Say(std::initializer_list<const TCHAR*> Ids);
+	void Bark(const TCHAR* Id, float Cooldown);
+	bool Quiet() const { return !bTalking && Queue.IsEmpty() && Chatter.IsEmpty(); }
+	// Crew talk, in ZvACrewTalk.cpp
+	struct FRemark { FName Id; double Until; bool bReply = false; }; // a reply goes unsaid if what it answers did
+	struct FWatch { float In = 0; int32 W = 0, Kills = 0, Fallen = 0, Crawlers = 0; FVector P = FVector::ZeroVector; bool bOurs = false; };
+	TArray<FRemark> Chatter;
+	FWatch Watch;
+	float ChatRest = 0, WasBig = 0, WasNext = 99, LookIn = 0, StillFor = 0;
+	double LastMovers = -100, LastOurs = -100;
+	int32 SaidLow = 0, SaidEmpty = 0, Movers = 0;
+	bool bWasIr = false, bGreenAsked = false;
+	bool Chat(std::initializer_list<const TCHAR*> Pick, float Cd, float Rest = 4.f);
+	void Talk(std::initializer_list<const TCHAR*> Ids, float Patience);
+	void TickCrewTalk(float Dt);
+	void TickTalk(float Dt);
+	void Go(EZvAPhase P);
+	void TickLive(float Dt);
+	void SpawnZombies(EZvAUnit T, int32 N, double Angle, double Spread, double R);
+	void SpawnCivs(int32 N, double Angle, double R);
+
+	// The support missions, in ZvASorties.cpp
+	struct FEvent { float T; TFunction<void()> Do; };
+	int32 Lift = 0, Seats = 0, Helo = 0, Called = 0;
+	int32 HeldWaves = 0;
+	float DoorCd = 0, HeldFor = 0;
+	FVector Tracked = FVector::ZeroVector;
+	TArray<int32> Roadblock[2];
+	void StartSortie();
+	void TickSortie(float Dt);
+	void Run(TArrayView<const FEvent> Events);
+	/** Zombies in a cluster at X, Y (metres), walking to the goal of a route. */
+	void Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, int32 Goal);
+	int32 AddSite(const TCHAR* Name, int32 Building, int32 Field);
+	void Guard(const FVector& P, double R, int32 N);
+	void TickSites(float Dt);
+	void Fail(const TCHAR* Why) { if (FailReason.IsEmpty()) FailReason = Why; }
+	void TickRescue(float Dt);
+	void TickBridge(float Dt);
+	void TickTown(float Dt);
+	void TickConvoy(float Dt);
+	void TickCrash(float Dt);
+	bool bDone = false;
+	float Score = 0;
+	void Finish(float Main, float Health);
+	void SaveGrade();
+	void TickMenu();
+	void Bot(float Dt);
+	bool Pressed(std::initializer_list<FKey> Keys) const;
+};

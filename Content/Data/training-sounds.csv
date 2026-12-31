@@ -1,0 +1,35 @@
+Id,Kind,Seconds,Prompt
+war_radio_static,loop,12,"steady soft military radio static hiss, constant quiet white noise with a faint electrical crackle, even volume throughout, no voices, no beeps, no clicks"
+war_radio_key_on,shot,1,"one short crisp click of a military radio push-to-talk button being pressed, with a tiny burst of static, then silence, no voice"
+war_radio_key_off,shot,1,"one short burst of radio squelch static as a transmission ends, a sharp kshht that cuts off abruptly, then silence, no voice"
+engine,loop,12,"the steady deep drone of four turboprop engines heard from inside a military cargo aircraft, constant pitch and volume, low rumble with a slow propeller beat"
+gun25_loop,loop,4,"a 25mm rotary cannon firing one continuous burst at 1800 rounds per minute, heard from inside the aircraft, a harsh even mechanical roar with no pauses"
+gun25_tail,shot,1.5,"a rotary cannon stopping, the barrels spinning down with a short metallic whir, no gunshots"
+gun40,shot,1.5,"one single shot from a 40mm Bofors autocannon inside an aircraft, a hard punchy thump followed by a metallic clank"
+gun105,shot,3,"one single shot from a 105mm howitzer fired inside an aircraft, an enormous deep boom that shakes the metal airframe and rattles loose equipment"
+ready,shot,1.5,a heavy artillery shell being rammed into a breech and the steel breech block slamming shut
+hit25,shot,1,"a few small explosive cannon shells striking dirt, short dry cracks"
+hit40,shot,2.5,"one medium explosion in the distance, a sharp thud with falling dirt"
+hit105,shot,5,"one massive artillery explosion in the distance, a deep heavy boom with a long rolling echo and falling debris"
+collapse,shot,5,"a brick and timber building collapsing, wood studs snapping, bricks tumbling, a long rumble that settles into dust"
+glass,shot,1.5,"several house windows shattering at once, glass falling on concrete"
+splash,shot,2.5,"an artillery shell exploding under water, a deep muffled thump and a tall column of water crashing back down"
+click,shot,1,one single click of a heavy military selector switch
+warn,shot,1,a short two-tone cockpit caution beep
+good,shot,1,a short clean rising two-note electronic confirmation tone
+squelch,shot,1,one short burst of radio squelch static as a military radio is keyed
+hit_stone,shot,1,"one heavy chunk of brick masonry slamming into a concrete wall and cracking, dry and hard"
+hit_wood,shot,1,one wooden plank striking a plywood wall and splintering
+hit_metal,shot,1.5,"one steel beam clanging against a metal car body, a short ringing impact"
+creak,shot,1.1,"one overloaded concrete and steel building frame groaning and creaking under strain, low and ominous, just before it gives way"
+burst_air,shot,3.5,"one heavy artillery shell bursting high in the open air, a sharp violent crack followed by rolling thunder across a valley"
+burst_inside,shot,4.5,"one heavy artillery shell detonating deep inside a concrete building, a muffled low boom, then walls bursting outwards"
+ignite,shot,2,"one incendiary charge igniting, a sudden deep whoosh of flame catching and flaring up"
+fire,loop,8,"steady building fire burning, low roar with crackling and popping wood, even volume throughout, no voices, no wind"
+debris_metal,shot,1.5,"a few small steel scraps and bolts clinking and clanging onto pavement and settling, light and metallic"
+debris_stone,shot,1.5,"a handful of brick chips and concrete crumbs pattering onto pavement and rolling to a stop"
+metal_bend,shot,2.5,"one thick steel beam slowly bending and buckling under huge weight, a deep groaning metallic screech"
+dirt_rain,shot,3,"clods of dirt and gravel thrown up by an explosion raining back down and splattering on soft ground, no explosion heard"
+smoke_whoosh,shot,3,"a huge column of hot smoke swirling and rolling upwards, a soft low airy whoosh that swells and fades, no crackle"
+rotor,loop,8,"a military rescue helicopter hovering close by, steady deep rotor blade thump with turbine whine, constant pitch and volume throughout, no voices"
+truck_engine,loop,8,"a column of heavy military diesel trucks driving slowly at a constant speed, low steady engine rumble and tyre noise, even volume throughout, no horns, no voices"

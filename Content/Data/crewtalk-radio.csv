@@ -1,0 +1,5 @@
+Id,Voice,Quote,Language,Sound,Translation,Seconds
+vo_ctk_002_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, steady","Six-One, you are cleared to engage. Friendlies are boxed in blue.",English,radio filter,,5.8
+vo_ctk_005_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, firm","Cleared to engage, Six-One. Read back your no-fire.",English,radio filter,,4.7
+vo_ctk_007_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, careful","Six-One, confirm you still have the green marker in sight.",English,radio filter,,5.2
+vo_gst_002_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, steady","Copy, Six-One. Ten in the tubes, eight on the wings. You are cleared to engage.",English,radio filter,,7.9

@@ -1,0 +1,535 @@
+#include "ZvAMission.h"
+#include "ZvAAudio.h"
+#include "ZvACombat.h"
+#include "ZvAFx.h"
+#include "ZvAGameMode.h"
+#include "ZvAGunship.h"
+#include "ZvARides.h"
+#include "ZvAWorld.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Serialization/Csv/CsvParser.h"
+
+static const FVector RangeC(AZvAWorld::RangeX, 0, 0);
+static const FLinearColor Amber(1.f, .72f, .2f), Red(1.f, .25f, .18f), Green(.35f, 1.f, .5f);
+
+static FString ProgressFile() { return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("ZvAProgress.ini")); }
+
+AZvAMission::AZvAMission() { PrimaryActorTick.bCanEverTick = true; }
+
+/** Columns are found by name. Ids look like vo_trn_010_fire_control: mission line TRN_010, spoken by Fire Control. */
+bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString& Error, bool bRadio)
+{
+	const FCsvParser Parser(Csv);
+	const FCsvParser::FRows& Rows = Parser.GetRows();
+	if (Rows.Num() < 2) { Error = TEXT("no rows"); return false; }
+	int32 Id = -1, Tx = -1;
+	for (int32 i = 0; i < Rows[0].Num(); ++i)
+	{
+		const FString H = FString(Rows[0][i]).TrimStartAndEnd();
+		if (H.Equals(TEXT("Id"), ESearchCase::IgnoreCase)) Id = i;
+		if (H.Equals(TEXT("Quote"), ESearchCase::IgnoreCase)) Tx = i;
+	}
+	if (Id < 0 || Tx < 0) { Error = TEXT("needs Id and Quote columns"); return false; }
+	TSet<FName> Seen;
+	for (const FZvALine& L : Out) Seen.Add(L.Id);
+	for (int32 r = 1; r < Rows.Num(); ++r)
+	{
+		if (Rows[r].Num() <= FMath::Max(Id, Tx)) continue;
+		FZvALine L;
+		L.File = FString(Rows[r][Id]).TrimStartAndEnd();
+		L.Text = FString(Rows[r][Tx]).TrimStartAndEnd();
+		L.bRadio = bRadio;
+		TArray<FString> Bits;
+		L.File.ParseIntoArray(Bits, TEXT("_"));
+		if (Bits.Num() < 4 || Bits[0] != TEXT("vo")) { Error = FString::Printf(TEXT("Id '%s' should look like vo_trn_010_sensor"), *L.File); return false; }
+		L.Id = *(Bits[1] + TEXT("_") + Bits[2]).ToUpper();
+		for (int32 b = 3; b < Bits.Num(); ++b) L.Speaker += (b > 3 ? TEXT(" ") : TEXT("")) + Bits[b].Left(1).ToUpper() + Bits[b].Mid(1);
+		if (Seen.Contains(L.Id)) { Error = FString::Printf(TEXT("duplicate line %s"), *L.Id.ToString()); return false; }
+		Seen.Add(L.Id);
+		Out.Add(MoveTemp(L));
+	}
+	return Out.Num() > 0;
+}
+
+bool AZvAMission::LoadSheets(TArray<FZvALine>& Out, FString& Error)
+{
+	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv")})
+	{
+		FString Csv;
+		const bool bRadio = FCString::Strstr(Name, TEXT("radio")) != nullptr;
+		if (!FFileHelper::LoadFileToString(Csv, *(FPaths::ProjectContentDir() / TEXT("Data") / Name))) { Error = FString(Name) + TEXT(" is missing"); return false; }
+		if (!ParseLines(Csv, Out, Error, bRadio)) { Error = FString(Name) + TEXT(": ") + Error; return false; }
+	}
+	return true;
+}
+
+void AZvAMission::Setup(int32 InMission, int32 StartPhase, bool bInBot)
+{
+	Index = Choice = FMath::Clamp(InMission, 0, NumMissions - 1);
+	for (int32 i = 0; i < NumMissions; ++i) GConfig->GetString(TEXT("Grades"), *FString::Printf(TEXT("Mission%d"), i), Best[i], ProgressFile());
+	bBot = bInBot;
+	// -ZvAPlane=0/1 forces an aircraft. The last pick also lives here, because every mission reloads the map.
+	static int32 Picked = -1;
+	LastPick = &Picked;
+	int32 Plane = Picked;
+	if (Plane < 0 && !FParse::Value(FCommandLine::Get(), TEXT("ZvAPlane="), Plane)) GConfig->GetInt(TEXT("Aircraft"), TEXT("Ghostrider"), Plane, ProgressFile());
+	bPickGhost = Plane > 0;
+	FString Error;
+	TArray<FZvALine> All;
+	if (!LoadSheets(All, Error)) UE_LOG(LogZvA, Error, TEXT("Voice sheets: %s"), *Error);
+	TArray<TPair<FString, bool>> Want;
+	for (FZvALine& L : All) { Lines.Add(L.Id, L); Want.Emplace(L.File, !L.bRadio); }
+	const int32 Recorded = AZvAGameMode::Get(this)->Audio->PrepareVoices(Want);
+	UE_LOG(LogZvA, Display, TEXT("ZVA_VOICES %d lines, %d recorded"), Lines.Num(), Recorded);
+	bStarted = true;
+	Go(InMission < 0 ? EZvAPhase::Title : InMission > 0 ? EZvAPhase::Live : (EZvAPhase)FMath::Max(StartPhase, 1));
+}
+
+void AZvAMission::PickAircraft(bool bGhost)
+{
+	bPickGhost = bGhost;
+	*LastPick = bGhost;
+	AZvAGameMode::Get(this)->Gunship->SetAircraft(bGhost);
+	if (bBot || FParse::Param(FCommandLine::Get(), TEXT("ZvAMenuTest"))) return;
+	GConfig->SetInt(TEXT("Aircraft"), TEXT("Ghostrider"), bGhost, ProgressFile());
+	GConfig->Flush(false, ProgressFile());
+}
+
+void AZvAMission::Say(std::initializer_list<const TCHAR*> Ids) 
+{
+	// A few mission lines name the Spooky's guns; the Ghostrider crew say it their way.
+	static const TMap<FName, FName> Ghost = {{TEXT("TWN_003"), TEXT("GST_030")}, {TEXT("TWN_020"), TEXT("GST_031")}, {TEXT("CVY_021"), TEXT("GST_032")}};
+	const bool bGh = AZvAGameMode::Get(this)->Gunship->bGhost;
+	for (const TCHAR* I : Ids) { const FName* Alt = bGh ? Ghost.Find(I) : nullptr; Queue.Add(Alt ? *Alt : FName(I)); }
+}
+
+void AZvAMission::Bark(const TCHAR* Id, float Cd)
+{
+	const double T = GetWorld()->GetTimeSeconds();
+	const double* L = LastSaid.Find(Id);
+	if (L && T - *L < Cd) return;
+	LastSaid.Add(Id, T);
+	if (Queue.Num() < 2) Queue.Add(Id);
+}
+
+bool AZvAMission::Pressed(std::initializer_list<FKey> Keys) const
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	for (const FKey& K : Keys) if (PC && PC->WasInputKeyJustPressed(K)) return true;
+	return false;
+}
+
+void AZvAMission::TickTalk(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	if (bTalking)
+	{
+		const bool bSkip = Phase != EZvAPhase::Title && Pressed({EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom});
+		if ((TalkLeft -= Dt) <= 0 || bSkip) { bTalking = false; Gap = .3f; G->Audio->StopVoice(); }
+		return;
+	}
+	const double T = GetWorld()->GetTimeSeconds();
+	for (int32 i = 0; i < Chatter.Num();)
+	{
+		if (Chatter[i].Until >= T) { ++i; continue; }
+		Chatter.RemoveAt(i);
+		while (Chatter.IsValidIndex(i) && Chatter[i].bReply) Chatter.RemoveAt(i);
+	}
+	if ((Gap -= Dt) > 0 || (Queue.IsEmpty() && Chatter.IsEmpty())) return;
+	const FName Id = Queue.Num() ? Queue[0] : Chatter[0].Id;
+	if (Queue.Num()) Queue.RemoveAt(0); else Chatter.RemoveAt(0);
+	++Said.FindOrAdd(Id);
+	const FZvALine* L = Lines.Find(Id);
+	if (!L) { ++MissingLines; UE_LOG(LogZvA, Error, TEXT("Voice line %s is not in the sheet"), *Id.ToString()); return; }
+	Now = *L;
+	bTalking = true;
+	const float Voice = G->Audio->PlayVoice(L->File);
+	TalkLeft = Voice > 0 ? Voice + .25f : 1.1f + L->Text.Len() / 15.5f;
+	if (!L->bRadio || Voice <= 0) G->Sound(TEXT("squelch"), .5f);
+	UE_LOG(LogZvA, Verbose, TEXT("[%s] %s"), *L->Speaker, *L->Text);
+}
+
+void AZvAMission::Go(EZvAPhase P)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAGunship* S = G->Gunship;
+	UE_LOG(LogZvA, Display, TEXT("ZVA_PHASE %d at %.1f s"), (int32)P, GetWorld()->GetTimeSeconds());
+	Phase = P;
+	PhaseTime = 0;
+	Step = 0;
+	HoldFrac = 0;
+	Markers.Reset();
+	Progress.Reset();
+	Hint.Reset();
+	Queue.Reset();
+	Chatter.Reset();
+	Watch = FWatch();
+	SaidLow = SaidEmpty = 0;
+	StillFor = 0;
+	WasNext = 99;
+	bGreenAsked = false;
+	Targets.Reset();
+	Points.Reset();
+	bTalking = false;
+	G->Audio->StopVoice();
+	S->bInputOn = P != EZvAPhase::Title && P != EZvAPhase::Debrief && P != EZvAPhase::Failed;
+	S->bWeaponsFree = P >= EZvAPhase::Gun25 && P <= EZvAPhase::Live && P != EZvAPhase::Transit;
+	S->SetExternal(!S->bInputOn);
+	// The lessons are about the Spooky's three guns, so training is always flown in it.
+	S->SetAircraft(bPickGhost && (P == EZvAPhase::Title || Index > 0));
+	S->Rearm();
+	const uint8 Unlock[] = {1, 1, 1, 1, 3, 7, 7, 7, 7, 7, 7};
+	S->Unlocked = Index > 0 ? S->LoadMask() : Unlock[(int32)P];
+	if (P == EZvAPhase::Live && Index > 0) { StartSortie(); return; }
+	auto Truck = [&](double X, double Y, double Yaw) { Targets.Add(G->WorldGen->AddWreck(FVector2D(RangeC) + FVector2D(X, Y) * M, Yaw, true, FLinearColor(.42f, .30f, .16f), .42f)); };
+	if (P >= EZvAPhase::Intro && P <= EZvAPhase::Thermal) S->SetOrbit(RangeC, P == EZvAPhase::Intro || S->Aim.X < 100 * M);
+	switch (P)
+	{
+	case EZvAPhase::Title: S->SetOrbit(FVector::ZeroVector, true); break;
+	case EZvAPhase::Intro:
+		Objective = TEXT("Listen to the brief");
+		Hint = TEXT("SPACE skips a line");
+		Say({TEXT("TRN_001"), TEXT("TRN_002"), TEXT("TRN_003"), TEXT("TRN_004")});
+		break;
+	case EZvAPhase::Slew:
+		Objective = TEXT("Hold the crosshair on each marker");
+		Hint = TEXT("MOUSE slews the camera    MOUSE WHEEL zooms    V outside view");
+		Points = {RangeC + FVector(-45, 40, 0) * M, RangeC + FVector(60, 25, 0) * M, RangeC + FVector(5, -65, 0) * M};
+		Say({TEXT("TRN_010")});
+		break;
+	case EZvAPhase::Gun25:
+		Objective = TEXT("Cut down the dummies with the 25mm");
+		Hint = TEXT("HOLD LEFT MOUSE to fire. Short bursts keep the barrels cool.  1 again loads armour piercing");
+		S->Select(EZvAWeapon::Gun25);
+		for (int32 i = 0; i < 12; ++i) G->Units->Spawn(EZvAUnit::Dummy, RangeC + FVector(-30 + (i % 4) * 6 + (i / 4) * 22, -30 + (i / 4) * 28, 0) * M, 1, true);
+		Say({TEXT("TRN_020"), TEXT("TRN_021")});
+		break;
+	case EZvAPhase::Gun40:
+		Objective = TEXT("Destroy the trucks with the 40mm");
+		Hint = TEXT("2 selects the Bofors.  2 again loads incendiary");
+		Truck(-40, 10, 20); Truck(15, 50, 80); Truck(55, -10, 140); Truck(0, -50, 0);
+		Say({TEXT("TRN_030"), TEXT("TRN_031")});
+		break;
+	case EZvAPhase::Gun105:
+		Objective = TEXT("Level the condemned block with the 105mm");
+		Hint = TEXT("3 selects the howitzer. One shell every 7.5 seconds, so make it count.  3 again: DELAY bursts inside, AIR bursts overhead");
+		Targets.Add(G->WorldGen->AddBuilding(FVector2D(RangeC), 12, FIntVector(5, 4, 5), FLinearColor(.36f, .16f, .10f), .1f, EZvAMat::Brick));
+		for (int32 i = 0; i < 14; ++i) G->Units->Spawn(EZvAUnit::Dummy, RangeC + FVector(FMath::Cos(i * .45) * 19, FMath::Sin(i * .45) * 19, 0) * M, 2, true);
+		Say({TEXT("TRN_040"), TEXT("TRN_041")});
+		break;
+	case EZvAPhase::Thermal:
+		Objective = TEXT("Switch to thermal and clear the infected");
+		Hint = TEXT("T cycles DAY, WHITE HOT, BLACK HOT");
+		for (int32 i = 0; i < 9; ++i) G->Units->Spawn(i % 3 ? EZvAUnit::Zombie : EZvAUnit::Runner, G->WorldGen->FindOpen(RangeC, 25 * M, 85 * M), 3, true);
+		for (int32 i = 0; i < 3; ++i) G->Units->Spawn(EZvAUnit::Soldier, RangeC + FVector(-92, -6 + i * 6, 0) * M, 4, true);
+		Say({TEXT("TRN_050"), TEXT("TRN_051")});
+		break;
+	case EZvAPhase::Transit:
+		Objective = TEXT("Exercise cancelled. Break for Shelter Echo");
+		S->SetOrbit(FVector::ZeroVector, false);
+		Say({TEXT("TRN_060"), TEXT("TRN_061"), TEXT("TRN_062"), TEXT("TRN_063")});
+		break;
+	case EZvAPhase::Live:
+	{
+		G->Units->Clear(false);
+		G->Units->CiviliansSaved = G->Units->CiviliansLost = G->Units->FriendlyFire = G->Units->SoldiersLost = 0;
+		G->Units->BunkerHp = 100;
+		for (int32& K : G->Units->Kills) K = 0;
+		for (int32& F : G->Combat->Fired) F = 0;
+		G->Units->BiggestBlast = 0;
+		ShotHits = 0;
+		CivTotal = 0;
+		NextEvent = 0;
+		LiveTime = 0;
+		Objective = TEXT("Cover the civilians until they reach the shelter");
+		Hint = TEXT("BLUE boxes are friendly. Keep the 105 well away from them");
+		S->SetOrbit(FVector::ZeroVector, S->GetActorLocation().Size2D() > 480 * M);
+		for (int32 i = 0; i < 8; ++i)
+		{
+			const double A = i * UE_DOUBLE_PI / 4 + .39;
+			G->Units->Spawn(EZvAUnit::Soldier, FVector(FMath::Cos(A), FMath::Sin(A), 0) * 24 * M, 5, true);
+		}
+		Say({TEXT("TRN_070")});
+		break;
+	}
+	case EZvAPhase::Debrief:
+	{
+		const AZvAUnits* U = G->Units;
+		S->SetSensor(EZvASensor::Day);
+		if (Index == 0)
+		{
+			const float Save = CivTotal ? (float)U->CiviliansSaved / CivTotal : 0;
+			Results = {{TEXT("Civilians safe"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("Shelter"), FString::Printf(TEXT("%.0f%%"), U->BunkerHp)}};
+			Finish(Save, U->BunkerHp);
+			Say({Save > .85f ? TEXT("TRN_090") : TEXT("TRN_091"), TEXT("TRN_092")});
+		}
+		SaveGrade();
+		UE_LOG(LogZvA, Display, TEXT("ZVA_RESULT mission=%d pass grade=%s score=%.0f time=%.0f saved=%d/%d lost=%d soldiers=%d ff=%d bunker=%.0f trucks=%d kills=%d/%d/%d missing=%d"), Index, *Grade, Score, LiveTime, U->CiviliansSaved, CivTotal, U->CiviliansLost,
+			U->SoldiersLost, U->FriendlyFire, U->BunkerHp, G->Rides->Arrived, U->Kills[0], U->Kills[1], U->Kills[2], MissingLines);
+		break;
+	}
+	case EZvAPhase::Failed:
+		S->SetSensor(EZvASensor::Day);
+		if (Index == 0) { Say({TEXT("TRN_095")}); Results = {{TEXT("Civilians safe"), FString::Printf(TEXT("%d of %d"), G->Units->CiviliansSaved, CivTotal)}, {TEXT("Shelter"), FString::Printf(TEXT("%.0f%%"), G->Units->BunkerHp)}}; }
+		else Say({TEXT("MIS_095")});
+		UE_LOG(LogZvA, Display, TEXT("ZVA_RESULT mission=%d fail reason=%s time=%.0f saved=%d/%d lost=%d ff=%d bunker=%.0f"), Index, *FailReason, LiveTime, G->Units->CiviliansSaved, CivTotal, G->Units->CiviliansLost, G->Units->FriendlyFire, G->Units->BunkerHp);
+		break;
+	default: break;
+	}
+}
+
+void AZvAMission::Finish(float Main, float Health)
+{
+	Score = Main * 70 + Health * .2f + Accuracy() * 10 - AZvAGameMode::Get(this)->Units->FriendlyFire * 8;
+	Grade = Score >= 90 ? TEXT("S") : Score >= 78 ? TEXT("A") : Score >= 62 ? TEXT("B") : TEXT("C");
+}
+
+void AZvAMission::SaveGrade()
+{
+	auto Rank = [](const FString& S) { int32 I = -1; FString(TEXT("CBAS")).FindChar(S.IsEmpty() ? TEXT('?') : S[0], I); return I; };
+	if (bBot || Rank(Grade) <= Rank(Best[Index])) return;
+	Best[Index] = Grade;
+	GConfig->SetString(TEXT("Grades"), *FString::Printf(TEXT("Mission%d"), Index), *Grade, ProgressFile());
+	GConfig->Flush(false, ProgressFile());
+}
+
+float AZvAMission::Accuracy() const
+{
+	const AZvACombat* C = AZvAGameMode::Get(this)->Combat;
+	int32 Shots = 0;
+	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) Shots += C->Fired[i] / (i == (int32)EZvAWeapon::Gun25 ? 20 : i == (int32)EZvAWeapon::Gun30 ? 4 : 1);
+	return Shots ? FMath::Min(1.f, (float)ShotHits / Shots) : 0;
+}
+
+void AZvAMission::OnUnitDied(EZvAUnit T, int32 Group, int32 Weapon)
+{
+	if (Weapon >= 0 && T <= EZvAUnit::Brute) ++ShotHits;
+	if (Phase != EZvAPhase::Live && Phase != EZvAPhase::Thermal) return;
+	if (Weapon >= 0 && (T == EZvAUnit::Civilian || T == EZvAUnit::Soldier)) Bark(Index ? TEXT("MIS_082") : TEXT("TRN_082"), 8);
+	else if (T == EZvAUnit::Civilian) Bark(TEXT("TRN_083"), 20);
+	if (T == EZvAUnit::Brute && Weapon >= 0) Bark(TEXT("TRN_085"), 15);
+}
+
+void AZvAMission::OnImpact(const FVector& P, EZvAWeapon W, float Scale)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	if (Phase == EZvAPhase::Live) G->Rides->Blast(P, W, Scale);
+	const FZvAWeaponSpec& Sp = ZvASpec(W);
+	if (Phase == EZvAPhase::Live && Sp.Punch != EZvAPunch::Small && (Watch.In <= 0 || W != EZvAWeapon::Gun40))
+	{
+		Watch = {.9f, (int32)W, G->Units->Kills[(int32)W], G->WorldGen->Collapses, G->Units->Crawlers, P};
+		for (const FSite& K : Sites) Watch.bOurs |= !K.bLost && K.Building >= 0 && FVector::Dist2D(P, K.P) < K.Radius + Sp.BlockRadius;
+	}
+	if (Sp.Punch == EZvAPunch::Large || Sp.Guide != EZvAGuide::None)
+	{
+		if (Index == 0 && Phase == EZvAPhase::Live && P.Size2D() < 14 * M) G->Units->BunkerHp = FMath::Max(0.f, G->Units->BunkerHp - 22);
+		if (Phase == EZvAPhase::Live && G->Units->NearestFriendly(P) < Sp.Danger) Bark(TEXT("TRN_081"), 14);
+	}
+}
+
+void AZvAMission::SpawnZombies(EZvAUnit T, int32 N, double Angle, double Spread, double R)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	const double A = FMath::DegreesToRadians(Angle);
+	const FVector C = FVector(FMath::Cos(A), FMath::Sin(A), 0) * R;
+	for (int32 i = 0; i < N; ++i) G->Units->Spawn(T, G->WorldGen->FindOpen(C, 0, Spread), 10);
+}
+
+void AZvAMission::SpawnCivs(int32 N, double Angle, double R)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	const double A = FMath::DegreesToRadians(Angle);
+	const FVector C = G->WorldGen->FindOpen(FVector(FMath::Cos(A), FMath::Sin(A), 0) * R, 0, 20 * M);
+	for (int32 i = 0; i < N; ++i) if (G->Units->Spawn(EZvAUnit::Civilian, G->WorldGen->FindOpen(C, 0, 6 * M), 11)) ++CivTotal;
+	Points.Add(C);
+}
+
+void AZvAMission::TickLive(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	LiveTime += Dt;
+	U->BunkerHp = FMath::Max(0.f, U->BunkerHp - U->Gnaw[0]);
+	U->Gnaw[0] = 0;
+	const FEvent Events[] = {
+		{2,   [&] { SpawnCivs(5, 45, 150 * M);  SpawnZombies(EZvAUnit::Zombie, 14, 48, 22 * M, 215 * M); SpawnZombies(EZvAUnit::Zombie, 7, 70, 14 * M, 105 * M); }},
+		{17,  [&] { SpawnZombies(EZvAUnit::Zombie, 16, 180, 40 * M, 205 * M); }},
+		{28,  [&] { Say({TEXT("TRN_071")}); SpawnCivs(6, 135, 155 * M); SpawnZombies(EZvAUnit::Zombie, 14, 130, 25 * M, 215 * M); SpawnZombies(EZvAUnit::Zombie, 8, 112, 14 * M, 105 * M); SpawnZombies(EZvAUnit::Runner, 4, 150, 15 * M, 235 * M); }},
+		{44,  [&] { SpawnZombies(EZvAUnit::Zombie, 18, 270, 40 * M, 205 * M); }},
+		{56,  [&] { Say({TEXT("TRN_072")}); SpawnCivs(6, 225, 155 * M); SpawnZombies(EZvAUnit::Runner, 9, 222, 20 * M, 245 * M); SpawnZombies(EZvAUnit::Zombie, 9, 250, 16 * M, 110 * M); }},
+		{74,  [&] { Say({TEXT("TRN_073")}); SpawnZombies(EZvAUnit::Brute, 3, 90, 15 * M, 160 * M); SpawnZombies(EZvAUnit::Zombie, 16, 90, 30 * M, 180 * M); }},
+		{88,  [&] { Say({TEXT("TRN_074")}); SpawnCivs(7, 315, 150 * M); SpawnZombies(EZvAUnit::Zombie, 14, 312, 25 * M, 215 * M); SpawnZombies(EZvAUnit::Zombie, 9, 292, 15 * M, 105 * M); SpawnZombies(EZvAUnit::Runner, 5, 330, 15 * M, 235 * M); }},
+		{108, [&] { Say({TEXT("TRN_075"), TEXT("TRN_076")}); SpawnZombies(EZvAUnit::Zombie, 60, 0, 38 * M, 215 * M); SpawnZombies(EZvAUnit::Brute, 2, 0, 10 * M, 215 * M); }},
+	};
+	if (NextEvent < UE_ARRAY_COUNT(Events) && LiveTime >= Events[NextEvent].T) Events[NextEvent++].Do();
+	if (U->BunkerHp < 55) Bark(TEXT("TRN_084"), 40);
+	const int32 Left = U->CountType(EZvAUnit::Civilian);
+	Progress = FString::Printf(TEXT("SAFE %d   RUNNING %d   LOST %d/%d   SHELTER %.0f%%"), U->CiviliansSaved, Left, U->CiviliansLost, MaxCivLost, U->BunkerHp);
+	Markers.Reset();
+	Markers.Add({FVector(0, 0, 500), TEXT("SHELTER ECHO"), Green});
+	if (LiveTime > 108 && LiveTime < 135) Markers.Add({FVector(FMath::Max(60.0, 225 - (LiveTime - 108) * 2.4) * M, 0, 0), TEXT("HORDE"), Red});
+
+	FailReason.Reset();
+	if (U->CiviliansLost >= MaxCivLost) FailReason = TEXT("Too many civilians were lost");
+	else if (U->BunkerHp <= 0) FailReason = TEXT("Shelter Echo was overrun");
+	else if (U->FriendlyFire >= 6) FailReason = TEXT("Too many friendlies hit by your guns");
+	if (!FailReason.IsEmpty()) { Go(EZvAPhase::Failed); return; }
+	if (NextEvent == UE_ARRAY_COUNT(Events) && LiveTime > 118 && Left == 0 && (U->CountZombies() <= 5 || LiveTime > LiveLength + 40)) Go(EZvAPhase::Debrief);
+}
+
+void AZvAMission::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	if (!bStarted) return;
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAGunship* S = G->Gunship;
+	PhaseTime += Dt;
+	TickTalk(Dt);
+	const EZvAPhase Was = Phase;
+	auto Next = [&](const TCHAR* Praise)
+	{
+		// Let the last hit play out, say well done, then move on.
+		if (Step == 100) { if (Quiet() && PhaseTime > 1.5f) Go((EZvAPhase)((int32)Phase + 1)); return; }
+		Step = 100;
+		PhaseTime = 0;
+		Queue.Reset();
+		Markers.Reset();
+		if (Praise) Say({Praise});
+		G->Sound(TEXT("good"), .5f);
+	};
+	switch (Phase)
+	{
+	case EZvAPhase::Title:
+		TickMenu();
+		break;
+	case EZvAPhase::Intro:
+	case EZvAPhase::Transit:
+		if (Quiet() && PhaseTime > 2) Go((EZvAPhase)((int32)Phase + 1));
+		break;
+	case EZvAPhase::Slew:
+		if (Step >= Points.Num()) { Next(TEXT("TRN_011")); break; }
+		Markers.Reset();
+		Markers.Add({Points[Step], FString::Printf(TEXT("MARK %d"), Step + 1), Amber});
+		HoldFrac = FVector::Dist2D(S->Aim, Points[Step]) < 7 * M ? HoldFrac + Dt / .9f : FMath::Max(0.f, HoldFrac - Dt * 2);
+		if (HoldFrac >= 1) { HoldFrac = 0; ++Step; G->Sound(TEXT("good"), .4f); }
+		Progress = FString::Printf(TEXT("%d / %d"), FMath::Min(Step, 3), Points.Num());
+		break;
+	case EZvAPhase::Gun25:
+	{
+		const int32 Left = G->Units->CountGroup(1);
+		Progress = FString::Printf(TEXT("%d / 12"), 12 - Left);
+		if (Step != 100) { Markers.Reset(); for (const AZvAUnits::FUnit& U : G->Units->Units) if (U.Group == 1) Markers.Add({U.P + FVector(0, 0, 110), TEXT(""), Amber}); }
+		if (S->bJammedHot) Bark(TEXT("TRN_022"), 25);
+		if (Left == 0 || Step == 100) Next(TEXT("TRN_023"));
+		break;
+	}
+	case EZvAPhase::Gun40:
+	{
+		int32 Done = 0;
+		if (Step != 100) Markers.Reset();
+		for (int32 T : Targets)
+		{
+			const AZvAWorld::FBuilding& B = G->WorldGen->Buildings[T];
+			if (B.Integrity() < .5f) ++Done; else if (Step != 100) Markers.Add({B.Centre, TEXT("TRUCK"), Amber});
+		}
+		Progress = FString::Printf(TEXT("%d / %d"), Done, Targets.Num());
+		if (Done == Targets.Num() || Step == 100) Next(TEXT("TRN_032"));
+		break;
+	}
+	case EZvAPhase::Gun105:
+	{
+		const AZvAWorld::FBuilding& B = G->WorldGen->Buildings[Targets[0]];
+		Progress = FString::Printf(TEXT("STRUCTURE %d%%"), FMath::RoundToInt32(B.Integrity() * 100));
+		if (Step != 100) { Markers.Reset(); Markers.Add({B.Centre, TEXT("CONDEMNED"), Amber}); }
+		if (B.Integrity() < .25f || Step == 100) Next(TEXT("TRN_042"));
+		break;
+	}
+	case EZvAPhase::Thermal:
+	{
+		const int32 Left = G->Units->CountGroup(3);
+		Progress = FString::Printf(TEXT("%d / 9"), 9 - Left);
+		if (Left == 0 || Step == 100) Next(TEXT("TRN_052"));
+		break;
+	}
+	case EZvAPhase::Live: if (Index > 0) TickSortie(Dt); else TickLive(Dt); if (Phase == EZvAPhase::Live) TickCrewTalk(Dt); break;
+	case EZvAPhase::Debrief:
+	case EZvAPhase::Failed:
+		if (PhaseTime < 1) break;
+		if (Pressed({EKeys::R, EKeys::Gamepad_FaceButton_Bottom})) G->Restart(Index, (int32)EZvAPhase::Live);
+		else if (Pressed({EKeys::M, EKeys::Gamepad_FaceButton_Right})) G->Restart(-1);
+		else if (Phase == EZvAPhase::Debrief && Pressed({EKeys::N, EKeys::Gamepad_FaceButton_Left})) G->Restart((Index + 1) % NumMissions, 0);
+		break;
+	}
+	if (bBot && Phase == Was) Bot(Dt);
+}
+
+/** Plays the mission on its own for automated checks (-ZvABot). It reacts late and misses a little, like a person. */
+void AZvAMission::Bot(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAGunship* S = G->Gunship;
+	if (!S->bInputOn) return;
+	FVector T;
+	EZvAWeapon W = EZvAWeapon::Gun25;
+	bool bGot = false;
+	if (Phase == EZvAPhase::Live || Phase == EZvAPhase::Thermal)
+	{
+		if (Phase == EZvAPhase::Thermal && S->Sensor == EZvASensor::Day && PhaseTime > 2) S->SetSensor(EZvASensor::WhiteHot);
+		if (Phase == EZvAPhase::Live && Index != (int32)EZvAJob::Crash && S->Sensor != EZvASensor::Day) S->SetSensor(EZvASensor::Day);
+		// Prefer zombies close to people, and lead them by the shell's flight time.
+		double Near = 1e12;
+		auto Close = [&](const FVector& P) { double D = FMath::Min(G->Units->NearestFriendly(P), 250.0 * M); for (const FSite& K : Sites) if (!K.bLost) D = FMath::Min(D, FMath::Max(FVector::Dist2D(P, K.P) - K.Radius, 0.0)); return D; };
+		for (const AZvAUnits::FUnit& U : G->Units->Units)
+		{
+			if (!U.IsZombie() || FVector::Dist2D(U.P, S->Aim) > 290 * M) continue;
+			const double D = Close(U.P) + FVector::Dist2D(U.P, S->Aim) * .35;
+			if (D < Near) { Near = D; T = U.P + U.V * .5; bGot = true; }
+		}
+		if (bGot)
+		{
+			const double F = Close(T);
+			int32 Crowd = 0;
+			for (const AZvAUnits::FUnit& U : G->Units->Units) Crowd += U.IsZombie() && FVector::Dist2D(U.P, T) < 16 * M;
+			if (S->bGhost)
+			{
+				// Biggest thing the crowd is worth that is loaded and safe to drop there.
+				static const TPair<EZvAWeapon, int32> Heavy[] = {{EZvAWeapon::SmallBomb, 11}, {EZvAWeapon::Gun105, 7}, {EZvAWeapon::SmallGlide, 7}, {EZvAWeapon::Hellfire, 6}, {EZvAWeapon::Griffin, 4}};
+				W = EZvAWeapon::Gun30;
+				const bool bComing = G->Combat->InFlight(EZvAWeapon::Gun105) > 0;
+				for (const auto& C : Heavy) if (!bComing && Crowd >= C.Value && S->Ammo[(int32)C.Key] > 0 && S->Cooldown[(int32)C.Key] <= 0 && F > ZvASpec(C.Key).Danger + 8 * M) { W = C.Key; break; }
+			}
+			else if (F > 45 * M && Crowd >= 7 && S->Cooldown[2] <= 0) W = EZvAWeapon::Gun105;
+			else if (F > 16 * M) W = EZvAWeapon::Gun40;
+		}
+		if (G->Rides->bHeld && (!bGot || Near > 30 * M))
+			for (int32 B : G->Rides->Roadblocks) if (G->WorldGen->Buildings[B].Integrity() >= .5f) { T = G->WorldGen->Buildings[B].Centre; T.Z = 0; W = !S->bGhost ? EZvAWeapon::Gun40 : S->Ammo[(int32)EZvAWeapon::Griffin] > 0 ? EZvAWeapon::Griffin : EZvAWeapon::Gun30; bGot = true; break; }
+		// Something is riding the laser: keep it where it is, with the light gun meanwhile.
+		TArray<TPair<FVector, float>> Air;
+		G->Combat->Guided(Air, true);
+		if (Air.Num())
+		{
+			// Keep the crosshair on the group as it walks.
+			FVector Sum = FVector::ZeroVector;
+			int32 N = 0;
+			for (const AZvAUnits::FUnit& U : G->Units->Units) if (U.IsZombie() && FVector::Dist2D(U.P, BotHold) < 15 * M) { Sum += U.P; ++N; }
+			if (N) BotHold = Sum / N;
+			T = BotHold; W = EZvAWeapon::Gun30; bGot = true; }
+		else BotHold = T;
+	}
+	else if (Step != 100 && Markers.Num())
+	{
+		T = Markers[0].P;
+		T.Z = 0;
+		W = Phase == EZvAPhase::Gun40 ? EZvAWeapon::Gun40 : Phase == EZvAPhase::Gun105 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun25;
+		bGot = true;
+	}
+	if (!bGot) return;
+	S->Select(W);
+	S->AimAt(FMath::VInterpConstantTo(S->Aim, T, Dt, 95 * M));
+	if (FVector::Dist2D(S->Aim, T) < 3 * M && S->bWeaponsFree) for (int32 n = 0; n < 4 && S->TryFire(); ++n) {}
+}

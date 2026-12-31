@@ -1,0 +1,181 @@
+#include "ZvAAudio.h"
+#include "ZvACommon.h"
+#include "ZvAMission.h"
+#include "ZvAWorld.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#define ZVA_TEST(Name) IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZvA##Name, "ZvA." #Name, EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+ZVA_TEST(Weapons)
+bool FZvAWeapons::RunTest(const FString&)
+{
+	TestEqual(TEXT("25mm rate"), ZvASpec(EZvAWeapon::Gun25).Rpm, 1800.f);
+	TestEqual(TEXT("40mm rate"), ZvASpec(EZvAWeapon::Gun40).Rpm, 120.f);
+	const float R = ZvASpec(EZvAWeapon::Gun105).Rpm;
+	TestTrue(TEXT("105mm rate is 6-10"), R >= 6 && R <= 10);
+	TestEqual(TEXT("30mm rate"), ZvASpec(EZvAWeapon::Gun30).Rpm, 200.f);
+	auto N = [](EZvAWeapon W) { return ZvASpec(W).Ammo; };
+	TestEqual(TEXT("ten in the ramp tubes"), N(EZvAWeapon::Griffin) + N(EZvAWeapon::SmallGlide), 10);
+	TestEqual(TEXT("eight under the wings"), N(EZvAWeapon::Hellfire) + N(EZvAWeapon::SmallBomb), 8);
+	return true;
+}
+
+ZVA_TEST(Compass)
+bool FZvACompass::RunTest(const FString&)
+{
+	auto To = [](double X, double Y) { return ZvAHeading(FVector(X, Y, 0).Rotation().Yaw); };
+	TestEqual(TEXT("north is -Y"), To(0, -1), 0);
+	TestEqual(TEXT("east is +X"), To(1, 0), 90);
+	TestEqual(TEXT("south is +Y"), To(0, 1), 180);
+	TestEqual(TEXT("west is -X"), To(-1, 0), 270);
+	return true;
+}
+
+ZVA_TEST(Ballistics)
+bool FZvABallistics::RunTest(const FString&)
+{
+	for (int32 w = 0; w < 4; ++w)
+	{
+		const FVector From(40000, 1000, 35000), To(-3000, 9000, 0);
+		FVector P = From, V = ZvALaunchVelocity(From, To, ZvASpec((EZvAWeapon)w).Speed, ZvAGravity);
+		const double Dt = 1 / 60.0;
+		double Miss = 1e9;
+		for (int32 i = 0; i < 600; ++i)
+		{
+			const FVector N = P + V * Dt + FVector(0, 0, .5 * ZvAGravity * Dt * Dt);
+			V.Z += ZvAGravity * Dt;
+			Miss = FMath::Min(Miss, FMath::PointDistToSegment(To, P, N));
+			P = N;
+		}
+		TestTrue(FString::Printf(TEXT("gun %d lands within 20 cm (missed by %.1f)"), w, Miss), Miss < 20);
+	}
+	return true;
+}
+
+ZVA_TEST(VoiceSheet)
+bool FZvAVoiceSheet::RunTest(const FString&)
+{
+	TArray<FZvALine> L;
+	FString Err;
+	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
+	TestEqual(TEXT("error"), Err, FString());
+	TestEqual(TEXT("line count"), L.Num(), 157);
+	for (const FZvALine& X : L)
+	{
+		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());
+		TestTrue(X.Id.ToString() + TEXT(" goes through the right workflow"), X.bRadio == !(X.Speaker == TEXT("Pilot") || X.Speaker == TEXT("Sensor") || X.Speaker == TEXT("Fire Control")));
+	}
+	L.Reset();
+	TestTrue(TEXT("other column order and quoted commas"), AZvAMission::ParseLines(TEXT("Quote,Seconds,Id\n\"Two, three\",3,vo_trn_010_fire_control\n"), L, Err) && L.Num() == 1 && L[0].Text == TEXT("Two, three") && L[0].Id == TEXT("TRN_010") && L[0].Speaker == TEXT("Fire Control"));
+	TestFalse(TEXT("duplicate ids rejected"), AZvAMission::ParseLines(TEXT("Id,Quote\nvo_trn_010_sensor,x\n"), L, Err));
+	return true;
+}
+
+ZVA_TEST(Pauses)
+bool FZvAPauses::RunTest(const FString&)
+{
+	// One second of tone, two of near silence, one of tone.
+	FZvAClip C;
+	for (int32 i = 0; i < C.Rate * 4; ++i) { const float T = (float)i / C.Rate; C.Pcm.Add((int16)(FMath::Sin(T * 2000) * (T < 1 || T >= 3 ? 9000 : 40))); }
+	FZvAClip D = C;
+	C.CapPauses(.45f);
+	TestTrue(FString::Printf(TEXT("long pause shortened, words kept: %.2f s"), C.Seconds()), FMath::IsNearlyEqual(C.Seconds(), 2.45f, .06f));
+	D.CapPauses(2.5f);
+	TestEqual(TEXT("short pauses untouched"), D.Pcm.Num(), D.Rate * 4);
+	return true;
+}
+
+ZVA_TEST(Punch)
+bool FZvAPunch::RunTest(const FString&)
+{
+	auto Mass = [](EZvAMat Mt, const FVector& S) { return S.X * S.Y * S.Z * 1e-6 * ZvAMat(Mt).Density; };
+	const FVector Slab(32, 132, 169), Stud(20, 13, 336), Sheet(6, 192, 166), Brick(22, 131, 84);
+	const FQuat Q = FQuat::Identity;
+	const double SlabM = Mass(EZvAMat::Concrete, Slab), StudM = Mass(EZvAMat::Stud, Stud), SheetM = Mass(EZvAMat::Drywall, Sheet), BrickM = Mass(EZvAMat::Brick, Brick);
+	const double Left = ZvAPunch(EZvAMat::Brick, SlabM, 1500, ZvAFrontArea(Q, Slab, FVector::XAxisVector));
+	TestTrue(TEXT("concrete slab goes through brick and slows down"), Left > 0 && Left < 1500);
+	TestTrue(TEXT("brick bounces off concrete"), ZvAPunch(EZvAMat::Concrete, BrickM, 1500, ZvAFrontArea(Q, Brick, FVector::XAxisVector)) < 0);
+	TestTrue(TEXT("drywall sheet bounces off brick"), ZvAPunch(EZvAMat::Brick, SheetM, 1500, ZvAFrontArea(Q, Sheet, FVector::XAxisVector)) < 0);
+	TestTrue(TEXT("stud flying end-on spears brick"), ZvAPunch(EZvAMat::Brick, StudM, 1500, ZvAFrontArea(Q, Stud, FVector::ZAxisVector)) > 0);
+	TestTrue(TEXT("the same stud side-on does not"), ZvAPunch(EZvAMat::Brick, StudM, 1500, ZvAFrontArea(Q, Stud, FVector::XAxisVector)) < 0);
+	TestTrue(TEXT("slow slab bounces"), ZvAPunch(EZvAMat::Brick, SlabM, 300, ZvAFrontArea(Q, Slab, FVector::XAxisVector)) < 0);
+	return true;
+}
+
+ZVA_TEST(Loads)
+bool FZvALoads::RunTest(const FString&)
+{
+	// A 3 x 1 frame, three storeys high.
+	TArray<FZvALoadBlock> B;
+	for (int32 z = 0; z < 3; ++z) for (int32 x = 0; x < 3; ++x) B.Add({FIntVector(x, 0, z)});
+	ZvASolveLoads(B);
+	TestEqual(TEXT("ground wall carries its own column"), B[0].Load, 3.f);
+	TestEqual(TEXT("roof carries itself"), B[8].Load, 1.f);
+	B[0].bAlive = false;
+	ZvASolveLoads(B);
+	TestTrue(TEXT("rooms over the hole hang on"), B[3].Overhang == 1 && B[6].Overhang >= 0);
+	TestTrue(TEXT("the wall beside the hole carries more"), B[1].Load > 5);
+	TestEqual(TEXT("the far wall does not"), B[2].Load, 3.f);
+	B[1].bAlive = B[2].bAlive = false;
+	ZvASolveLoads(B);
+	TestTrue(TEXT("nothing left holding it up"), B[3].Overhang < 0 && B[8].Overhang < 0);
+	for (int32 w = 0; w < (int32)EZvAWeapon::Count; ++w) TestEqual(TEXT("first shell is the standard one"), ZvAAmmo((EZvAWeapon)w, 0).Blast, 1.f);
+	return true;
+}
+
+ZVA_TEST(Takes)
+bool FZvATakes::RunTest(const FString&)
+{
+	const TArray<FString> F = {TEXT("a/gun25_00001_.mp3"), TEXT("a/gun25_00002_.mp3"), TEXT("gun25_loop_00001_.mp3"), TEXT("gun25.wav"), TEXT("gun250_00001_.mp3")};
+	TestEqual(TEXT("numbered and plain takes"), FZvAClip::FindTakes(F, TEXT("gun25")).Num(), 3);
+	TestEqual(TEXT("longer Id is separate"), FZvAClip::FindTakes(F, TEXT("gun25_loop")).Num(), 1);
+	// Quiet hiss, a shot at half a second, a second shot at 1.2 s.
+	FZvAClip Shot;
+	Shot.Rate = 1000 * 16;
+	Shot.Pcm.Init(300, Shot.Rate * 2);
+	for (int32 At : {8000, 19200}) for (int32 i = 0; i < 1600; ++i) Shot.Pcm[At + i] = i % 2 ? 28000 : -28000;
+	Shot.Trim(.5f);
+	TestTrue(TEXT("starts at the shot"), FMath::Abs((int32)Shot.Pcm[200]) > 20000);
+	TestTrue(TEXT("stops before the second"), FMath::IsNearlyEqual(Shot.Seconds(), .5f, .01f) && FMath::Abs((int32)Shot.Pcm.Last()) < 50);
+	// Point -ZvAMp3=<file> at a one-second 1 kHz tone to check real decoding.
+	FString Mp3;
+	if (FParse::Value(FCommandLine::Get(), TEXT("ZvAMp3="), Mp3))
+	{
+		FZvAClip C;
+		TestTrue(TEXT("mp3 decodes"), FZvAClip::Load(Mp3, C));
+		C.Tidy();
+		int32 Cross = 0;
+		for (int32 i = 1; i < C.Pcm.Num(); ++i) Cross += (C.Pcm[i - 1] < 0) != (C.Pcm[i] < 0);
+		TestTrue(FString::Printf(TEXT("one second long (%.3f)"), C.Seconds()), FMath::Abs(C.Seconds() - 1.f) < .08f);
+		// Rate over the clip, since MP3 pads its ends
+		const float Hz = Cross / 2.f / C.Seconds();
+		TestTrue(FString::Printf(TEXT("1 kHz tone (%.0f Hz)"), Hz), FMath::Abs(Hz - 1000) < 25);
+	}
+	return true;
+}
+
+ZVA_TEST(Wav)
+bool FZvAWav::RunTest(const FString&)
+{
+	auto Make = [](uint16 Fmt, uint16 Ch, uint16 Bits, const TArray<uint8>& Data)
+	{
+		TArray<uint8> B;
+		auto Str = [&](const char* S) { B.Append((const uint8*)S, 4); };
+		auto U32 = [&](uint32 V) { for (int32 i = 0; i < 4; ++i) B.Add((uint8)(V >> (8 * i))); };
+		auto U16 = [&](uint16 V) { B.Add((uint8)V); B.Add((uint8)(V >> 8)); };
+		Str("RIFF"); U32(36 + Data.Num()); Str("WAVE"); Str("fmt "); U32(16); U16(Fmt); U16(Ch); U32(44100); U32(44100 * Ch * Bits / 8); U16(Ch * Bits / 8); U16(Bits); Str("data"); U32(Data.Num());
+		B.Append(Data);
+		return B;
+	};
+	FZvAClip C;
+	TestTrue(TEXT("16-bit stereo"), FZvAClip::ParseWav(Make(1, 2, 16, {0, 0x40, 0, 0x40, 0, 0xC0, 0, 0xC0}), C) && C.Pcm.Num() == 2 && FMath::Abs(C.Pcm[0] - 16383) < 3 && FMath::Abs(C.Pcm[1] + 16383) < 3);
+	TestTrue(TEXT("24-bit mono"), FZvAClip::ParseWav(Make(1, 1, 24, {0, 0, 0xC0}), C) && C.Pcm.Num() == 1 && FMath::Abs(C.Pcm[0] + 16383) < 3);
+	TestTrue(TEXT("float mono"), FZvAClip::ParseWav(Make(3, 1, 32, {0, 0, 0, 0x3F}), C) && FMath::Abs(C.Pcm[0] - 16383) < 3);
+	TestFalse(TEXT("junk rejected"), FZvAClip::ParseWav({1, 2, 3}, C));
+	return true;
+}
+#endif

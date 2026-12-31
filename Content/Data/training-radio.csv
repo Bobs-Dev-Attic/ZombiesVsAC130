@@ -1,0 +1,15 @@
+Id,Voice,Quote,Language,Sound,Translation,Seconds
+vo_trn_001_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, calm","Grim Six-One, this is Bastion. Welcome to Range Kilo. Today you prove you can hit what you aim at.",English,radio filter,,7.3
+vo_trn_003_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, serious",There are nine thousand survivors in this valley and one gunship. We do not get to miss.,English,radio filter,,6.7
+vo_trn_041_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, matter-of-fact","That apartment block is condemned. Take it down, Six-One.",English,radio filter,,4.7
+vo_trn_060_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, urgent","All crews, exercise cancelled. Exercise cancelled. The wall at Shelter Echo is breached.",English,radio filter,,6.7
+vo_trn_062_echo_actual,"male US Army ground commander in his 40s, hoarse and exhausted, shouting","Any aircraft, this is Echo Actual! We have civilians in the streets and we cannot reach them!",English,radio filter,,7.0
+vo_trn_063_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, steady","Six-One, you are cleared hot. Bring those people home.",English,radio filter,,4.5
+vo_trn_070_echo_actual,"male US Army ground commander in his 40s, hoarse and exhausted, desperate",First group is running for the shelter now! Keep the dead off them!,English,radio filter,,5.3
+vo_trn_074_echo_actual,"male US Army ground commander in his 40s, hoarse and exhausted, shouting",Last group is coming out! After this we lock the doors!,English,radio filter,,4.5
+vo_trn_076_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, cold","Six-One, highway is clear of friendlies. One-oh-five. Send it.",English,radio filter,,5.0
+vo_trn_082_echo_actual,"male US Army ground commander in his 40s, hoarse and exhausted, furious",Check fire! Check fire! You're hitting our people!,English,radio filter,,4.2
+vo_trn_084_echo_actual,"male US Army ground commander in his 40s, hoarse and exhausted, panicked",They're on the doors! Get them off us!,English,radio filter,,3.5
+vo_trn_090_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, warm","Echo reports doors sealed. Outstanding work, Six-One.",English,radio filter,,4.4
+vo_trn_091_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, sombre","Echo reports doors sealed. Not everyone made it, but the shelter stands because of you.",English,radio filter,,6.6
+vo_trn_095_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, quiet","Six-One, Bastion. Echo has gone silent. Reset and go again.",English,radio filter,,4.8

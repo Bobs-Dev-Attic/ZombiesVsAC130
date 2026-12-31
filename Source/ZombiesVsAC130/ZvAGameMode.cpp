@@ -1,0 +1,250 @@
+#include "ZvAGameMode.h"
+#include "DynamicRHI.h"
+#include "RenderTimer.h"
+#include "RHIStats.h"
+#include "ZvAAudio.h"
+#include "ZvACombat.h"
+#include "ZvAFx.h"
+#include "ZvAGunship.h"
+#include "ZvAHUD.h"
+#include "ZvAMission.h"
+#include "ZvARides.h"
+#include "ZvAUnits.h"
+#include "ZvATerrain.h"
+#include "ZvAWorld.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+AZvAPlayerController::AZvAPlayerController() { bShouldPerformFullTickWhenPaused = true; }
+
+void AZvAPlayerController::PlayerTick(float Dt)
+{
+	Super::PlayerTick(Dt);
+	MenuTest();
+	if (WasInputKeyJustPressed(EKeys::P) || WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::Gamepad_Special_Right)) SetPause(!IsPaused());
+	else if (IsPaused() && (WasInputKeyJustPressed(EKeys::BackSpace) || WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right))) { SetPause(false); AZvAGameMode::Get(this)->Restart(-1); }
+	else if (IsPaused() && WasInputKeyJustPressed(EKeys::Q)) UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+}
+
+/** -ZvAMenuTest: presses real keys to walk through the menus, across map reloads, and logs where that led. */
+void AZvAPlayerController::MenuTest()
+{
+	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("ZvAMenuTest"));
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	if (!bOn || !G || !G->bReady || G->IsLeaving()) return;
+	struct FStep { FKey Key; int32 Mission; EZvAPhase Phase; const TCHAR* What; bool bLose; };
+	static const FStep Steps[] = {
+		{EKeys::Down, -1, EZvAPhase::Title, TEXT("menu moves down"), false},
+		{EKeys::Enter, 1, EZvAPhase::Live, TEXT("enter flies the rescue"), true},
+		{EKeys::R, 1, EZvAPhase::Live, TEXT("R tries again"), true},
+		{EKeys::M, -1, EZvAPhase::Title, TEXT("M returns to the menu"), false},
+		{EKeys::Six, -1, EZvAPhase::Title, TEXT("6 picks the last mission"), false},
+		{EKeys::Right, -1, EZvAPhase::Title, TEXT("right changes the aircraft"), false},
+		{EKeys::SpaceBar, 5, EZvAPhase::Live, TEXT("space flies the crash site"), false},
+		{EKeys::P, 5, EZvAPhase::Live, TEXT("P pauses"), false},
+		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves to the menu"), false},
+		{EKeys::One, -1, EZvAPhase::Title, TEXT("1 picks training"), false},
+		{EKeys::Enter, 0, EZvAPhase::Intro, TEXT("enter flies training"), false},
+	};
+	static int32 Step = 0, Wait = 0;
+	static bool bDown = false;
+	if (Step >= (int32)UE_ARRAY_COUNT(Steps)) return;
+	const FStep& K = Steps[Step];
+	if (++Wait == 60) { InputKey(FInputKeyEventArgs::CreateSimulated(K.Key, IE_Pressed, 1.f)); bDown = true; }
+	if (Wait == 62 || (bDown && Wait < 5)) { InputKey(FInputKeyEventArgs::CreateSimulated(K.Key, IE_Released, 0.f)); bDown = false; }
+	if (Wait < 90) return;
+	Wait = 0;
+	const AZvAMission* Ms = G->Mission;
+	int32 Broken = 0;
+	for (const auto& B : G->WorldGen->Buildings) Broken += B.Blocks.Num() - B.Alive;
+	const bool bOk = Ms->Phase == K.Phase && (K.Mission < 0 || Ms->Index == K.Mission);
+	UE_LOG(LogZvA, Display, TEXT("ZVA_MENU %s: %s (mission %d, line %d, phase %d, paused %d, broken blocks %d, %s)"), bOk ? TEXT("ok") : TEXT("WRONG"), K.What, Ms->Index, Ms->Choice, (int32)Ms->Phase, IsPaused(), Broken, G->Gunship->bGhost ? TEXT("Ghostrider") : TEXT("Spooky"));
+	++Step;
+	if (K.bLose) { G->WorldGen->Undermine(G->WorldGen->Clinic, FVector::XAxisVector); G->Mission->Sites[0].Hp = 0; }
+	if (Step == UE_ARRAY_COUNT(Steps)) FPlatformMisc::RequestExit(false);
+}
+
+AZvAGameMode::AZvAGameMode()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PlayerControllerClass = AZvAPlayerController::StaticClass();
+	HUDClass = AZvAHUD::StaticClass();
+	DefaultPawnClass = nullptr;
+	bStartPlayersAsSpectators = true;
+}
+
+AZvAGameMode* AZvAGameMode::Get(const UObject* Ctx)
+{
+	const UWorld* W = Ctx ? Ctx->GetWorld() : nullptr;
+	return W ? W->GetAuthGameMode<AZvAGameMode>() : nullptr;
+}
+
+void AZvAGameMode::Sound(const TCHAR* Name, float Volume, float Pitch, float Delay)
+{
+	if (Audio) Audio->Play(Name, Volume, Pitch, Delay);
+}
+
+void AZvAGameMode::InitGame(const FString& Map, const FString& Options, FString& Error)
+{
+	Super::InitGame(Map, Options, Error);
+	const TCHAR* Cmd = FCommandLine::Get();
+	if (UGameplayStatics::HasOption(Options, TEXT("Mission")))
+	{
+		StartMission = UGameplayStatics::GetIntOption(Options, TEXT("Mission"), -1);
+		StartPhase = UGameplayStatics::GetIntOption(Options, TEXT("Phase"), 0);
+	}
+	else
+	{
+		FParse::Value(Cmd, TEXT("ZvAPhase="), StartPhase);
+		if (StartPhase > 0) StartMission = 0;
+		FParse::Value(Cmd, TEXT("ZvAMission="), StartMission);
+	}
+}
+
+void AZvAGameMode::Restart(int32 InMission, int32 Phase)
+{
+	if (Leaving) return;
+	NextOptions = FString::Printf(TEXT("Mission=%d?Phase=%d"), InMission, Phase);
+	Leaving = 1; // one more frame, so the loading notice is on screen while the map loads
+}
+
+void AZvAGameMode::Boot(APlayerController* PC)
+{
+	const double T0 = FPlatformTime::Seconds();
+	bReady = true;
+	UWorld* W = GetWorld();
+	Audio = NewObject<UZvAAudio>(this);
+	Audio->Init(W);
+	WorldGen = W->SpawnActor<AZvAWorld>();
+	Fx = W->SpawnActor<AZvAFx>();
+	Units = W->SpawnActor<AZvAUnits>();
+	Rides = W->SpawnActor<AZvARides>();
+	Combat = W->SpawnActor<AZvACombat>();
+	Gunship = W->SpawnActor<AZvAGunship>();
+	Mission = W->SpawnActor<AZvAMission>();
+	WorldGen->Generate();
+	Fx->Setup();
+	Units->Setup();
+	Rides->Setup();
+	Gunship->Setup();
+	PC->Possess(Gunship);
+	PC->SetInputMode(FInputModeGameOnly());
+	PC->SetShowMouseCursor(false);
+
+	const TCHAR* Cmd = FCommandLine::Get();
+	FParse::Value(Cmd, TEXT("ZvAShots="), ShotEvery);
+	FParse::Value(Cmd, TEXT("ZvAQuitAt="), QuitAt);
+	bCinematic = FParse::Param(Cmd, TEXT("ZvAOutside"));
+	bDemo = FParse::Param(Cmd, TEXT("ZvADemo"));
+	ShotIn = ShotEvery;
+	Mission->Setup(StartMission, StartPhase, FParse::Param(Cmd, TEXT("ZvABot")));
+	UE_LOG(LogZvA, Display, TEXT("ZVA_BOOT mission %d ready in %.2f s"), StartMission, FPlatformTime::Seconds() - T0);
+}
+
+void AZvAGameMode::TestHooks(float Dt)
+{
+	Clock += Dt;
+	if (bDemo && Clock > 2) Demo(Dt);
+	const double Ms = FApp::GetDeltaTime() * 1000;
+	static double GameMs = 0, DrawMs = 0, GpuMs = 0;
+	if (Clock > 3) { GameMs += FPlatformTime::ToMilliseconds(GGameThreadTime); DrawMs += FPlatformTime::ToMilliseconds(GRenderThreadTime); GpuMs += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()); ++Frames; SumMs += Ms; WorstMs = FMath::Max(WorstMs, Ms); SlowFrames += Ms > 40; }
+	// Presses real keys through the player's input, one every half second, and reports what the gunner's station did.
+	static const bool bKeys = FParse::Param(FCommandLine::Get(), TEXT("ZvAKeys"));
+	if (bKeys && Clock > 3)
+	{
+		static const FKey Seq[] = {EKeys::Two, EKeys::Three, EKeys::Three, EKeys::Three, EKeys::Three, EKeys::One, EKeys::One, EKeys::F, EKeys::Four, EKeys::Four, EKeys::Six, EKeys::Six, EKeys::One, EKeys::MouseScrollUp, EKeys::MouseScrollUp, EKeys::MouseScrollUp, EKeys::MouseScrollUp, EKeys::MouseScrollUp, EKeys::MouseScrollDown, EKeys::MouseScrollDown, EKeys::MouseScrollDown, EKeys::MouseScrollDown, EKeys::MouseScrollDown, EKeys::MouseScrollDown};
+		static int32 Step = -1;
+		static double Next = 0;
+		APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		if (Clock > Next && Step < (int32)UE_ARRAY_COUNT(Seq))
+		{
+			if (Step >= 0)
+			{
+				const int32 W = (int32)Gunship->Weapon;
+				UE_LOG(LogZvA, Display, TEXT("ZVA_KEY %s -> %s, shell %s, zoom %.1fx, fov %.1f"), *Seq[Step].ToString(), ZvASpec(Gunship->Weapon).Short, ZvAAmmo(Gunship->Weapon, Gunship->AmmoType[W]).Short, Gunship->Magnification(), Gunship->CurrentFov());
+				PC->InputKey(FInputKeyEventArgs::CreateSimulated(Seq[Step], IE_Released, 0.f));
+			}
+			if (++Step < (int32)UE_ARRAY_COUNT(Seq)) PC->InputKey(FInputKeyEventArgs::CreateSimulated(Seq[Step], IE_Pressed, 1.f));
+			Next = Clock + .5;
+		}
+	}
+	// -ZvATalk: brings about the moments that the rarer crew lines are for.
+	static const bool bTalk = FParse::Param(FCommandLine::Get(), TEXT("ZvATalk"));
+	if (bTalk && Mission->Sites.Num())
+	{
+		static int32 Done = 0;
+		auto When = [&](int32 I, float X) { if (Done != I || Clock < X) return false; ++Done; return true; };
+		auto Shoot = [&](EZvAWeapon W, int32 Left, const FVector& P) { Gunship->Select(W); Gunship->AimAt(P); Gunship->Ammo[(int32)W] = Left; Gunship->Cooldown[(int32)W] = 0; Gunship->TryFire(); };
+		const FVector Away = Mission->Sites[0].P + FVector(110, 60, 0) * M;
+		if (When(0, 32)) Gunship->SetSensor(EZvASensor::WhiteHot);
+		if (When(1, 49)) Shoot(EZvAWeapon::Gun105, 50, Mission->Sites[0].P + FVector(19, 0, 0) * M);
+		if (When(2, 60)) Gunship->Ammo[(int32)Gunship->Load[0]] = 20;
+		if (When(3, 72)) Gunship->Ammo[(int32)Gunship->Load[0]] = 0;
+		for (int32 i = 2; i < Gunship->Load.Num(); ++i) if (When(2 + i, 60 + i * 11)) Shoot(Gunship->Load[i], 1, Away);
+	}
+	// -ZvAArms: fires every weapon aboard at its own standing crowd on the open range and counts who is left.
+	static const bool bArms = FParse::Param(FCommandLine::Get(), TEXT("ZvAArms"));
+	if (bArms && Clock > 3)
+	{
+		constexpr double Len = 11;
+		const int32 N = (int32)((Clock - 3) / Len), Kinds = Gunship->Load.Num();
+		const double T = (Clock - 3) - N * Len;
+		static int32 On = -1, Stage = 0;
+		if (N >= Kinds * 2) QuitAt = .01f;
+		else
+		{
+			const EZvAWeapon W = Gunship->Load[N / 2];
+			const FVector At = FVector(AZvAWorld::RangeX + (N % 3 - 1) * 60 * M, (N / 3 - 2) * 55 * M, 0);
+			if (On != N) { On = N; Stage = 0; Gunship->SetOrbit(At, true); for (int32 i = 0; i < 16; ++i) Units->Spawn(EZvAUnit::Zombie, WorldGen->FindOpen(At, 0, 9 * M), 100 + N, true); Gunship->Select(W); Gunship->AmmoType[(int32)W] = N % 2; }
+			if (T > 1.5 && Stage == 0) { Gunship->AimAt(At); if (Gunship->TryFire()) Stage = 1; }
+			if (Stage == 1 && ZvASpec(W).Punch == EZvAPunch::Small && T < 5) Gunship->TryFire();
+			if (T > Len - .5 && Stage < 2) { UE_LOG(LogZvA, Display, TEXT("ZVA_ARMS %s %s: %d of 16 down, %d fired"), ZvASpec(W).Name, ZvAAmmo(W, N % 2).Short, 16 - Units->CountGroup(100 + N), Combat->Fired[(int32)W]); Stage = 2; }
+		}
+	}
+	if (bCinematic && !Gunship->bExternal) Gunship->SetExternal(true);
+	if (ShotEvery > 0 && (ShotIn -= Dt) <= 0)
+	{
+		ShotIn = ShotEvery;
+		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / FString::Printf(TEXT("ZvAShots/m%dp%d_%03d.png"), Mission->Index, (int32)Mission->Phase, Shot++)), true, false);
+	}
+	const bool bOver = Mission->Phase >= EZvAPhase::Debrief && Mission->PhaseTime > 6;
+	if (QuitAt > 0 && (Clock > QuitAt || bOver))
+	{
+		UE_LOG(LogZvA, Display, TEXT("ZVA_PERF frames=%d avg=%.1fms worst=%.1fms over40ms=%d | shells=%d/%d/%d blasts=%d ragdolls=%d particles=%d phase=%d | opened=%d pieces=%d knocks=%d punched=%d bounced=%d craters=%d deepest=%.1fm tiles=%d plants=%d | crushed=%d severed=%d crawlers=%d burst=%d burnt=%d | falls=%d toppled=%d overload=%d collateral=%d fires=%d smolders=%d"), Frames, SumMs / FMath::Max(Frames, 1), WorstMs, SlowFrames,
+			Combat->Fired[0], Combat->Fired[1], Combat->Fired[2], Combat->Detonations, Units->LiveRagdolls(), Fx->LiveParticles(), (int32)Mission->Phase,
+			WorldGen->BlocksOpened, WorldGen->PiecesBroken, WorldGen->DebrisHits, WorldGen->Punched, WorldGen->Bounced, WorldGen->Terrain->CratersDug, WorldGen->Terrain->DeepestDig() / 100, WorldGen->Terrain->TilesBroken, WorldGen->Terrain->PlantsBroken,
+			Units->Crushed, Units->Severed, Units->Crawlers, Units->Burst, Units->Burnt, WorldGen->Collapses, WorldGen->Toppled, WorldGen->Overloads, WorldGen->Collateral, Fx->LiveFires(), Fx->LiveSmolders());
+		{ FString Fd; for (EZvAWeapon E : Gunship->Load) Fd += FString::Printf(TEXT(" %s=%d/%d"), ZvASpec(E).Short, Combat->Fired[(int32)E], Units->Kills[(int32)E]); UE_LOG(LogZvA, Display, TEXT("ZVA_LOAD %s fired/kills%s"), Gunship->bGhost ? TEXT("Ghostrider") : TEXT("Spooky"), *Fd); }
+		{ FString Q; for (const auto& P : Mission->Said) Q += FString::Printf(TEXT(" %s=%d"), *P.Key.ToString(), P.Value); UE_LOG(LogZvA, Display, TEXT("ZVA_SAID%s"), *Q); }
+		UE_LOG(LogZvA, Display, TEXT("ZVA_SPLIT game=%.1fms draw=%.1fms gpu=%.1fms"), GameMs / FMath::Max(Frames, 1), DrawMs / FMath::Max(Frames, 1), GpuMs / FMath::Max(Frames, 1));
+		if (Audio) { FString Heard; for (const auto& P : Audio->Plays) Heard += FString::Printf(TEXT(" %s=%d"), *P.Key.ToString(), P.Value); UE_LOG(LogZvA, Display, TEXT("ZVA_HEARD%s"), *Heard); }
+		for (const auto& T : FZvATimer::All()) UE_LOG(LogZvA, Display, TEXT("ZVA_TIME %s n=%d avg=%.2f max=%.1f ms"), *T.Key, T.Value.N, T.Value.Sum / T.Value.N, T.Value.Max);
+		QuitAt = 0;
+		FPlatformMisc::RequestExit(false);
+	}
+}
+
+void AZvAGameMode::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	if (!bReady)
+	{
+		if (APlayerController* PC = GetWorld()->GetFirstPlayerController()) Boot(PC);
+		return;
+	}
+	if (Leaving && ++Leaving > 3) { UGameplayStatics::OpenLevel(this, *UGameplayStatics::GetCurrentLevelName(this), true, NextOptions); return; }
+	Audio->Tick(Dt);
+	TestHooks(Dt);
+}
+
+void AZvAGameMode::EndPlay(const EEndPlayReason::Type Why)
+{
+	if (Audio) Audio->Shutdown();
+	Super::EndPlay(Why);
+}
