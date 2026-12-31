@@ -40,6 +40,7 @@ void AZvAPlayerController::MenuTest()
 	if (!bOn || !G || !G->bReady || G->IsLeaving()) return;
 	struct FStep { FKey Key; int32 Mission; EZvAPhase Phase; const TCHAR* What; bool bLose; };
 	static const FStep Steps[] = {
+		{EKeys::LeftMouseButton, -1, EZvAPhase::Title, TEXT("a click does not start a mission"), false},
 		{EKeys::Down, -1, EZvAPhase::Title, TEXT("menu moves down"), false},
 		{EKeys::Enter, 1, EZvAPhase::Live, TEXT("enter flies the rescue"), true},
 		{EKeys::R, 1, EZvAPhase::Live, TEXT("R tries again"), true},

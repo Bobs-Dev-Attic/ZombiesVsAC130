@@ -46,7 +46,8 @@ void AZvAMission::TickMenu()
 	if (Pressed({EKeys::Up, EKeys::W, EKeys::MouseScrollUp, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up})) Choice = (Choice + NumMissions - 1) % NumMissions;
 	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); }
 	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); }
-	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::LeftMouseButton, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
+	// Not the mouse button: the click that gives the editor's game window focus would start training.
+	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
 	// Nothing has been damaged while the menu was up, so this world will do.
 	Index = Choice;
 	Go(Index > 0 ? EZvAPhase::Live : EZvAPhase::Intro);
