@@ -2,6 +2,7 @@
 #include "GameFramework/Actor.h"
 #include "Async/Future.h"
 #include "ZvACommon.h"
+#include "ZvAVehicle.h"
 #include "ZvAWorld.generated.h"
 
 class AZvATerrain;
@@ -114,10 +115,16 @@ public:
 	void ShockPass(const FVector& P, double R0, double R1, float Speed);
 	void TerrainChanged(const FVector& P, double Radius);
 	/** Throws a loose piece. Big ones are physical and crush what they land on. */
-	void SpawnDebris(EZvAMat Mat, const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col);
+	/** MassKg is for hollow things like a car door; 0 works it out from the size. Those are always physical. */
+	void SpawnDebris(EZvAMat Mat, const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col, float MassKg = 0);
+	/** Something heavy ran into one of our walls at P. */
+	void Knock(const UPrimitiveComponent* Wall, const FVector& P, float Dmg) { if (IsWall(Wall) && Knocks.Num() < 40) Knocks.Add({P, Dmg}); }
+	/** Makes people walk round a box standing here, or lets them through again. */
+	void Obstruct(const FVector& P, const FVector& Size, const FQuat& Rot, int32 Delta);
+	struct FParked { EZvARide Type; FVector2D At; double Yaw; FLinearColor Paint; };
+	TArray<FParked> Parked; // where the town has cars; AZvARides puts them there
 
 	int32 AddBuilding(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, float Ruin, EZvAMat Skin);
-	int32 AddWreck(const FVector2D& At, double Yaw, bool bTruck, const FLinearColor& Col, float Heat);
 	TArray<FBuilding> Buildings;
 
 	bool IsBlocked(const FVector& P) const;
@@ -131,8 +138,6 @@ public:
 	double FlowDistance(const FVector& P, int32 Field = 0) const;
 
 	void SetLook(EZvALook L);
-	/** Shoves loose vehicles out of the way of something heavy, except the buildings listed. */
-	void Plow(const FVector& P, double Radius, const FVector& Vel, const TArray<int32>& Except);
 	/** Hands tearing at a wall near P. */
 	void Claw(const FVector& P) { Hurt(P, 260, 24, 90); }
 	int32 AddCrash(const FVector2D& At, double Yaw);
@@ -149,6 +154,11 @@ public:
 
 	int32 BlocksOpened = 0, PiecesBroken = 0, DebrisHits = 0, Punched = 0, Bounced = 0, Collapses = 0, Toppled = 0, Overloads = 0, Collateral = 0;
 	int32 LiveDebris() const;
+	/** Test aid: standing wall pieces that touch nothing holding them up, and rubble lying on thin air. */
+	FIntPoint CountFloating() const;
+	int32 Hung = 0, Slipped = 0; // pieces dropped, and rubble that fell again, because nothing held them any more
+	/** Height of whatever is right below P: ground, bridge, roof or floor. */
+	double SurfaceUnder(const FVector& P) const;
 
 private:
 	struct FDebris { UStaticMeshComponent* C = nullptr; EZvAMat Mat = EZvAMat::Brick; FVector Size, LastV; FLinearColor Col; float Age = 0, Mass = 1, Still = 0, SoundCd = 0; bool bOn = false; };
@@ -157,7 +167,11 @@ private:
 	struct FGroan { int32 B, I; float Left, Next; };
 	struct FCrush { FVector P; double R; float Delay; };
 	struct FKnock { FVector P; float Dmg; };
+	struct FDent { FVector P, V; TWeakObjectPtr<UPrimitiveComponent> C; float Mass; }; // debris that hit a vehicle
 	struct FDeck { int32 B, I; };
+	struct FHang { int32 B, I, N; };                                             // N is -1 for a whole block
+	struct FRest { FVector P = FVector::ZeroVector, Size = FVector::ZeroVector; FQuat Q = FQuat::Identity; bool bHigh = false; }; // one lying piece of rubble
+	struct FSlip { int32 I; double Z; float V; FQuat Q; };                       // rubble on its way down again
 	UPROPERTY() TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> Paints;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> DebrisComps;
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Fog;
@@ -176,14 +190,20 @@ private:
 	float CollapseCd = 0;
 	TArray<FCrush> Crushes;
 	TArray<FKnock> Knocks;
+	TArray<FDent> Dents;
 	TArray<FDeck> Decks;
+	TMap<int32, float> Hanging;             // buildings whose loose pieces are to be looked at, and when
+	TArray<FHang> Drops;
+	TArray<FRest> Rests;                    // by rubble instance
+	TArray<FSlip> Slips;
+	TArray<TPair<FVector, double>> Shaken;  // where the ground or a floor has just gone
 	TArray<uint8> Solid, Wet;
 	struct FField { FVector P = FVector::ZeroVector; double Half = 0; TArray<uint16> D; bool bDirty = false; };
 	FField Fields[MaxFields];
 	float DeckHp = 150.f;
 	float FlowTimer = 0;
 	bool bFlowDirty = true;
-	int32 NextDebris = 0, NextRubble = 0, PhysicsBudget = 0;
+	int32 NextDebris = 0, NextRubble = 0, NextRest = 0, PhysicsBudget = 0;
 	FRandomStream Rng{1130};
 
 	int32 AddInst(UInstancedStaticMeshComponent* C, const FTransform& T, const FLinearColor& Col, float Heat = .14f, float Pattern = 0.f);
@@ -209,7 +229,11 @@ private:
 	double Ram(const FHitResult& H, const FVector& P, const FVector& Dir, double Speed, double Mass, double Area, double Reach);
 	int32 Hurt(const FVector& P, double Radius, float Dmg, float Push, bool bScorch = false);
 	void Settle(FDebris& D);
-	void Rubble(const FTransform& T, const FLinearColor& Col);
+	void Rubble(const FTransform& T, const FLinearColor& Col, bool bSettled = false);
+	bool IsHeld(const FRest& R, bool bAtRest) const;
+	void TickRubble(float Dt);
+	void FindHanging(int32 B, TArray<FHang>& Out) const;
+	bool IsWall(const UPrimitiveComponent* C) const;
 	void MarkSolid(const FBlock& B, const FQuat& Rot, int32 Delta);
 	void RebuildWet();
 	void RebuildFlow(int32 Field);

@@ -1,6 +1,7 @@
 #include "ZvAAudio.h"
 #include "ZvACommon.h"
 #include "ZvAMission.h"
+#include "ZvAVehicle.h"
 #include "ZvAWorld.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
@@ -103,6 +104,24 @@ bool FZvAPunch::RunTest(const FString&)
 	TestTrue(TEXT("stud flying end-on spears brick"), ZvAPunch(EZvAMat::Brick, StudM, 1500, ZvAFrontArea(Q, Stud, FVector::ZAxisVector)) > 0);
 	TestTrue(TEXT("the same stud side-on does not"), ZvAPunch(EZvAMat::Brick, StudM, 1500, ZvAFrontArea(Q, Stud, FVector::XAxisVector)) < 0);
 	TestTrue(TEXT("slow slab bounces"), ZvAPunch(EZvAMat::Brick, SlabM, 300, ZvAFrontArea(Q, Slab, FVector::XAxisVector)) < 0);
+	return true;
+}
+
+ZVA_TEST(Vehicles)
+bool FZvAVehicles::RunTest(const FString&)
+{
+	for (int32 r = 0; r < (int32)EZvARide::Count; ++r)
+	{
+		const FZvAKit& K = ZvAKit((EZvARide)r);
+		const FString N = K.Name;
+		TestTrue(N + TEXT(" has a frame that never comes off"), K.Count(EZvARole::Frame) > 0);
+		TestTrue(N + TEXT(" has an engine"), K.Count(EZvARole::Engine) == 1);
+		TestTrue(N + TEXT(" has fuel"), K.Count(EZvARole::Tank) >= 1);
+		TestTrue(N + TEXT(" stands on wheels"), K.Count(EZvARole::Wheel) >= 2);
+		TestTrue(N + TEXT(" has bodywork to lose"), K.Count(EZvARole::Panel) >= 4);
+		TestTrue(N + TEXT(" has a sensible hull"), K.HullH.GetMin() > 40 && K.HullH.GetMax() < 900 && K.HullC.Z - K.HullH.Z >= 0);
+		for (const FZvAPart& P : K.Parts) TestTrue(N + TEXT(" parts have size and weight"), P.S.GetMin() > 0 && P.Mass > 0 && P.Hp > 0);
+	}
 	return true;
 }
 

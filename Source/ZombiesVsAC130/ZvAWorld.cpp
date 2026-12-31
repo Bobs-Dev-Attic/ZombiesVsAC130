@@ -6,6 +6,7 @@
 #include "ZvAFx.h"
 #include "ZvAGameMode.h"
 #include "ZvAGunship.h"
+#include "ZvARides.h"
 #include "ZvATerrain.h"
 #include "ZvAUnits.h"
 #include "Components/DirectionalLightComponent.h"
@@ -179,6 +180,9 @@ void AZvAWorld::Generate()
 		C->SetCollisionProfileName(TEXT("PhysicsActor"));
 		C->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
 		C->SetNotifyRigidBodyCollision(true);
+		// Nothing listens for overlaps or walks a nav mesh, and both cost time on every move of every piece.
+		C->SetGenerateOverlapEvents(false);
+		C->SetCanEverAffectNavigation(false);
 		C->OnComponentHit.AddDynamic(this, &AZvAWorld::OnDebrisHit);
 		C->SetWorldLocation(Gone);
 		C->RegisterComponent();
@@ -338,27 +342,15 @@ int32 AZvAWorld::AddBuilding(const FVector2D& At, double Yaw, FIntVector Dim, co
 	return Id;
 }
 
-int32 AZvAWorld::AddWreck(const FVector2D& At, double Yaw, bool bTruck, const FLinearColor& Col, float Heat)
+void AZvAWorld::Obstruct(const FVector& P, const FVector& Size, const FQuat& Rot, int32 Delta)
 {
-	const int32 Id = Buildings.AddDefaulted();
-	FBuilding& B = Buildings[Id];
-	const FVector Base(At, HeightAt(At.X, At.Y) + 12);
-	B.Rot = FRotationMatrix::MakeFromZX(Terrain->NormalAt(At.X, At.Y), FRotator(0, Yaw, 0).Vector()).ToQuat();
-	auto Add = [&](FIntVector Cell, FVector L, FVector S, FLinearColor C) { AddBlock(B, Cell, Base + B.Rot.RotateVector(L), S, C, bTruck ? 70.f : 40.f, EZvAMat::Metal, Heat); };
-	if (bTruck)
-	{
-		Add({0, 0, 0}, {-90, 0, 75}, {700, 240, 90}, Col * .5f);
-		Add({0, 0, 1}, {-170, 0, 230}, {500, 250, 220}, Col);
-		Add({1, 0, 0}, {330, 0, 150}, {190, 235, 230}, Col * .8f);
-	}
-	else
-	{
-		Add({0, 0, 0}, {0, 0, 60}, {440, 190, 80}, Col);
-		Add({0, 0, 1}, {-25, 0, 130}, {230, 170, 70}, FLinearColor(.07f, .08f, .09f));
-	}
-	Finish(B);
-	return Id;
+	FBlock K;
+	K.P = P;
+	K.Size = Size;
+	MarkSolid(K, Rot, Delta);
 }
+
+bool AZvAWorld::IsWall(const UPrimitiveComponent* C) const { return C && (C == BlockIsm || C == HardIsm); }
 
 void AZvAWorld::BuildTown()
 {
@@ -455,13 +447,21 @@ void AZvAWorld::BuildTown()
 			}
 		}
 	const FLinearColor Cars[] = {{.30f, .085f, .06f}, {.10f, .15f, .22f}, {.31f, .30f, .28f}, {.21f, .13f, .075f}};
+	FRandomStream Kinds(77); // of its own, so the town stays as it was
 	for (int32 n = 0; n < 60; ++n)
 	{
 		const double Lane = Rng.RandRange(-3, 3) * Pitch + (Rng.FRand() < .5f ? 3 : -3) * M, Along = Rng.FRandRange(-210.f, 210.f) * M;
 		const bool bX = Rng.FRand() < .5f;
 		const FVector2D P = bX ? FVector2D(Along, Lane) : FVector2D(Lane, Along);
 		if (P.Size() < 55 * M || IsBlocked(FVector(P, 0)) || Terrain->StreamDistance(P.X, P.Y) < 21 * M) continue;
-		AddWreck(P, (bX ? 0 : 90) + Rng.FRandRange(-35.f, 35.f), Rng.FRand() < .15f, Cars[Rng.RandRange(0, 3)], .16f);
+		const double Yaw = (bX ? 0 : 90) + Rng.FRandRange(-35.f, 35.f);
+		const bool bBig = Rng.FRand() < .15f;
+		const float K = Kinds.FRand();
+		const FLinearColor Col = Cars[Rng.RandRange(0, 3)];
+		// Mostly what people drove, with a few that the army left behind.
+		const EZvARide Type = bBig ? K < .5f ? EZvARide::BoxTruck : K < .75f ? EZvARide::ArmyTruck : EZvARide::Bus : K < .62f ? EZvARide::Car : K < .84f ? EZvARide::Pickup : K < .95f ? EZvARide::Humvee : EZvARide::Tank;
+		Parked.Add({Type, P, Yaw, Type == EZvARide::Car || Type == EZvARide::Pickup || Type == EZvARide::BoxTruck ? Col : ZvAKit(Type).Paint * .8f});
+		Obstruct(FVector(P, HeightAt(P.X, P.Y) + 60), ZvAKit(Type).HullH * 2, FRotator(0, Yaw, 0).Quaternion(), 1);
 	}
 
 	for (int32 r = 1; r <= 3; ++r)
@@ -484,6 +484,8 @@ void AZvAWorld::BuildTown()
 		const float Pick = Rng.FRand();
 		Try(Pick < .2f ? 0 : Pick < .68f ? 1 : Pick < .8f ? 2 : 3, FVector2D(FMath::Cos(A), FMath::Sin(A)) * R, Rng.FRandRange(.8f, 1.8f));
 	}
+	// Only held their places against the plants; each vehicle marks its own ground once it is there.
+	for (const FParked& K : Parked) Obstruct(FVector(K.At, HeightAt(K.At.X, K.At.Y) + 60), ZvAKit(K.Type).HullH * 2, FRotator(0, K.Yaw, 0).Quaternion(), -1);
 }
 
 void AZvAWorld::MarkSolid(const FBlock& B, const FQuat& Rot, int32 Delta)
@@ -534,6 +536,7 @@ void AZvAWorld::RebuildWet()
 
 void AZvAWorld::TerrainChanged(const FVector& P, double Radius)
 {
+	Shaken.Emplace(P, Radius);
 	if (Wet.IsEmpty()) return;
 	const int32 R = FMath::CeilToInt32(Radius / CellSize) + 1, CX = CellAt(P.X), CY = CellAt(P.Y);
 	for (int32 y = FMath::Max(0, CY - R); y <= FMath::Min(GridN - 1, CY + R); ++y)
@@ -642,21 +645,175 @@ UMaterialInstanceDynamic* AZvAWorld::Paint(const FLinearColor& Col, float Heat)
 	return D;
 }
 
-void AZvAWorld::Rubble(const FTransform& T, const FLinearColor& Col)
+/** Test aid: -ZvAFloaty brings back the old behaviour, where loose pieces could stay in the air. */
+static bool Floaty() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("ZvAFloaty")); return b; }
+
+double AZvAWorld::SurfaceUnder(const FVector& P) const
 {
-	const int32 I = NextRubble++ % MaxRubble;
-	if (NextRubble <= MaxRubble) AddInst(RubbleIsm, T, Col, .22f);
-	else { RubbleIsm->UpdateInstanceTransform(I, T, true, true, true); SetInst(RubbleIsm, I, Col, .22f, 0); }
+	const double G = HeightAt(P.X, P.Y);
+	FHitResult H;
+	if (P.Z > G && GetWorld()->LineTraceSingleByObjectType(H, P, FVector(P.X, P.Y, G - 20), FCollisionObjectQueryParams(ECC_WorldStatic))) return FMath::Max(G, H.ImpactPoint.Z);
+	return G;
 }
 
-void AZvAWorld::SpawnDebris(EZvAMat Mt, const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col)
+/** Whether something is under a lying piece. One end is enough only for pieces that have just come to rest leaning on something. */
+bool AZvAWorld::IsHeld(const FRest& R, bool bAtRest) const
+{
+	constexpr double Slack = 18;
+	const FVector H = R.Size / 2, A[3] = {R.Q.GetAxisX(), R.Q.GetAxisY(), R.Q.GetAxisZ()};
+	double Thick = 1e9;
+	int32 Long = 0;
+	for (int32 a = 0; a < 3; ++a)
+	{
+		Thick = FMath::Min(Thick, H[a] / FMath::Max(FMath::Abs(A[a].Z), .01));
+		if (H[a] > H[Long]) Long = a;
+	}
+	if (R.P.Z - Thick - SurfaceUnder(R.P) < Slack) return true;
+	const FVector E = A[Long] * H[Long] * .9;
+	auto End = [&](const FVector& P) { return P.Z - H.GetMin() - SurfaceUnder(P) < Slack; };
+	const bool b0 = End(R.P + E), b1 = End(R.P - E);
+	return bAtRest ? b0 || b1 : b0 && b1;
+}
+
+void AZvAWorld::Rubble(const FTransform& T, const FLinearColor& Col, bool bSettled)
+{
+	const int32 I = NextRubble++ % MaxRubble;
+	if (NextRubble <= MaxRubble) { AddInst(RubbleIsm, T, Col, .22f); Rests.SetNum(I + 1); }
+	else { RubbleIsm->UpdateInstanceTransform(I, T, true, true, true); SetInst(RubbleIsm, I, Col, .22f, 0); }
+	Slips.RemoveAll([I](const FSlip& S) { return S.I == I; });
+	FRest& R = Rests[I];
+	R.P = T.GetLocation();
+	R.Q = T.GetRotation();
+	R.Size = T.GetScale3D() * 100;
+	R.bHigh = R.P.Z - R.Size.GetMax() * .5 > HeightAt(R.P.X, R.P.Y) + 15;
+	if (bSettled && !Floaty() && !IsHeld(R, true)) Slips.Add({I, 0, 0, FQuat::Identity});
+}
+
+/** Rubble lies still until what it lies on goes; then it drops to the next thing down. */
+void AZvAWorld::TickRubble(float Dt)
+{
+	if (Floaty()) { Shaken.Reset(); return; }
+	for (const auto& S : Shaken)
+		for (int32 i = 0; i < Rests.Num(); ++i)
+		{
+			FRest& R = Rests[i];
+			if (FVector::DistSquared2D(R.P, S.Key) > FMath::Square(S.Value + 100) || Slips.ContainsByPredicate([i](const FSlip& X) { return X.I == i; })) continue;
+			// Most of it lies on the ground, where the height map answers without a trace.
+			if (!R.bHigh && R.P.Z - R.Size.GetMax() * .5 < HeightAt(R.P.X, R.P.Y)) continue;
+			if (!IsHeld(R, false)) Slips.Add({i, 0, 0, FQuat::Identity});
+		}
+	Shaken.Reset();
+	// Anything missed above, a few at a time: a lying piece whose lowest corner is well off the ground needs something under it.
+	for (int32 n = FMath::Min(24, Rests.Num()); n > 0; --n)
+	{
+		const int32 i = NextRest++ % Rests.Num();
+		const FRest& R = Rests[i];
+		const FVector H = R.Size / 2;
+		const double Low = R.P.Z - FMath::Abs(R.Q.GetAxisX().Z) * H.X - FMath::Abs(R.Q.GetAxisY().Z) * H.Y - FMath::Abs(R.Q.GetAxisZ().Z) * H.Z;
+		if (Low < HeightAt(R.P.X, R.P.Y) + 25 || Slips.ContainsByPredicate([i](const FSlip& X) { return X.I == i; }) || IsHeld(R, true)) continue;
+		Slips.Add({i, 0, 0, FQuat::Identity});
+	}
+	const int32 Was = Slips.Num();
+	for (int32 n = Slips.Num() - 1; n >= 0; --n)
+	{
+		FSlip& S = Slips[n];
+		FRest& R = Rests[S.I];
+		if (S.V == 0)
+		{
+			++Slipped;
+			S.Z = SurfaceUnder(R.P);
+			const bool bGround = S.Z < HeightAt(R.P.X, R.P.Y) + 5;
+			S.Q = ZvALieFlat(R.Q, R.Size, bGround ? Terrain->NormalAt(R.P.X, R.P.Y) : FVector::UpVector);
+			S.Z += R.Size.GetMin() * .5;
+			R.bHigh = !bGround;
+		}
+		S.V += 980 * Dt;
+		R.P.Z -= S.V * Dt;
+		R.Q = FQuat::Slerp(R.Q, S.Q, 1 - FMath::Exp(-7 * Dt));
+		const bool bDown = R.P.Z <= S.Z;
+		if (bDown) { R.P.Z = S.Z; R.Q = S.Q; }
+		RubbleIsm->UpdateInstanceTransform(S.I, FTransform(R.Q, R.P, R.Size / 100), true, false, true);
+		if (bDown) Slips.RemoveAtSwap(n);
+	}
+	if (Was) RubbleIsm->MarkRenderInstancesDirty();
+}
+
+/**
+ * Spreads out from the ground through everything that touches, and lists what it never reached. The load solver
+ * only knows whole storeys; this is for the odd sheet or panel left in the air once its neighbours are gone.
+ */
+void AZvAWorld::FindHanging(int32 BI, TArray<FHang>& Out) const
+{
+	const FBuilding& B = Buildings[BI];
+	if (B.bFalling || B.bBridge || B.bIndestructible || B.Alive <= 0 || !B.Blocks.ContainsByPredicate([](const FBlock& K) { return K.bAlive && K.bOpen; })) return;
+	struct FNode { int32 N; FVector Lo, Hi; bool bHeld; };
+	TArray<TArray<FNode>> Nodes;
+	TArray<int32> Left;
+	TArray<TPair<int32, int32>> Front;
+	Nodes.SetNum(B.Blocks.Num());
+	Left.SetNumZeroed(B.Blocks.Num());
+	for (int32 i = 0; i < B.Blocks.Num(); ++i)
+	{
+		const FBlock& K = B.Blocks[i];
+		if (!K.bAlive) continue;
+		const FVector C = B.Rot.UnrotateVector(K.P - B.Blocks[0].P);
+		const double Floor = C.Z - K.Size.Z / 2;
+		auto Add = [&](int32 N, const FVector& L, const FVector& Size)
+		{
+			const bool bHeld = K.Cell.Z == 0 && C.Z + L.Z - Size.Z / 2 < Floor + 12;
+			if (bHeld) Front.Emplace(i, Nodes[i].Num()); else ++Left[i];
+			Nodes[i].Add({N, C + L - Size / 2, C + L + Size / 2, bHeld});
+		};
+		if (!K.bOpen) Add(-1, FVector::ZeroVector, K.Size);
+		else for (int32 n = 0; n < K.Pieces.Num(); ++n) if (K.Pieces[n].bAlive) Add(n, K.Pieces[n].L, K.Pieces[n].Size);
+	}
+	// Box round each block's pieces, so whole neighbours can be skipped at once.
+	TArray<FBox> Around;
+	for (const TArray<FNode>& N : Nodes) { FBox& Bx = Around.Emplace_GetRef(ForceInit); for (const FNode& X : N) Bx += FBox(X.Lo, X.Hi); }
+	auto Touch = [](const FNode& X, const FNode& Y)
+	{
+		// Side by side across a real edge, not just corner to corner. Wall layers have a hand's width of air between them.
+		const FVector O = X.Hi.ComponentMin(Y.Hi) - X.Lo.ComponentMax(Y.Lo);
+		return O.X > -24 && O.Y > -24 && O.Z > -9 && (O.X > 4) + (O.Y > 4) + (O.Z > 4) >= 2;
+	};
+	for (int32 f = 0; f < Front.Num(); ++f)
+	{
+		const int32 I = Front[f].Key;
+		const FNode X = Nodes[I][Front[f].Value];
+		for (const FIntVector& D : {FIntVector(0, 0, 0), FIntVector(1, 0, 0), FIntVector(-1, 0, 0), FIntVector(0, 1, 0), FIntVector(0, -1, 0), FIntVector(0, 0, 1), FIntVector(0, 0, -1)})
+		{
+			const int32* Nb = B.Map.Find(B.Blocks[I].Cell + D);
+			if (!Nb || Left[*Nb] == 0 || !Around[*Nb].ExpandBy(25).Intersect(FBox(X.Lo, X.Hi))) continue;
+			for (int32 n = 0; n < Nodes[*Nb].Num(); ++n)
+			{
+				FNode& Y = Nodes[*Nb][n];
+				if (Y.bHeld || !Touch(X, Y)) continue;
+				Y.bHeld = true;
+				--Left[*Nb];
+				Front.Emplace(*Nb, n);
+			}
+		}
+	}
+	for (int32 i = 0; i < Nodes.Num(); ++i) if (Left[i]) for (const FNode& X : Nodes[i]) if (!X.bHeld) Out.Add({BI, i, X.N});
+}
+
+FIntPoint AZvAWorld::CountFloating() const
+{
+	TArray<FHang> H;
+	for (int32 b = 0; b < Buildings.Num(); ++b) FindHanging(b, H);
+	int32 N = 0;
+	for (int32 i = 0; i < Rests.Num(); ++i) N += !Slips.ContainsByPredicate([i](const FSlip& S) { return S.I == i; }) && !IsHeld(Rests[i], true);
+	return {H.Num(), N};
+}
+
+void AZvAWorld::SpawnDebris(EZvAMat Mt, const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col, float MassKg)
 {
 	const FZvAMatSpec& S = ZvAMat(Mt);
-	const float Mass = (float)(Size.X * Size.Y * Size.Z * 1e-6 * S.Density);
+	const float Mass = MassKg > 0 ? MassKg : (float)(Size.X * Size.Y * Size.Z * 1e-6 * S.Density);
 	AZvAFx* Fx = AZvAGameMode::Get(this)->Fx;
 	if (!Fx) return;
 	// Small or surplus pieces are drawn flying but not simulated; some are left lying about.
-	if (PhysicsBudget <= 0 || Mass < 5 || (PhysicsBudget < 16 && Mass < 45))
+	if (MassKg <= 0 && (PhysicsBudget <= 0 || Mass < 5 || (PhysicsBudget < 16 && Mass < 45)))
 	{
 		Fx->Shard(T, Size, Vel, Col, Mass, (uint8)Mt);
 		if (Rng.FRand() < .3f)
@@ -692,7 +849,7 @@ void AZvAWorld::Settle(FDebris& D)
 {
 	const FTransform T = D.C->GetComponentTransform();
 	const FVector P = T.GetLocation();
-	if (P.Z > HeightAt(P.X, P.Y) - 300 && Terrain->WaterAt(P.X, P.Y) <= AZvATerrain::NoWater) Rubble(T, D.Col);
+	if (P.Z > HeightAt(P.X, P.Y) - 300 && Terrain->WaterAt(P.X, P.Y) <= AZvATerrain::NoWater) Rubble(T, D.Col, true);
 	D.C->SetSimulatePhysics(false);
 	D.C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	D.C->SetVisibility(false);
@@ -714,7 +871,14 @@ void AZvAWorld::OnDebrisHit(UPrimitiveComponent* Me, AActor* Other, UPrimitiveCo
 		if (UZvAAudio* Au = AZvAGameMode::Get(this)->Audio; Au && Rng.FRand() < .2f) Au->PlaySparse(Snd, .1f, .22f, Rng.FRandRange(.8f, 1.2f), .2f);
 		if (OtherComp == BlockIsm || OtherComp == HardIsm) ++Bounced;
 	}
-	if (V < 550 || (OtherComp != BlockIsm && OtherComp != HardIsm)) return;
+	if (V > 400 && Debris[I].Age > .3f && OtherComp && OtherComp->GetCollisionObjectType() == ECC_Vehicle)
+	{
+		const FVector Go = Debris[I].LastV;
+		Debris[I].LastV *= .3;
+		Dents.Add({FVector(Hit.ImpactPoint), Go, OtherComp, Debris[I].Mass});
+		return;
+	}
+	if (V < 550 || !IsWall(OtherComp)) return;
 	Knocks.Add({FVector(Hit.ImpactPoint), (float)(FMath::Sqrt(Debris[I].Mass) * V / 420)});
 	Debris[I].LastV *= .3;
 }
@@ -833,18 +997,8 @@ void AZvAWorld::Break(int32 BI, int32 I, const FVector& From, float Push)
 	// A storey coming down flattens whatever is under it when it lands.
 	const double Drop = FMath::Max(K.P.Z - HeightAt(K.P.X, K.P.Y), 0.0);
 	if (K.Skin != EZvAMat::Metal) Crushes.Add({FVector(K.P.X, K.P.Y, HeightAt(K.P.X, K.P.Y)), 270, (float)FMath::Sqrt(2 * Drop / 980) + .05f});
+	Shaken.Emplace(K.P, K.Size.X);
 	AZvAGameMode::Get(this)->Fx->Dust(K.P, K.Size.X * .8, ZvAMat(K.Skin).Dust);
-}
-
-void AZvAWorld::Plow(const FVector& P, double Radius, const FVector& Vel, const TArray<int32>& Except)
-{
-	for (int32 b = 0; b < Buildings.Num(); ++b)
-	{
-		const FBuilding& B = Buildings[b];
-		if (B.Alive == 0 || B.bIndestructible || B.bBridge || B.Blocks[0].Skin != EZvAMat::Metal || FVector::Dist2D(P, B.Centre) > B.Radius + Radius || Except.Contains(b)) continue;
-		for (int32 i = 0; i < B.Blocks.Num(); ++i)
-			if (Buildings[b].Blocks[i].bAlive && FVector::Dist2D(Buildings[b].Blocks[i].P, P) < Radius + 120) Break(b, i, P - Vel.GetSafeNormal() * 200, 420);
-	}
 }
 
 float AZvAWorld::BridgeHealth(int32 B) const
@@ -899,7 +1053,9 @@ void AZvAWorld::Sandbags(const FVector& From, const FVector& To)
 
 void AZvAWorld::CheckSupport(int32 BI, const FVector& From)
 {
-	if (!Buildings[BI].bBridge && !Buildings[BI].bFalling) Unsettled.Add(BI, From);
+	if (Buildings[BI].bBridge || Buildings[BI].bFalling) return;
+	Unsettled.Add(BI, From);
+	Hanging.FindOrAdd(BI, .22f); // a moment in the air, then it drops
 }
 
 float AZvAWorld::Sound(const FBlock& K) const
@@ -1454,6 +1610,32 @@ void AZvAWorld::Tick(float Dt)
 		Unsettled.Reset();
 		for (const auto& U : Now) Solve(U.Key, U.Value);
 	}
+	if (!Floaty())
+	{
+		FZvATimer Time(TEXT("hanging"));
+		for (auto It = Hanging.CreateIterator(); It; ++It)
+		{
+			if ((It.Value() -= Dt) > 0) continue;
+			const int32 b = It.Key();
+			It.RemoveCurrent();
+			FindHanging(b, Drops);
+			Shaken.Emplace(Buildings[b].Centre, Buildings[b].Radius);
+			break; // one building a frame is plenty
+		}
+		for (int32 n = 0; n < 10 && Drops.Num(); ++n)
+		{
+			const FHang H = Drops.Pop(EAllowShrinking::No);
+			FBlock& K = Buildings[H.B].Blocks[H.I];
+			if (!K.bAlive || Buildings[H.B].bFalling) continue;
+			const FVector P = K.P;
+			if (H.N < 0) { if (!K.bOpen) { ++Hung; Break(H.B, H.I, P, 60); CheckSupport(H.B, P); } continue; }
+			if (!K.Pieces.IsValidIndex(H.N) || !K.Pieces[H.N].bAlive) continue;
+			++Hung;
+			DropPiece(Buildings[H.B], K, K.Pieces[H.N], P, 45);
+			if (Weaken(H.B, H.I, P, 80)) CheckSupport(H.B, P);
+		}
+	}
+	TickRubble(Dt);
 	{
 		FZvATimer Time(TEXT("collapse"));
 		int32 Budget = 6;
@@ -1463,8 +1645,12 @@ void AZvAWorld::Tick(float Dt)
 	{
 		if ((Crushes[i].Delay -= Dt) > 0) continue;
 		Units->CrushAt(Crushes[i].P, Crushes[i].R, FVector(0, 0, -200));
+		AZvAGameMode::Get(this)->Rides->CrushAt(Crushes[i].P, Crushes[i].R);
 		Crushes.RemoveAtSwap(i);
 	}
+	const TArray<FDent> Hits = MoveTemp(Dents);
+	Dents.Reset();
+	for (const FDent& D : Hits) if (D.C.IsValid()) AZvAGameMode::Get(this)->Rides->Struck(D.C.Get(), D.P, (float)(FMath::Sqrt(D.Mass) * D.V.Size() / 420), D.V, D.Mass);
 	TArray<FKnock> Now = MoveTemp(Knocks);
 	Knocks.Reset();
 	for (int32 i = 0; i < FMath::Min(Now.Num(), 10); ++i)

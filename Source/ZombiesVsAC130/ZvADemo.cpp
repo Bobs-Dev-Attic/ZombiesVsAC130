@@ -3,6 +3,7 @@
 #include "ZvACombat.h"
 #include "ZvAFx.h"
 #include "ZvAGunship.h"
+#include "ZvARides.h"
 #include "ZvATerrain.h"
 #include "ZvAUnits.h"
 #include "ZvAWorld.h"
@@ -167,4 +168,87 @@ void AZvAGameMode::Demo(float Dt)
 	if (At(5.8f))
 		UE_LOG(LogZvA, Display, TEXT("ZVA_DEMO %s at (%.0f, %.0f, %.0f) m building=%d crushed=%d severed=%d burst=%d pieces=%d standing=%.2f hole=%.2f m"), Names[S], DemoP.X / M, DemoP.Y / M, DemoP.Z / M, DemoB,
 			Units->Crushed - DemoCount.X, Units->Severed - DemoCount.Y, Units->Burst - DemoCount.Z, WorldGen->PiecesBroken - DemoCount.W, DemoB >= 0 ? WorldGen->Buildings[DemoB].Integrity() : 0.f, Land->HeightAt(DemoP.X - Off.X, DemoP.Y - Off.Y) / M - DemoP.Z / M);
+}
+
+/** -ZvARuin: shoots three buildings to pieces from all sides, photographs what is left and counts anything hanging in the air. */
+void AZvAGameMode::Ruin()
+{
+	static ACameraActor* Cam = nullptr;
+	static int32 Ids[3], Rounds = 0, Look = 0;
+	static FRandomStream Rs(4);
+	const EZvAMat Skins[3] = {EZvAMat::Brick, EZvAMat::Plywood, EZvAMat::Concrete};
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	auto Spot = [](int32 i) { return FVector(AZvAWorld::RangeX, (i - 1) * 42 * M, 0); };
+	if (!Cam)
+	{
+		for (int32 i = 0; i < 3; ++i) Ids[i] = WorldGen->AddBuilding(FVector2D(Spot(i)), 0, FIntVector(4, 4, i == 2 ? 4 : 3), i == 0 ? FLinearColor(.36f, .16f, .10f) : i == 1 ? FLinearColor(.42f, .40f, .33f) : FLinearColor(.31f, .30f, .28f), 0, Skins[i]);
+		Cam = GetWorld()->SpawnActor<ACameraActor>();
+		Cam->GetCameraComponent()->SetConstraintAspectRatio(false);
+		Cam->GetCameraComponent()->SetFieldOfView(58);
+		if (PC->GetHUD()) PC->GetHUD()->bShowHUD = false;
+		PC->SetViewTarget(Cam);
+	}
+	if (Rounds < 12 && Clock > 4 + Rounds * .2f)
+	{
+		const int32 i = Rounds++ % 3;
+		const double A = Rs.FRandRange(0.f, 2 * UE_PI);
+		const FVector P = Spot(i) + FVector(FMath::Cos(A) * 7.6 * M, FMath::Sin(A) * 7.6 * M, Rs.FRandRange(1.f, i == 2 ? 13.f : 9.f) * M);
+		Combat->Detonate(P, EZvAWeapon::Gun40);
+	}
+	// Three views of each, once the dust has cleared.
+	const int32 V = FMath::Clamp((int32)((Clock - 21) / 1.2f), 0, 8);
+	const FVector At = Spot(V / 3) + FVector(0, 0, 4 * M), Eye = At + FRotator(0, V % 3 * 120 + 25, 0).Vector() * 26 * M + FVector(0, 0, 5 * M);
+	Cam->SetActorLocationAndRotation(Eye, (At - Eye).Rotation());
+	if (Clock > 21.8f + Look * 1.2f && Look < 9)
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / FString::Printf(TEXT("ZvAShots/ruin%s_%d.png"), FParse::Param(FCommandLine::Get(), TEXT("ZvAFloaty")) ? TEXT("old") : TEXT(""), Look)), false, false);
+		if (Look++ == 0)
+		{
+			const FIntPoint N = WorldGen->CountFloating();
+			UE_LOG(LogZvA, Display, TEXT("ZVA_RUIN hanging pieces=%d floating rubble=%d | dropped=%d slipped=%d | standing %.2f %.2f %.2f"), N.X, N.Y, WorldGen->Hung, WorldGen->Slipped, WorldGen->Buildings[Ids[0]].Integrity(), WorldGen->Buildings[Ids[1]].Integrity(), WorldGen->Buildings[Ids[2]].Integrity());
+		}
+	}
+	if (Look == 9 && Clock > 33) QuitAt = .01f;
+}
+
+/** -ZvAWrecks: one of each vehicle on the range beside a house, photographed whole, shot at, and thrown about. */
+void AZvAGameMode::Wrecks()
+{
+	static ACameraActor* Cam = nullptr;
+	static TArray<int32> Ids;
+	static int32 Pics = 0, House = -1, Round = 0;
+	static float Was = 0;
+	const FVector Mid(AZvAWorld::RangeX, 0, 0);
+	const EZvARide Kinds[] = {EZvARide::GunTruck, EZvARide::Bus, EZvARide::Fuel, EZvARide::Ambulance, EZvARide::BoxTruck, EZvARide::Car, EZvARide::Pickup, EZvARide::ArmyTruck, EZvARide::Humvee, EZvARide::Tank};
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	auto Spot = [&](int32 i) { return Mid + FVector(i / 5 * 13 - 6.5, (i % 5 - 2) * 8, 0) * M; };
+	if (!Cam)
+	{
+		for (int32 i = 0; i < 10; ++i) Ids.Add(Rides->Park(Kinds[i], FVector2D(Spot(i)), 205, i == 5 ? FLinearColor(.10f, .15f, .22f) : ZvAKit(Kinds[i]).Paint, .3f));
+		House = WorldGen->AddBuilding(FVector2D(Mid) + FVector2D(2, 34) * M, 0, FIntVector(4, 4, 2), FLinearColor(.36f, .16f, .10f), 0, EZvAMat::Brick);
+		for (int32 i = 0; i < 12; ++i) Units->Spawn(EZvAUnit::Zombie, Mid + FVector(FMath::FRandRange(-10., 10.), 22 + (i % 4), 0) * M, 77, true);
+		Cam = GetWorld()->SpawnActor<ACameraActor>();
+		Cam->GetCameraComponent()->SetConstraintAspectRatio(false);
+		Cam->GetCameraComponent()->SetFieldOfView(60);
+		if (PC->GetHUD()) PC->GetHUD()->bShowHUD = false;
+		PC->SetViewTarget(Cam);
+	}
+	const float T = Clock - 4;
+	auto At = [&](float X) { return Was < X && T >= X; };
+	const bool bNear = T > 9.4f && T < 12.4f;
+	const FVector Eye = bNear ? Mid + FVector(-19, 6, 6) * M : Mid + FVector(-30, 0, 17) * M;
+	Cam->SetActorLocationAndRotation(Eye, (Mid + (bNear ? FVector(0, 4, 1) : FVector(0, 4, 0)) * M - Eye).Rotation());
+	auto Say = [&](const TCHAR* What) { UE_LOG(LogZvA, Display, TEXT("ZVA_WRECKS %s: parts lost=%d thrown=%d rammed=%d blown=%d crowd=%d house=%.2f walls opened=%d"), What, Rides->PartsLost, Rides->Thrown, Rides->Rammed, Rides->BlownUp, Units->CountGroup(77), WorldGen->Buildings[House].Integrity(), WorldGen->BlocksOpened); };
+	if (At(1.f)) Say(TEXT("start"));
+	// Light rounds into the car and the tank, then a 40 mm beside the front row, then the howitzer among them all.
+	if (T > 2 && T < 3.5f && Round < 24) { ++Round; Combat->Detonate(Spot(Round & 1 ? 5 : 9) + FVector(FMath::FRandRange(-150., 150.), 0, 120), EZvAWeapon::Gun25); }
+	if (At(4)) { Say(TEXT("after 25 mm")); for (int32 i = 0; i < 5; ++i) Combat->Detonate(Spot(i) + FVector(-420, 0, 60), EZvAWeapon::Gun40); }
+	if (At(9)) Say(TEXT("after 40 mm"));
+	if (At(12.5f)) Combat->Detonate(Mid + FVector(0, -2, .5) * M, EZvAWeapon::Gun105);
+	if (At(13.3f)) if (const AZvARides::FRide* R = Rides->Hulks.FindByPredicate([](const AZvARides::FRide& X) { return X.Id == Ids[4]; })) UE_LOG(LogZvA, Display, TEXT("ZVA_WRECKS truck at %.1f m, %.0f cm/s"), R->P.Z / M, R->V.Size());
+	if (At(21)) { Say(TEXT("after 105 mm")); for (int32 Id : Ids) for (const AZvARides::FRide& R : Rides->Hulks) if (R.Id == Id) UE_LOG(LogZvA, Display, TEXT("ZVA_WRECK %s moved %.1f m, hp %.0f%%, parts %d of %d, loose %d, burnt %d, gap %.0f"), R.Name(), FVector::Dist2D(R.P, Spot(Ids.IndexOfByKey(Id))) / M, 100 * Rides->Integrity(Id), R.Parts.FilterByPredicate([](float H) { return H > 0; }).Num(), R.Parts.Num(), R.bLoose, R.bBurnt, R.RestGap); }
+	for (float X : {1.f, 3.6f, 4.25f, 4.8f, 10.f, 12.75f, 13.2f, 14.f, 20.f})
+		if (At(X)) FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / FString::Printf(TEXT("ZvAShots/wreck_%d.png"), Pics++)), false, false);
+	if (T > 22) QuitAt = .01f;
+	Was = T;
 }

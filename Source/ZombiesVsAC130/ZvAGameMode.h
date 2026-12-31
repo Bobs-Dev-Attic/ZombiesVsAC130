@@ -51,6 +51,8 @@ private:
 	int32 Frames = 0, Shot = 0, SlowFrames = 0;
 	bool bCinematic = false;
 	void Demo(float Dt);
+	void Ruin();
+	void Wrecks();
 	UPROPERTY() TObjectPtr<class ACameraActor> DemoCam;
 	bool bDemo = false;
 	float DemoTime = 0;

@@ -77,7 +77,7 @@ private:
 	bool bTalking = false, bBot = false, bStarted = false;
 	float TalkLeft = 0, Gap = 0, WarnCd = 0, BotWait = 0;
 	int32 Step = 0, NextEvent = 0, ShotHits = 0;
-	TArray<int32> Targets; // building ids
+	TArray<int32> Targets; // ids of parked trucks, or of a building
 	TArray<FVector> Points;
 	TMap<FName, double> LastSaid;
 	FVector BotHold = FVector::ZeroVector;

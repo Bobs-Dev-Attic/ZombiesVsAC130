@@ -255,6 +255,10 @@ void AZvAGameMode::TestHooks(float Dt)
 			Cam->SetActorLocationAndRotation(Eye, (Mid + FVector(0, 0, 90) - Eye).Rotation());
 		}
 	}
+	static const bool bRuin = FParse::Param(FCommandLine::Get(), TEXT("ZvARuin"));
+	static const bool bWrecks = FParse::Param(FCommandLine::Get(), TEXT("ZvAWrecks"));
+	if (bRuin && Clock > 3) Ruin();
+	if (bWrecks && Clock > 3) Wrecks();
 	if (bCinematic && !Gunship->bExternal) Gunship->SetExternal(true);
 	if (ShotEvery > 0 && (ShotIn -= Dt) <= 0)
 	{
@@ -268,6 +272,7 @@ void AZvAGameMode::TestHooks(float Dt)
 			Combat->Fired[0], Combat->Fired[1], Combat->Fired[2], Combat->Detonations, Units->LiveRagdolls(), Fx->LiveParticles(), (int32)Mission->Phase,
 			WorldGen->BlocksOpened, WorldGen->PiecesBroken, WorldGen->DebrisHits, WorldGen->Punched, WorldGen->Bounced, WorldGen->Terrain->CratersDug, WorldGen->Terrain->DeepestDig() / 100, WorldGen->Terrain->TilesBroken, WorldGen->Terrain->PlantsBroken,
 			Units->Crushed, Units->Severed, Units->Crawlers, Units->Burst, Units->Burnt, WorldGen->Collapses, WorldGen->Toppled, WorldGen->Overloads, WorldGen->Collateral, Fx->LiveFires(), Fx->LiveSmolders());
+		{ const FIntPoint N = WorldGen->CountFloating(); UE_LOG(LogZvA, Display, TEXT("ZVA_CARS standing=%d lost parts=%d thrown=%d rammed=%d blown up=%d | floating: pieces=%d rubble=%d, dropped=%d slipped=%d"), Rides->Hulks.Num(), Rides->PartsLost, Rides->Thrown, Rides->Rammed, Rides->BlownUp, N.X, N.Y, WorldGen->Hung, WorldGen->Slipped); }
 		{ FString Fd; for (EZvAWeapon E : Gunship->Load) Fd += FString::Printf(TEXT(" %s=%d/%d"), ZvASpec(E).Short, Combat->Fired[(int32)E], Units->Kills[(int32)E]); UE_LOG(LogZvA, Display, TEXT("ZVA_LOAD %s fired/kills%s"), Gunship->bGhost ? TEXT("Ghostrider") : TEXT("Spooky"), *Fd); }
 		{ FString Q; for (const auto& P : Mission->Said) Q += FString::Printf(TEXT(" %s=%d"), *P.Key.ToString(), P.Value); UE_LOG(LogZvA, Display, TEXT("ZVA_SAID%s"), *Q); }
 		UE_LOG(LogZvA, Display, TEXT("ZVA_SPLIT game=%.1fms draw=%.1fms gpu=%.1fms"), GameMs / FMath::Max(Frames, 1), DrawMs / FMath::Max(Frames, 1), GpuMs / FMath::Max(Frames, 1));

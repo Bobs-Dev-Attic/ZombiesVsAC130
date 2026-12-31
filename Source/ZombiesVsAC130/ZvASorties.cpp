@@ -130,7 +130,7 @@ void AZvAMission::StartSortie()
 		Orbit = Mid;
 		for (int32 s = -1; s <= 1; s += 2)
 		{
-			World->AddWreck(FVector2D(Block) + FVector2D(1.5, s * 11) * M, 90 + s * 8, true, FLinearColor(.17f, .19f, .115f), .4f);
+			G->Rides->Park(s < 0 ? EZvARide::Humvee : EZvARide::ArmyTruck, FVector2D(Block) + FVector2D(1.5, s * 11) * M, 90 + s * 8, FLinearColor(.17f, .19f, .115f), .4f);
 			World->Sandbags(Block + FVector(-7, s * 3, 0) * M, Block + FVector(-7, s * 15, 0) * M);
 		}
 		for (int32 i = 0; i < 8; ++i) U->Spawn(EZvAUnit::Soldier, World->FindOpen(Block + FVector(-5 + (i & 1) * 2.5, -10.5 + i * 3, 0) * M, 0, 1 * M), 5, true);
@@ -153,8 +153,8 @@ void AZvAMission::StartSortie()
 		for (int32 r = 0; r < 2; ++r)
 		{
 			Roadblock[r].Reset();
-			World->Plow(FVector(At[r], 0), 14 * M, FVector::ZeroVector, {});
-			for (int32 n = -1; n <= 1; ++n) Roadblock[r].Add(World->AddWreck(At[r] + FVector2D((n & 1) * 2.5, n * 5.5) * M, 90 + n * 9, true, FLinearColor(.36f, .14f, .07f), .2f));
+			G->Rides->Clear(FVector(At[r], 0), 14 * M);
+			for (int32 n = -1; n <= 1; ++n) Roadblock[r].Add(G->Rides->Park(n ? EZvARide::BoxTruck : EZvARide::ArmyTruck, At[r] + FVector2D((n & 1) * 2.5, n * 5.5) * M, 90 + n * 9, FLinearColor(.36f, .14f, .07f), .2f));
 			G->Rides->Roadblocks.Append(Roadblock[r]);
 		}
 		G->Rides->StartConvoy(Road, {EZvARide::GunTruck, EZvARide::Bus, EZvARide::Fuel, EZvARide::Ambulance, EZvARide::GunTruck}, 62 * M);
@@ -416,7 +416,7 @@ void AZvAMission::TickConvoy(float Dt)
 	Progress = FString::Printf(TEXT("VEHICLES %d/5   NEED %d   ROUTE %.0f%%%s"), Safe, ConvoyMinLeft, FMath::Min(100.0, 100 * S * M / FMath::Max(Rd->RoadLength(), 1.0)), Rd->bHeld ? TEXT("   STOPPED: CLEAR THE ROADBLOCK") : TEXT(""));
 	for (const auto& R : Roadblock)
 		for (int32 B : R)
-			if (G->WorldGen->Buildings[B].Integrity() >= .5f && FVector::Dist2D(G->WorldGen->Buildings[B].Centre, C) < 170 * M) Markers.Add({G->WorldGen->Buildings[B].Centre, TEXT("ROADBLOCK"), Rd->bHeld ? Red : Amber});
+			if (Rd->Integrity(B) >= .5f && FVector::Dist2D(Rd->Where(B), C) < 170 * M) Markers.Add({Rd->Where(B), TEXT("ROADBLOCK"), Rd->bHeld ? Red : Amber});
 	Results = {{TEXT("Vehicles through"), FString::Printf(TEXT("%d of 5"), Rd->Arrived)}, {TEXT("Lost to your own guns"), FString::FromInt(Rd->LostToYou)}};
 	if (Safe < ConvoyMinLeft) Fail(TEXT("The convoy was destroyed"));
 	if (FailReason.IsEmpty() && Left == 0)
