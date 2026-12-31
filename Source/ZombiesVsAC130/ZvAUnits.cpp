@@ -1,4 +1,5 @@
 #include "ZvAUnits.h"
+#include "ZvABody.h"
 #include "ZvAFx.h"
 #include "ZvAGameMode.h"
 #include "ZvAMission.h"
@@ -12,6 +13,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 
@@ -55,6 +58,8 @@ float AZvAUnits::HeatOf(EZvAUnit T)
 
 const TArray<FZvACharacterArt>* AZvAUnits::ArtFor(EZvAUnit T) const
 {
+	static const bool bBlocky = FParse::Param(FCommandLine::Get(), TEXT("ZvABlocky")); // what a copy without the models shows
+	if (bBlocky) return nullptr;
 	const UZvASettings* S = GetDefault<UZvASettings>();
 	const TArray<FZvACharacterArt>* A = nullptr;
 	switch (T)
@@ -82,9 +87,10 @@ void AZvAUnits::AttachArt(FUnit& U)
 	const FZvACharacterArt* A = ArtOf(U);
 	USkeletalMesh* Mesh = A ? A->Mesh.LoadSynchronous() : nullptr; // missing files fall back to the blocky figure
 	if (!Mesh) return;
-	USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(this);
+	UZvABody* C = NewObject<UZvABody>(this);
 	C->SetupAttachment(RootComponent);
 	C->SetSkeletalMeshAsset(Mesh);
+	C->SetGirth(U.Girth);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetGenerateOverlapEvents(false);
 	C->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
@@ -94,7 +100,26 @@ void AZvAUnits::AttachArt(FUnit& U)
 	if (bThermal)
 		for (int32 m = 0; m < C->GetNumMaterials(); ++m) C->SetMaterial(m, AZvAGameMode::Get(this)->WorldGen->Paint(FLinearColor::Gray, HeatOf(U.Type)));
 	U.Skel = C;
+	PickStride(U);
 	if (U.IsZombie()) { U.Skin = FLinearColor(.40f, .31f, .25f); U.Shirt = FLinearColor(.13f, .07f, .05f); U.Pants = FLinearColor(.17f, .11f, .08f); } // for the limbs that come off
+}
+
+/** Finds the clips made for about this pace, so a slow one shuffles and a quick one does not moonwalk. */
+void AZvAUnits::PickStride(FUnit& U)
+{
+	const FZvACharacterArt* A = U.Skel ? ArtOf(U) : nullptr;
+	if (!A || A->Moves.Num() < 2) return;
+	auto Off = [&](int32 i)
+	{
+		const FZvAStride& G = A->Moves[i];
+		if (!G.Clip.LoadSynchronous()) return 1e6f; // not on this PC
+		return G.Speed > 0 ? FMath::Abs(FMath::Loge(FMath::Max(U.Speed, 1.f) / (G.Speed * (float)U.Skel->GetComponentScale().X))) : 9.f;
+	};
+	float Best = 1e9f;
+	for (int32 i = 0; i < A->Moves.Num(); ++i) Best = FMath::Min(Best, Off(i));
+	TArray<int32> Fit;
+	for (int32 i = 0; i < A->Moves.Num(); ++i) if (Off(i) < Best + .1f) Fit.Add(i);
+	U.Gait = (uint8)Fit[U.Gait % Fit.Num()];
 }
 
 void AZvAUnits::PlayArt(FUnit& U)
@@ -107,7 +132,7 @@ void AZvAUnits::PlayArt(FUnit& U)
 	if (Want != U.AnimState)
 	{
 		U.AnimState = Want;
-		UAnimSequenceBase* Seq = Step ? Step->Clip.LoadSynchronous() : Want == Attacking ? A->Attacks[U.Gait % A->Attacks.Num()].LoadSynchronous() : Want == Waiting ? A->Idle.LoadSynchronous() : nullptr;
+		UAnimSequenceBase* Seq = Step ? Step->Clip.LoadSynchronous() : Want == Attacking ? A->Attacks[U.Id % A->Attacks.Num()].LoadSynchronous() : Want == Waiting ? A->Idle.LoadSynchronous() : nullptr;
 		if (!Seq && Want == Moving && A->Moves.Num()) { U.Gait = 0; Step = &A->Moves[0]; Seq = Step->Clip.LoadSynchronous(); } // that clip is not on this PC
 		if (Seq)
 		{
@@ -118,6 +143,46 @@ void AZvAUnits::PlayArt(FUnit& U)
 	U.Skel->SetPlayRate(Step && Step->Speed > 0 ? FMath::Clamp(U.V.Size2D() / (Step->Speed * U.Skel->GetComponentScale().X), .25, 2.2) : 1.f);
 	const double Lean = U.Down > 0 ? 85 * FMath::Min(U.Down, 1.f) : 0;
 	U.Skel->SetWorldLocationAndRotation(U.P, FRotator(Lean, U.Yaw, 0).Quaternion() * FRotator(0, A->YawOffset, 0).Quaternion());
+}
+
+void AZvAUnits::Vary(FUnit& U)
+{
+	const float Build = FMath::FRand(), Pace = FMath::FRand();
+	if (U.Type == EZvAUnit::Brute)
+	{
+		U.Scale = Rnd(2.05f, 2.55f);
+		U.Girth = Rnd(1.15f, 1.55f);
+		U.Hp *= U.Scale / 2.3f;
+		return;
+	}
+	const bool bFast = U.Type == EZvAUnit::Runner;
+	U.Scale *= bFast ? Rnd(.88f, 1.12f) : Rnd(.80f, 1.20f);
+	U.Girth = Build < .28f ? Rnd(.62f, .78f) : Build < (bFast ? .28f : .48f) ? Rnd(1.4f, 1.8f) : Rnd(.9f, 1.12f);
+	U.Hp *= FMath::Clamp(U.Girth, .8f, 1.5f);
+	if (bFast) { U.Speed = Rnd(520, 720); return; }
+	// These average out at the pace the missions were timed for, about 270.
+	if (Pace < .06f) { U.bCrawl = true; U.Speed = Rnd(70, 105); }
+	else if (Pace < .18f) U.Speed = Rnd(95, 125);  // shuffling
+	else if (Pace < .75f) U.Speed = Rnd(220, 340); // limping or staggering
+	else U.Speed = Rnd(360, 460);                  // hurrying
+	if (U.Girth > 1.25f) U.Speed *= .88f;
+}
+
+/** Old wounds: most have none, some have lost an arm, and the crawlers have lost legs. */
+void AZvAUnits::Maim(FUnit& U)
+{
+	const float R = FMath::FRand();
+	const bool bLeft = FMath::RandBool();
+	if (U.bCrawl)
+	{
+		Lose(U, R < .4f ? (bLeft ? ShinL : ShinR) : bLeft ? ThighL : ThighR);
+		if (R > .6f) Lose(U, bLeft ? ShinR : ShinL);
+	}
+	else if (U.Type != EZvAUnit::Brute && R < .14f)
+	{
+		Lose(U, bLeft ? ArmL : ArmR);
+		if (R < .03f) Lose(U, bLeft ? ArmR : ArmL);
+	}
 }
 
 int32 AZvAUnits::Spawn(EZvAUnit T, const FVector& P, int32 Group, bool bHold, int32 Goal)
@@ -152,7 +217,9 @@ int32 AZvAUnits::Spawn(EZvAUnit T, const FVector& P, int32 Group, bool bHold, in
 	else if (T == EZvAUnit::Soldier) { U.Skin = Human[FMath::RandRange(0, 3)]; U.Shirt = FLinearColor(.24f, .27f, .17f); U.Pants = FLinearColor(.22f, .23f, .16f); U.Hair = FLinearColor(.18f, .20f, .13f); }
 	else { U.Skin = FLinearColor(.75f, .60f, .35f); U.Shirt = FLinearColor(.75f, .18f, .08f); U.Pants = U.Skin * .8f; U.Hair = U.Skin; }
 	const int32 Id = U.Id;
+	if (U.IsZombie()) Vary(U);
 	AttachArt(U);
+	if (U.IsZombie()) Maim(U);
 	return Id;
 }
 
@@ -160,6 +227,7 @@ void AZvAUnits::Pose(const FUnit& U, FPart (&Out)[NumParts]) const
 {
 	const double S = U.Scale, Move = FMath::Clamp(U.V.Size2D() / 200.0, 0.0, 1.6), W = FMath::Sin(U.Phase);
 	const bool bZ = U.IsZombie();
+	const double G = U.Girth, Lg = FMath::Sqrt(G);
 	const double Lie = U.bCrawl ? -80 : U.Down <= 0 ? 0 : FMath::SmoothStep(0.0, 1.0, FMath::Min((double)U.Down, 1.0)) * 84;
 	const FTransform Root(FRotator(Lie, U.Yaw, 0), U.P + FVector(0, 0, Lie != 0 ? 16 * S : 0), FVector(S));
 	const double Bob = FMath::Abs(FMath::Cos(U.Phase)) * 4 * Move;
@@ -173,24 +241,24 @@ void AZvAUnits::Pose(const FUnit& U, FPart (&Out)[NumParts]) const
 		return Joint + Q.RotateVector(FVector(0, 0, Dir * Size.Z));
 	};
 	const FVector Hip(0, 0, 88 + Bob);
-	Limb(Pelvis, Hip + FVector(0, 0, -8), 0, 0, FVector(24, 34, 20), 1);
+	Limb(Pelvis, Hip + FVector(0, 0, -8), 0, 0, FVector(24 * G, 34 * G, 20), 1);
 	const double Lean = bZ ? -14 - 8 * U.Seed : U.Type == EZvAUnit::Dummy ? 0 : -9 * Move;
-	const FVector Neck = Limb(Torso, Hip + FVector(0, 0, 8), Lean, bZ ? W * 5 : 0, FVector(26, U.Type == EZvAUnit::Brute ? 58 : 44, 50), 1);
+	const FVector Neck = Limb(Torso, Hip + FVector(0, 0, 8), Lean, bZ ? W * 5 : 0, FVector(26 * G, (U.Type == EZvAUnit::Brute ? 50 : 44) * Lg, 50), 1);
 	const double Tilt = bZ ? (U.Seed - .5) * 40 : 0;
 	const FVector Crown = Limb(Head, Neck + FVector(2, 0, 2), Lean * .4, Tilt, FVector(24, 22, 27), 1);
 	Limb(Hair, Crown + FVector(-2, 0, -7), Lean * .4, Tilt, FVector(27, 25, 10), 1);
 	for (int32 s = 0; s < 2; ++s)
 	{
 		const double Side = s ? 1 : -1, Sw = W * Side;
-		const FVector Sh = Neck + FVector(0, Side * (U.Type == EZvAUnit::Brute ? 37 : 28), -7);
+		const FVector Sh = Neck + FVector(0, Side * (6 + (U.Type == EZvAUnit::Brute ? 25 : 22) * Lg), -7);
 		double Arm = -Sw * 48 * Move, Out2 = Side * -5;
 		if (U.bCrawl) Arm = 150 + 26 * FMath::Sin(U.Phase + s * UE_PI); // hauling itself along
 		else if (bZ) Arm = (U.State == EState::Attack ? 95 + 28 * FMath::Sin(U.Phase * 2 + s) : 68 + 16 * Sw + 18 * (s ? U.Seed : 1 - U.Seed));
 		else if (U.Type == EZvAUnit::Dummy) { Arm = 0; Out2 = Side * -78; }
 		else if (U.Type == EZvAUnit::Soldier) Arm = 72;
-		Limb(s ? ArmR : ArmL, Sh, Arm, Out2, FVector(12, 12, 60), -1);
+		Limb(s ? ArmR : ArmL, Sh, Arm, Out2, FVector(12 * Lg, 12 * Lg, 60), -1);
 		const double Th = Sw * (bZ ? 26 : 42) * Move;
-		const FVector Knee = Limb(s ? ThighR : ThighL, Hip + FVector(0, Side * 10, -4), Th, 0, FVector(16, 15, 43), -1);
+		const FVector Knee = Limb(s ? ThighR : ThighL, Hip + FVector(0, Side * 10, -4), Th, 0, FVector(16 * Lg, 15 * Lg, 43), -1);
 		Limb(s ? ShinR : ShinL, Knee, Th - FMath::Max(0.0, -FMath::Cos(U.Phase) * Side) * 46 * Move, 0, FVector(13, 13, 43), -1);
 	}
 }
@@ -319,7 +387,13 @@ void AZvAUnits::Sever(FUnit& U, int32 Part, const FVector& Vel)
 	}
 	G->Fx->Gore(Parts[Part].Joint, Vel * .5, 3, 7);
 	++Severed;
-	if (Part >= ThighL && !U.bCrawl) { U.bCrawl = true; U.Speed *= .34f; ++Crawlers; }
+	if (Part >= ThighL && !U.bCrawl) { U.bCrawl = true; U.Speed = FMath::Max(U.Speed * .34f, 60.f); ++Crawlers; }
+	Lose(U, Part);
+}
+
+void AZvAUnits::Lose(FUnit& U, int32 Part)
+{
+	for (int32 p = 0; p < NumParts; ++p) if (p == Part || PartParent[p] == Part) U.Gone |= 1 << p;
 	if (U.Skel)
 	{
 		// Imported characters: hide the limb if its bone has one of the usual names.

@@ -41,6 +41,7 @@ public:
 		EState State = EState::Move;
 		FVector P = FVector::ZeroVector, V = FVector::ZeroVector;
 		double Yaw = 0;
+		float Girth = 1.f; // thin below 1, fat above
 		float Hp = 40, Phase = 0, Speed = 200, Scale = 1.3f, Timer = 0, Down = 0, Seed = 0;
 		int32 Group = 0;
 		float Fire = 0;    // seconds left burning
@@ -105,12 +106,18 @@ private:
 	static constexpr int32 ByFire = 101;
 	void Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear = 0.f);
 	void Sever(FUnit& U, int32 Part, const FVector& Vel);
+	/** Marks a limb as gone and hides it. */
+	void Lose(FUnit& U, int32 Part);
+	/** Gives one of the dead its own height, build, speed and old injuries. */
+	void Vary(FUnit& U);
+	void Maim(FUnit& U);
 	void Stand(FUnit& U);
 	int32 Aim(const FVector& From, double Range) const;
 	void MakeRagdoll(const FUnit& U, const FVector& Vel, float Tear);
 	void RetireRagdoll(int32 I);
 	void AttachArt(FUnit& U);
 	void PlayArt(FUnit& U);
+	void PickStride(FUnit& U);
 	const TArray<FZvACharacterArt>* ArtFor(EZvAUnit T) const;
 	const FZvACharacterArt* ArtOf(const FUnit& U) const;
 	static float HeatOf(EZvAUnit T);
