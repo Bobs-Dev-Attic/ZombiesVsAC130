@@ -186,7 +186,7 @@ void AZvAMission::Go(EZvAPhase P)
 	const uint8 Unlock[] = {1, 1, 1, 1, 3, 7, 7, 7, 7, 7, 7};
 	S->Unlocked = Index > 0 ? S->LoadMask() : Unlock[(int32)P];
 	if (P == EZvAPhase::Live && Index > 0) { StartSortie(); return; }
-	auto Truck = [&](double X, double Y, double Yaw) { Targets.Add(G->WorldGen->AddWreck(FVector2D(RangeC) + FVector2D(X, Y) * M, Yaw, true, FLinearColor(.42f, .30f, .16f), .42f)); };
+	auto Truck = [&](double X, double Y, double Yaw) { Targets.Add(G->Rides->Park(EZvARide::ArmyTruck, FVector2D(RangeC) + FVector2D(X, Y) * M, Yaw, FLinearColor(.42f, .30f, .16f), .42f)); };
 	if (P >= EZvAPhase::Intro && P <= EZvAPhase::Thermal) S->SetOrbit(RangeC, P == EZvAPhase::Intro || S->Aim.X < 100 * M);
 	switch (P)
 	{
@@ -434,8 +434,7 @@ void AZvAMission::Tick(float Dt)
 		if (Step != 100) Markers.Reset();
 		for (int32 T : Targets)
 		{
-			const AZvAWorld::FBuilding& B = G->WorldGen->Buildings[T];
-			if (B.Integrity() < .5f) ++Done; else if (Step != 100) Markers.Add({B.Centre, TEXT("TRUCK"), Amber});
+			if (G->Rides->Integrity(T) < .5f) ++Done; else if (Step != 100) Markers.Add({G->Rides->Where(T), TEXT("TRUCK"), Amber});
 		}
 		Progress = FString::Printf(TEXT("%d / %d"), Done, Targets.Num());
 		if (Done == Targets.Num() || Step == 100) Next(TEXT("TRN_032"));
@@ -507,7 +506,7 @@ void AZvAMission::Bot(float Dt)
 			else if (F > 16 * M) W = EZvAWeapon::Gun40;
 		}
 		if (G->Rides->bHeld && (!bGot || Near > 30 * M))
-			for (int32 B : G->Rides->Roadblocks) if (G->WorldGen->Buildings[B].Integrity() >= .5f) { T = G->WorldGen->Buildings[B].Centre; T.Z = 0; W = !S->bGhost ? EZvAWeapon::Gun40 : S->Ammo[(int32)EZvAWeapon::Griffin] > 0 ? EZvAWeapon::Griffin : EZvAWeapon::Gun30; bGot = true; break; }
+			for (int32 B : G->Rides->Roadblocks) if (G->Rides->Integrity(B) >= .5f) { T = G->Rides->Where(B); T.Z = 0; W = !S->bGhost ? EZvAWeapon::Gun40 : S->Ammo[(int32)EZvAWeapon::Griffin] > 0 ? EZvAWeapon::Griffin : EZvAWeapon::Gun30; bGot = true; break; }
 		// Something is riding the laser: keep it where it is, with the light gun meanwhile.
 		TArray<TPair<FVector, float>> Air;
 		G->Combat->Guided(Air, true);

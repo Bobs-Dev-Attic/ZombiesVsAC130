@@ -750,6 +750,7 @@ void AZvAUnits::Tick(float Dt)
 		if (!World->IsBlocked(N) || World->IsBlocked(U.P)) U.P = N;
 		else if (!World->IsBlocked(FVector(N.X, U.P.Y, 0))) U.P.X = N.X;
 		else if (!World->IsBlocked(FVector(U.P.X, N.Y, 0))) U.P.Y = N.Y;
+		if (U.State != EState::Hold) G->Rides->PushOut(U.P, 32 * U.Scale);
 		Stand(U);
 		if (U.Gone && FMath::FRand() < Dt * 3) G->Fx->BloodPuff(U.P + FVector(0, 0, U.bCrawl ? 20 : 120));
 		if (U.bCrawl && FMath::FRand() < Dt * 1.1f) World->Terrain->Decal(U.P, Rnd(18, 34), FLinearColor(.13f, .007f, .006f), .28f);
