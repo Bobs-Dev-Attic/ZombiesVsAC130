@@ -65,7 +65,8 @@ void AZvAMission::TickMenu()
 	if (Pressed({EKeys::Down, EKeys::S, EKeys::MouseScrollDown, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down})) Choice = (Choice + 1) % NumMissions;
 	if (Pressed({EKeys::Up, EKeys::W, EKeys::MouseScrollUp, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up})) Choice = (Choice + NumMissions - 1) % NumMissions;
 	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { if (PlaneOf(Choice) != EZvAPlane::Pick) G->Sound(TEXT("warn"), .25f); else { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); } }
-	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); if (PlaneOf(Choice) != G->Gunship->Era) Dress(); }
+	if (Choice == Was && G->Weather.Flown != FZvAWeather::Mode()) G->Weather.Load(Choice); // the option was changed
+	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); G->Weather.Load(Choice); if (PlaneOf(Choice) != G->Gunship->Era) Dress(); }
 	// Not the mouse button: the click that gives the editor's game window focus would start training.
 	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
 	Depart();
@@ -336,6 +337,8 @@ void AZvAMission::StartSortie()
 	AZvAUnits* U = G->Units;
 	const FZvAMissionDef& D = ZvAMissionDef(Index);
 	World->SetLook(D.Look);
+	G->Weather.Begin(Index, G->Gunship->Era);
+	bDrifted = bWindTold = false;
 	Objective = D.Objective;
 	Hint = D.Hint;
 	Sites.Reset();
@@ -636,7 +639,8 @@ void AZvAMission::StartSortie()
 			Boats.Add(B);
 		}
 		CivTotal = 48;
-		Say({TEXT("LON_001"), TEXT("LON_002"), TEXT("LON_003"), TEXT("LON_004"), TEXT("LON_005")});
+		if (G->Weather.Now.Fog > .3f) Say({TEXT("LON_001")}); // random or clear weather may have none
+		Say({TEXT("LON_002"), TEXT("LON_003"), TEXT("LON_004"), TEXT("LON_005")});
 		break;
 	}
 	default: break;

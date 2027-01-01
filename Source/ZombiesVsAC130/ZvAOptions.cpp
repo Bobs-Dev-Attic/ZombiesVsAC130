@@ -39,7 +39,7 @@ void FZvAOptions::Load(const FString& File)
 	I(TEXT("Invert"), Inv, 1); bInvert = Inv != 0;
 	int32 Fl = bFlight;
 	I(TEXT("OpeningFlight"), Fl, 1); bFlight = Fl != 0;
-	I(TEXT("Subtitles"), Subs, 2); I(TEXT("View"), View, 3);
+	I(TEXT("Subtitles"), Subs, 2); I(TEXT("View"), View, 3); I(TEXT("Weather"), Weather, 2);
 	auto Key = [&](const TCHAR* Name, FKey FZvAOptions::* A) { if (const FString* S = In.Find(Name); S && CanBind(FKey(**S))) Bind(A, FKey(**S)); };
 	Key(TEXT("KeyFire"), &FZvAOptions::Fire); Key(TEXT("KeyZoom"), &FZvAOptions::Zoom); Key(TEXT("KeyShell"), &FZvAOptions::Shell);
 	Key(TEXT("KeySensor"), &FZvAOptions::Sensor); Key(TEXT("KeyOutside"), &FZvAOptions::Outside);
@@ -50,7 +50,7 @@ bool FZvAOptions::Save(const FString& File) const
 	TMap<FString, FString> Out;
 	auto F = [&](const TCHAR* Name, float V) { Out.Add(Name, FString::SanitizeFloat(V)); };
 	F(TEXT("Aim"), Aim); F(TEXT("ZoomAim"), ZoomAim); F(TEXT("Shake"), Shake); F(TEXT("Effects"), Effects); F(TEXT("Voices"), Voices); F(TEXT("Engine"), Engine);
-	Out.Add(TEXT("Invert"), bInvert ? TEXT("1") : TEXT("0")); Out.Add(TEXT("Subtitles"), FString::FromInt(Subs)); Out.Add(TEXT("View"), FString::FromInt(View));
+	Out.Add(TEXT("Invert"), bInvert ? TEXT("1") : TEXT("0")); Out.Add(TEXT("Subtitles"), FString::FromInt(Subs)); Out.Add(TEXT("View"), FString::FromInt(View)); Out.Add(TEXT("Weather"), FString::FromInt(Weather));
 	Out.Add(TEXT("OpeningFlight"), bFlight ? TEXT("1") : TEXT("0"));
 	Out.Add(TEXT("KeyFire"), Fire.ToString()); Out.Add(TEXT("KeyZoom"), Zoom.ToString()); Out.Add(TEXT("KeyShell"), Shell.ToString());
 	Out.Add(TEXT("KeySensor"), Sensor.ToString()); Out.Add(TEXT("KeyOutside"), Outside.ToString());
@@ -134,7 +134,9 @@ TArray<FZvAOptionsPage::FRow> FZvAOptionsPage::Rows() const
 			S->ApplySettings(false);
 		}});
 	}
-	R.Add({TEXT(""), TEXT("Put everything back"), TEXT(""), TEXT("ENTER sets aiming, keys, sound, subtitles, shake and starting view to how they came."), nullptr, nullptr, [] { FZvAOptions::Get() = FZvAOptions(); }});
+	static const TCHAR* const Skies[] = {TEXT("As planned"), TEXT("Random"), TEXT("Clear")};
+	R.Add({TEXT("Game"), TEXT("Weather"), Skies[O.Weather], TEXT("Applies from the next mission. Best grades are kept apart for each setting."), [](int32 D) { int32& X = FZvAOptions::Get().Weather; X = (X + D + 3) % 3; }});
+	R.Add({TEXT(""), TEXT("Put everything back"), TEXT(""), TEXT("ENTER sets aiming, keys, sound, subtitles, shake, weather and starting view to how they came."), nullptr, nullptr, [] { FZvAOptions::Get() = FZvAOptions(); }});
 	return R;
 }
 

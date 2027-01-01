@@ -183,6 +183,9 @@ public:
 	static FVector PadAt() { return FVector(81, 81, 0) * M; }
 
 	UMaterialInstanceDynamic* Paint(const FLinearColor& Col, float Heat);
+	/** Fog between the aircraft and the ground, 0 clear to 1 blind, on top of the haze each light has. */
+	void SetAir(float Thick);
+	float AirFog = -1, LookFog = .006f;
 	void SetSensorLook(bool bThermal);
 
 	int32 BlocksOpened = 0, PiecesBroken = 0, DebrisHits = 0, Punched = 0, Bounced = 0, Collapses = 0, Toppled = 0, Overloads = 0, Collateral = 0;

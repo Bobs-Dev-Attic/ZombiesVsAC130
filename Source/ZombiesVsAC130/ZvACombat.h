@@ -24,7 +24,7 @@ public:
 	int32 Fired[(int32)EZvAWeapon::Count] = {};
 	int32 Detonations = 0;
 private:
-	struct FShell { FVector P, V; EZvAWeapon W; float Age, Eta; int32 Type; float Fuze = -1; int32 Walls = 0; FVector Goal = FVector::ZeroVector; };
+	struct FShell { FVector P, V; EZvAWeapon W; float Age, Eta; int32 Type; float Fuze = -1; int32 Walls = 0; FVector Goal = FVector::ZeroVector; FVector Push = FVector::ZeroVector; };
 	void Steer(FShell& S, float Dt);
 	struct FShock { FVector P; EZvAWeapon W; double R; float Scale; };
 	TArray<FShell> Shells;

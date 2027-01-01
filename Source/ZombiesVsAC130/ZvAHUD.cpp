@@ -285,14 +285,14 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Fill(0, 0, 800 * K, H, FLinearColor(.01f, .012f, .012f, .70f));
 		Text(TEXT("ZOMBIES VS AC130"), L, H * .07f, 46, White, 0, TEXT("Black"));
 		float Y = H * .19f;
-		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 30 * K)
+		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 27 * K)
 		{
 			const bool bOn = i == Ms->Choice;
-			if (bOn) { Fill(L - 18 * K, Y - 5 * K, 680 * K, 29 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 5 * K, 4 * K, 29 * K, Amber); }
+			if (bOn) { Fill(L - 18 * K, Y - 5 * K, 680 * K, 26 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 5 * K, 4 * K, 26 * K, Amber); }
 			Text(FString::FromInt(i + 1), L, Y, 17, bOn ? Amber : FLinearColor(.6f, .64f, .6f));
 			Text(ZvAMissionDef(i).Name, L + 40 * K, Y, 18, bOn ? White : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
 			const bool bFun = FZvAFun::Get().bOn && i > 0;
-			const FString& Top = (bFun ? Ms->BestFun : Ms->Best)[i];
+			const FString& Top = Ms->Tops[i > 0 ? AZvAMission::TopSet(bFun, FZvAWeather::Mode()) : 0][i];
 			if (!Top.IsEmpty()) Text((bFun ? TEXT("FUN ") : TEXT("BEST ")) + Top, L + 640 * K, Y + 3 * K, 14, Amber, 1);
 		}
 		const FZvAMissionDef& D = ZvAMissionDef(Ms->Choice);
@@ -300,7 +300,8 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Text(D.Place, L, Y, 15, Amber, 0, TEXT("Regular"));
 		Y += 32 * K;
 		for (const FString& S : Wrap(D.Brief, 17, 640 * K, TEXT("Regular"))) { Text(S, L, Y, 17, White, 0, TEXT("Regular")); Y += 28 * K; }
-		Y += 14 * K;
+		Text((FZvAWeather::Mode() == FZvAWeather::Random && Ms->Choice > 0 ? TEXT("Random weather: ") : TEXT("Weather: ")) + FZvAWeather::Words(G->Weather.Now) + (G->Weather.Cast.Changes.Num() ? TEXT(", changing later") : TEXT("")), L, Y + 2 * K, 15, FLinearColor(.62f, .78f, .9f), 0, TEXT("Regular"));
+		Y += 36 * K;
 		const bool bGh = G->Gunship->bGhost, bOld = G->Gunship->Era != EZvAPlane::Pick;
 		Text(bOld ? ZvAPlane(G->Gunship->Era).Name : bGh ? TEXT("<  AC-130J GHOSTRIDER  >") : TEXT("<  AC-130U SPOOKY  >"), L, Y, 17, Amber, 0, TEXT("Bold"));
 		Text(FZvAFun::Get().bOn ? TEXT("F  FUN MODE ON") : TEXT("F  fun mode"), L + 640 * K, Y, 17, FZvAFun::Get().bOn ? Amber : White, 1, TEXT("Bold"));
@@ -312,7 +313,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		const FString Keys[][2] = {{TEXT("MOUSE"), TEXT("Aim")}, {Nm(Opt.Fire), TEXT("Fire")}, {TEXT("WHEEL"), TEXT("Zoom level")}, {Nm(Opt.Zoom), TEXT("Closest zoom")}, {TEXT("NUMBERS"), TEXT("Choose weapon")}, {TEXT("SAME KEY / ") + Nm(Opt.Shell), TEXT("Shell or fuze")}, {Nm(Opt.Sensor), TEXT("Day / thermal")}, {Nm(Opt.Outside), TEXT("Outside view")}};
 		for (int32 i = 0; i < 8; ++i)
 		{
-			const float X0 = L + (i % 2) * 340 * K, Y0 = H * .72f + (i / 2) * 27 * K;
+			const float X0 = L + (i % 2) * 340 * K, Y0 = H * .75f + (i / 2) * 27 * K;
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
@@ -462,15 +463,28 @@ void AZvAHUD::DrawHUD()
 		Text(FString::Printf(TEXT("ALT %5.0f FT"), S->GetActorLocation().Z / 30.48), R, 58 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("SLANT %4.0f M"), S->SlantRange() / 100), R, 80 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("HDG %03d"), ZvAHeading(S->GetActorRotation().Yaw)), R, 102 * K, 13, White, 1);
+		// The wind, with an arrow for the way it blows across the picture
+		const FZvAWeather& Sky = G->Weather;
+		const bool bGust = Sky.IsGusting();
+		const FString Blows = FString::Printf(TEXT("WIND %03d  %2.0f M/S%s"), ZvAHeading(Sky.Now.Yaw + 180), Sky.Air().Size2D() / M, bGust ? TEXT(" GUST") : TEXT(""));
+		Text(Blows, R, 124 * K, 13, bGust ? Amber : White, 1);
+		const FVector P0 = Project(S->Aim), P1 = Project(S->Aim + Sky.Now.Blow().GetSafeNormal() * 15 * M);
+		if (const FVector2D Way = FVector2D(P1 - P0).GetSafeNormal(); !Way.IsZero())
+		{
+			const FVector2D C(R - Measure(Blows, 13, TEXT("Mono")).X - 26 * K, 132 * K), Side(-Way.Y, Way.X), Tip = C + Way * 13 * K, End = C - Way * 13 * K;
+			for (const FVector2D& Q : {End, C + Way * 4 * K + Side * 7 * K, C + Way * 4 * K - Side * 7 * K}) Ln(Q.X, Q.Y, Tip.X, Tip.Y, bGust ? Amber : White);
+		}
+		const float Sees = Sky.See(S->Sensor != EZvASensor::Day);
+		Text(Sees > .8f ? TEXT("SIGHT GOOD") : Sees > .55f ? TEXT("SIGHT FAIR") : TEXT("SIGHT POOR"), R, 146 * K, 13, Sees > .55f ? White : Amber, 1);
 		if (S->Era == EZvAPlane::AC130A)
 		{
 			// The truck finder: a bar that fills as the aim nears a running engine
-			const float Bw = 190 * K, By = 158 * K;
-			Text(Ms->Crow > .8f ? TEXT("TRUCK FINDER: ENGINE") : TEXT("TRUCK FINDER"), R, 134 * K, 13, Ms->Crow > .8f ? Amber : White, 1);
+			const float Bw = 190 * K, By = 202 * K;
+			Text(Ms->Crow > .8f ? TEXT("TRUCK FINDER: ENGINE") : TEXT("TRUCK FINDER"), R, 178 * K, 13, Ms->Crow > .8f ? Amber : White, 1);
 			Fill(R - Bw, By, Bw, 9 * K, FLinearColor(1, 1, 1, .16f));
 			Fill(R - Bw, By, Bw * FMath::Clamp(Ms->Crow, 0.f, 1.f), 9 * K, Ms->Crow > .8f ? Amber : Green);
 		}
-		if (FZvAFun::Now().bOn) Text(TEXT("FUN MODE"), R, (S->Era == EZvAPlane::AC130A ? 176 : 124) * K, 13, Amber, 1);
+		if (FZvAFun::Now().bOn) Text(TEXT("FUN MODE"), R, (S->Era == EZvAPlane::AC130A ? 220 : 168) * K, 13, Amber, 1);
 		if (!Ms->Hint.IsEmpty() && Ms->PhaseTime < 16) Text(Ms->Hint, W / 2, 150 * K, 15, Amber, .5f, TEXT("Regular"));
 	}
 	const AZvAPlayerController* Mine = Cast<AZvAPlayerController>(GetOwningPlayerController());

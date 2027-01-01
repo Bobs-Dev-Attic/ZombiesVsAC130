@@ -94,6 +94,9 @@ private:
 	TArray<FHaze> Hazes;
 	FZvAInstances Puffs, Chunks, RingInst, DomeInst, FlameInst, HazeInst;
 	double Clock = 0;
+	float NextGrit = 0, NextShimmer = 0;
+	/** Dust running along the ground in a strong wind, and shimmer over hot ground. */
+	void TickAir(float Dt);
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lights;
 	TArray<float> LightPeak, LightAge;
 	int32 NextLight = 0;

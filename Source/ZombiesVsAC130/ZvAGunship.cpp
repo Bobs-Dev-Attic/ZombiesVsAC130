@@ -466,7 +466,7 @@ bool AZvAGunship::TryFire()
 	}
 	else if (Weapon == EZvAWeapon::Mini)
 	{
-		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0024f * Heating;
+		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0024f * Heating * (1 + .35f * G->Weather.Now.Heat);
 		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
 		if (G->Audio->Has(TEXT("minigun_loop"))) G->Audio->KeepLoop(TEXT("minigun_loop"), .6f, .1f, TEXT("minigun_tail"));
 		else if (Ammo[I] / Per % 3 == 0) G->Sound(TEXT("gun25"), .4f, FMath::FRandRange(1.5f, 1.6f));
@@ -474,7 +474,7 @@ bool AZvAGunship::TryFire()
 	}
 	else if (Weapon == EZvAWeapon::Gun25 || Weapon == EZvAWeapon::Gun20)
 	{
-		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0062f * Heating;
+		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0062f * Heating * (1 + .35f * G->Weather.Now.Heat);
 		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
 		if (G->Audio->Has(TEXT("gun25_loop"))) G->Audio->KeepLoop(TEXT("gun25_loop"), .6f, .1f, TEXT("gun25_tail"));
 		else if (Ammo[I] % 2 == 0) G->Sound(TEXT("gun25"), .5f, FMath::FRandRange(.95f, 1.05f));
@@ -586,7 +586,9 @@ void AZvAGunship::PlaceCamera(float Dt)
 	Flash *= FMath::Exp(-Dt * 1.6f);
 	Glare = FMath::FInterpTo(Glare, Flash, Dt, 4);
 	PP.bOverride_ColorContrast = true;
-	PP.ColorContrast = bEarly && bTh ? FVector4(.72, .72, .72, 1) : FVector4(1, 1, 1, 1);
+	// Warm ground or very thick fog leaves everything nearly the same grey on thermal.
+	const double Flat = (bEarly && bTh ? .72 : 1) * (bTh && !bExternal ? FMath::Lerp(.42, 1.0, (double)AZvAGameMode::Get(this)->Weather.See(true)) : 1);
+	PP.ColorContrast = FVector4(Flat, Flat, Flat, 1);
 	if (bScope) { PP.ColorSaturation = FVector4(0, 0, 0, 1); PP.ColorGain = FVector4(.75, 1.9, .70, 1) * (1 + Glare * .9); PP.ColorGain.W = 1; }
 	PP.bOverride_FilmGrainIntensity = true;
 	PP.FilmGrainIntensity = bExternal ? 0.f : bEarly || (bTube && Era == EZvAPlane::AC130E) ? 1.f : bTube ? .8f : bTh ? .45f : .12f;

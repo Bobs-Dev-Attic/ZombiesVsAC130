@@ -27,9 +27,14 @@ void AZvACombat::Fire(EZvAWeapon W, const FVector& Muzzle, const FVector& Aim, i
 		++Fired[(int32)W];
 		return;
 	}
-	const FVector V0 = ZvALaunchVelocity(Muzzle, Aim, S.Speed, ZvAGravity);
+	// The wind pushes evenly all the way down. The computer, if there is one, aims off for the steady part of it.
+	const FZvAWeather& Sky = AZvAGameMode::Get(this)->Weather;
+	const FVector Lead = Sky.Lead(W), Drift = Sky.Drift(W);
+	const double Flight = FMath::Max(FVector::Dist(Muzzle, Aim + Lead) / S.Speed, .05);
+	const FVector V0 = ZvALaunchVelocity(Muzzle, Aim + Lead, S.Speed, ZvAGravity);
 	const FVector V = FMath::VRandCone(V0.GetSafeNormal(), FMath::DegreesToRadians(S.SpreadDeg * AZvAGameMode::Get(this)->Gunship->Spread)) * V0.Size();
-	Shells.Add({Muzzle, V, W, 0, (float)(FVector::Dist(Muzzle, Aim) / S.Speed), Type});
+	Shells.Add_GetRef({Muzzle, V, W, 0, (float)Flight, Type}).Push = Drift * (2 / (Flight * Flight));
+	if (S.Punch != EZvAPunch::Small && (Drift + Lead).Size2D() > 1.3 * M) AZvAGameMode::Get(this)->Mission->OnDrifted();
 	++Fired[(int32)W];
 }
 
@@ -158,8 +163,8 @@ void AZvACombat::Tick(float Dt)
 		const FZvAWeaponSpec& Sp = ZvASpec(S.W);
 		const bool bGuided = Sp.Guide != EZvAGuide::None;
 		if (bGuided) Steer(S, Dt);
-		FVector B = A + S.V * Dt + (bGuided ? FVector::ZeroVector : FVector(0, 0, .5 * ZvAGravity * Dt * Dt));
-		if (!bGuided) S.V.Z += ZvAGravity * Dt;
+		FVector B = A + S.V * Dt + (bGuided ? FVector::ZeroVector : (FVector(0, 0, ZvAGravity) + S.Push) * .5 * Dt * Dt);
+		if (!bGuided) S.V += (FVector(0, 0, ZvAGravity) + S.Push) * Dt;
 		S.Age += Dt;
 		bool bHit = false;
 		FHitResult H;
