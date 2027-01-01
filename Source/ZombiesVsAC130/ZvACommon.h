@@ -74,7 +74,7 @@ bool ZvASoftBodies();
 
 /** Bag of flat-shaded triangles that becomes a static mesh. Winding is fixed up automatically. */
 /** Landscapes. A mission names the one it is flown over. */
-enum class EZvAPlace : uint8 { Town, Valley, Count };
+enum class EZvAPlace : uint8 { Town, Valley, Pass, Count };
 /** The one that is loaded. Set before the world is made. */
 EZvAPlace& ZvAPlace();
 

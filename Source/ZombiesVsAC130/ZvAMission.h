@@ -15,7 +15,7 @@ struct FZvALine
 
 enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
 
-enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Count };
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Count };
 
 /** What the menu, the briefing and the results say about a mission. */
 struct FZvAMissionDef
@@ -146,6 +146,9 @@ private:
 	void TickTown(float Dt);
 	void TickConvoy(float Dt);
 	void TickCrash(float Dt);
+	void TickPass(float Dt);
+	void Wake(int32 Group);
+	float RolledAt = -1; // when the trucks set off over the pass
 	bool bDone = false;
 	float Score = 0;
 	void Finish(float Main, float Health);

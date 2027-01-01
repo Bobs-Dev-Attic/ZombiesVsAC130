@@ -1,4 +1,5 @@
 #include "ZvATerrain.h"
+#include "ZvAAudio.h"
 #include "ZvAFx.h"
 #include "ZvAGameMode.h"
 #include "ZvAUnits.h"
@@ -18,11 +19,13 @@ static double Smooth(double A, double B, double V) { return FMath::SmoothStep(A,
 
 static bool InValley() { return ZvAPlace() == EZvAPlace::Valley; }
 /** How much wider than the town's stream the water is. */
-static double Broad() { return InValley() ? 3.5 : 1; }
+static bool InPass() { return ZvAPlace() == EZvAPlace::Pass; }
+static constexpr double Spring = 70 * M; // the stream in the pass starts here and runs south
+static double Broad() { return InValley() ? 3.5 : InPass() ? .55 : 1; }
 
 struct FLake { double X, Y, R; };
 static const FLake TownLakes[] = {{-345 * M, -300 * M, 92 * M}, {150 * M, 415 * M, 46 * M}, {330 * M, -230 * M, 58 * M}};
-static TArrayView<const FLake> Lakes() { return InValley() ? TArrayView<const FLake>() : MakeArrayView(TownLakes); }
+static TArrayView<const FLake> Lakes() { return InValley() || InPass() ? TArrayView<const FLake>() : MakeArrayView(TownLakes); }
 
 AZvATerrain::AZvATerrain()
 {
@@ -49,6 +52,16 @@ AZvATerrain::FCraterSpec AZvATerrain::CraterFor(EZvASurf S, EZvAWeapon W)
 /** Land before water is cut into it. Flat at the shelter and range, gentle in town, broken country outside. */
 double AZvATerrain::Raw(double X, double Y) const
 {
+	if (InPass())
+	{
+		// A road through a gap: it climbs to the middle from both ends, between walls with limestone towers on them.
+		const double D = FMath::Abs(X - PassX(Y)), Ay = FMath::Abs(Y), Floor = (34 + 30 * Smooth(70 * M, 300 * M, Ay)) * M;
+		const double Wall = Smooth(Floor, Floor + 95 * M, D), Ridge = 1 - FMath::Abs(Noise(X + 5000, Y * .8 + 2000, 170)) * 1.8;
+		double V = 30 * M * (1 - Smooth(0, 380 * M, Ay)) + Noise(X, Y, 70) * 1.6 * M * Smooth(7 * M, 20 * M, D);
+		V += Wall * ((46 + 34 * Ridge) * M + Noise(X, Y, 48) * 13 * M + Noise(X, Y, 21) * 5 * M);
+		V += Smooth(Floor + 60 * M, Floor + 130 * M, D) * Smooth(.10, .26, Noise(X + 900, Y - 1700, 74)) * 58 * M;
+		return V + Smooth(330 * M, 1400 * M, D) * (60 + 130 * Ridge) * M;
+	}
 	if (InValley())
 	{
 		// Flat by the river, then a mountain wall on each side, broken by side valleys.
@@ -70,13 +83,16 @@ double AZvATerrain::Raw(double X, double Y) const
 	return H * Smooth(108 * M, 165 * M, Rg);
 }
 
+double AZvATerrain::PassX(double Y) { return 32 * M * FMath::Sin(Y / (105 * M)); }
+
 double AZvATerrain::StreamX(double Y) const
 {
+	if (InPass()) return PassX(Y) + 23 * M;
 	if (InValley()) return 24 * M * FMath::Sin(Y / (105 * M));
 	return -160 * M + 11 * M * FMath::Sin(Y / (46 * M)) + Smooth(230 * M, 420 * M, FMath::Abs(Y)) * 46 * M * FMath::Sin(Y / (95 * M));
 }
 
-double AZvATerrain::StreamDistance(double X, double Y) const { return FMath::Abs(X - StreamX(Y)); }
+double AZvATerrain::StreamDistance(double X, double Y) const { return InPass() && Y < Spring ? 1e9 : FMath::Abs(X - StreamX(Y)); }
 
 double AZvATerrain::StreamLevel(double Y) const
 {
@@ -168,6 +184,7 @@ void AZvATerrain::Generate()
 	for (int32 j = 0; j < N; ++j)
 	{
 		const double Y = -Half + (j + .5) * Cell;
+		if (InPass() && Y < Spring) { StreamLvl[j] = 0; continue; }
 		StreamLvl[j] = Lvl = FMath::Min(Lvl, FMath::FloorToDouble((Raw(StreamX(Y), Y) - 2.0 * M) / (1.2 * M)) * 1.2 * M);
 	}
 	Base.SetNum((N + 1) * (N + 1));
@@ -187,10 +204,11 @@ void AZvATerrain::Generate()
 			WaterLvl[j * N + i] = L;
 			const double Slope = FVector2D(CoarseAt(X + Cell, Y) - CoarseAt(X - Cell, Y), CoarseAt(X, Y + Cell) - CoarseAt(X, Y - Cell)).Size() / (2 * Cell);
 			EZvASurf S = Noise(X, Y, 60) + Noise(X, Y, 19) * .4 > .02 ? EZvASurf::Grass : EZvASurf::Dirt;
-			if (InValley() ? H > 104 * M + Noise(X, Y, 50) * 30 * M : Y < -165 * M + Noise(X, Y, 90) * 60 * M) S = EZvASurf::Snow;
-			if (!InValley() && FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
+			if (InPass()) S = FMath::Abs(X - PassX(Y)) < 5 * M ? EZvASurf::Dirt : Noise(X, Y, 40) > .32 ? EZvASurf::Dirt : EZvASurf::Grass;
+			else if (InValley() ? H > 104 * M + Noise(X, Y, 50) * 30 * M : Y < -165 * M + Noise(X, Y, 90) * 60 * M) S = EZvASurf::Snow;
+			if (!InValley() && !InPass() && FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
 			if (L > NoWater && H < L + 1.0 * M) S = EZvASurf::Sand;
-			if (Slope > (InValley() ? .58 : .72)) S = EZvASurf::Rock;
+			if (Slope > (InValley() ? .58 : InPass() ? 1.05 : .72)) S = EZvASurf::Rock;
 			CellSurf[j * N + i] = (uint8)S;
 		}
 
@@ -225,11 +243,12 @@ FLinearColor AZvATerrain::SurfColor(EZvASurf S, int32 X, int32 Y) const
 	const float J = .9f + .2f * FMath::Frac(FMath::Sin(X * 12.9898f + Y * 78.233f) * 43758.547f);
 	switch (S)
 	{
-	case EZvASurf::Grass: return FLinearColor(.165f, .19f, .095f) * J;
+	case EZvASurf::Grass: if (InPass()) return FLinearColor(.062f, .100f, .040f) * J;
+		return FLinearColor(.165f, .19f, .095f) * J;
 	case EZvASurf::Sand: return FLinearColor(.40f, .33f, .22f) * J;
 	case EZvASurf::Rock: return FLinearColor(.215f, .20f, .185f) * J;
 	case EZvASurf::Snow: return FLinearColor(.62f, .66f, .72f) * (.95f + .05f * J);
-	default: return FLinearColor(.24f, .185f, .125f) * J;
+	default: return (InPass() ? FLinearColor(.205f, .108f, .062f) : FLinearColor(.24f, .185f, .125f)) * J;
 	}
 }
 
@@ -297,7 +316,7 @@ void AZvATerrain::BuildFar()
 		for (int32 j = 0; j < K; ++j)
 		{
 			const FVector A = P(i, j), B = P(i + 1, j), C = P(i + 1, j + 1), D = P(i, j + 1);
-			const EZvASurf Sf = (InValley() ? A.Z > 112 * M : A.Y < -170 * M || A.Z > 62 * M) ? EZvASurf::Snow : Noise(A.X, A.Y, 200) > 0 ? EZvASurf::Grass : EZvASurf::Dirt;
+			const EZvASurf Sf = (InPass() ? false : InValley() ? A.Z > 112 * M : A.Y < -170 * M || A.Z > 62 * M) ? EZvASurf::Snow : Noise(A.X, A.Y, 200) > 0 ? EZvASurf::Grass : EZvASurf::Dirt;
 			S.Tri(A, B, C, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2, j));
 			S.Tri(A, C, D, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2 + 1, j));
 		}
@@ -453,12 +472,31 @@ void AZvATerrain::BuildPlants()
 	UMaterialInterface* Inst = ZvAMaterial(TEXT("M_Inst"));
 	const FLinearColor W = FLinearColor::White;
 	FZvASoup S[4];
+	if (InPass())
+	{
+		// Jungle instead: a palm, and a tall tree with a spreading crown.
+		S[DeadTree].Frustum(FVector(0, 0, -50), FVector(70, 0, 620), 20, 12, 5, W);
+		for (int32 k = 0; k < 7; ++k)
+		{
+			const double A = k * 2 * UE_DOUBLE_PI / 7, Cs = FMath::Cos(A), Sn = FMath::Sin(A);
+			const FVector Top(70, 0, 620), Mid = Top + FVector(Cs * 170, Sn * 170, 60), Tip = Top + FVector(Cs * 330, Sn * 330, -90), Side(-Sn * 48, Cs * 48, -14), In = Top - FVector(0, 0, 900);
+			S[DeadTree].Quad(Top, Mid + Side, Tip, Mid - Side, In, W);
+			S[DeadTree].Quad(Top, Mid + Side, Tip, Mid - Side, Top + FVector(0, 0, 900), W);
+		}
+		S[Pine].Frustum(FVector(0, 0, -50), FVector(20, 10, 640), 34, 17, 5, W);
+		S[Pine].Ico(FVector(20, 10, 720), 270, 1, W, .25, 5);
+		S[Pine].Ico(FVector(190, 60, 620), 175, 1, W, .25, 8);
+		S[Pine].Ico(FVector(-150, -90, 600), 190, 1, W, .25, 3);
+	}
+	else
+	{
 	S[DeadTree].Frustum(FVector(0, 0, -50), FVector(0, 0, 620), 26, 9, 5, W);
 	S[DeadTree].Frustum(FVector(0, 0, 330), FVector(190, 40, 560), 11, 4, 4, W);
 	S[DeadTree].Frustum(FVector(0, 0, 420), FVector(-130, 110, 640), 10, 3, 4, W);
 	S[DeadTree].Frustum(FVector(0, 0, 260), FVector(-60, -170, 440), 10, 3, 4, W);
 	S[Pine].Frustum(FVector(0, 0, -50), FVector(0, 0, 200), 24, 20, 5, W);
 	for (int32 k = 0; k < 3; ++k) S[Pine].Frustum(FVector(0, 0, 150 + k * 190), FVector(0, 0, 470 + k * 190), 230 - k * 60, 8, 6, W);
+	}
 	S[Boulder].Ico(FVector::ZeroVector, 100, 1, W, .22, 4);
 	S[Bush].Ico(FVector(0, 0, 40), 80, 1, W, .3, 9);
 	S[Bush].Ico(FVector(70, 30, 25), 50, 0, W, .2, 3);
@@ -474,6 +512,7 @@ void AZvATerrain::Plant(int32 Kind, const FVector2D& P, double Scale)
 	T.Kind = Kind; T.Scale = Scale; T.Yaw = Rng.FRandRange(0.f, 360.f); T.State = 0; T.T = T.Delay = 0; T.Dir = FVector::ForwardVector;
 	T.Hp = Kind == Bush ? 8 : Kind == Boulder ? 220 : 55 * Scale;
 	T.Col = Kind == DeadTree ? FLinearColor(.17f, .125f, .095f) : Kind == Pine ? FLinearColor(.075f, .125f, .06f) : Kind == Boulder ? FLinearColor(.24f, .225f, .21f) : FLinearColor(.125f, .165f, .06f);
+	if (InPass()) T.Col = Kind == DeadTree ? FLinearColor(.10f, .17f, .05f) : Kind == Pine ? FLinearColor(.045f, .115f, .035f) : Kind == Bush ? FLinearColor(.07f, .15f, .035f) : T.Col;
 	if (S == EZvASurf::Snow && Kind != DeadTree) T.Col = FMath::Lerp(T.Col, FLinearColor(.55f, .6f, .66f), .45f);
 	T.Col *= Rng.FRandRange(.8f, 1.2f);
 	T.Inst = AddInst(PlantIsm[Kind], FTransform(FRotator(0, T.Yaw, 0), T.P, FVector(T.Scale)), T.Col, .2f);
@@ -517,7 +556,7 @@ void AZvATerrain::BlastPlants(const FVector& P, EZvAWeapon W)
 		else if (T.State == 0 && T.Kind <= Pine && S.Punch != EZvAPunch::Small && (T.Hp <= 0 || D < S.LethalRadius * 1.5))
 		{
 			// Too far to shatter: snapped at the root and thrown over, away from the blast.
-			T.State = 1;
+			T.State = 1; if (UZvAAudio* Au = AZvAGameMode::Get(this)->Audio) Au->PlaySparse(TEXT("tree_fall"), 1.5f, .35f, Rng.FRandRange(.85f, 1.15f), T.Delay);
 			T.T = 0;
 			T.Delay = D / S.ShockSpeed;
 			T.Dir = ((T.P - P).GetSafeNormal2D() + FMath::VRand() * .2).GetSafeNormal2D();

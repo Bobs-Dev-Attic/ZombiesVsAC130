@@ -204,7 +204,7 @@ void UZvAAudio::Init(UWorld* InWorld)
 	const double T0 = FPlatformTime::Seconds();
 	TArray<FName> Names;
 	Clips.GetKeys(Names);
-	Names.Append({TEXT("gun25_loop"), TEXT("gun25_tail")}); // recordings only; without them the gun is built from single shots
+	Names.Append({TEXT("gun25_loop"), TEXT("gun25_tail"), TEXT("jungle_night"), TEXT("river_flow"), TEXT("tree_fall")}); // recordings only; without them the gun is built from single shots
 	// Longest useful length of each one-shot. The rapid ones are short so they do not pile up.
 	static const TMap<FName, float> Longest = {
 		{TEXT("hit25"), .4f}, {TEXT("gun40"), .75f}, {TEXT("gun105"), 2.6f}, {TEXT("hit40"), 2.2f}, {TEXT("hit105"), 5.f}, {TEXT("gun25"), .25f}, {TEXT("gun25_tail"), 1.8f},
@@ -220,7 +220,7 @@ void UZvAAudio::Init(UWorld* InWorld)
 		FJob& J = Jobs[n];
 		if (!(J.bRead = FZvAClip::Load(J.Path, J.Clip))) return;
 		J.Clip.Tidy();
-		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine")) J.Clip.MakeLoop();
+		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow")) J.Clip.MakeLoop();
 		else J.Clip.Trim(Longest.FindRef(J.Name) > 0 ? Longest.FindRef(J.Name) : 5.f);
 	});
 	const float GunLevel = Clips[TEXT("gun25")][0].Punch();

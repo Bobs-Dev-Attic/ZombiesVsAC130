@@ -31,6 +31,8 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Escort the convoy through town"), TEXT("Clear the road ahead. When the column stops, break the roadblock with something heavier than bullets"), TEXT("CONVOY THROUGH"), TEXT("The column reached the highway"), EZvALook::Dusk},
 		{TEXT("Dustoff at midnight"), TEXT("North woods, night"), TEXT("A rescue helicopter is down in the woods with ten people around it. Hold the tree line in thermal until the next one can land."),
 			TEXT("Protect the crash site until rescue arrives"), TEXT("T changes the camera. People show hotter than the dead. Trees hide what is close"), TEXT("CREW RECOVERED"), TEXT("Everyone who could walk is aboard"), EZvALook::Night},
+		{TEXT("Over the top"), TEXT("Ho Chi Minh Trail, Laos, 1970, night"), TEXT("The dead own the Trail, and one mountain pass is the only way out for five trucks. Clear the road, then keep it clear while they drive over."),
+			TEXT("Clear the pass, then get the trucks over it"), TEXT("The crowds stand still until they are shot at. The relay at the top must not fall. T changes the camera"), TEXT("PASS OPEN"), TEXT("The trucks are down in the valley"), EZvALook::Moon, EZvAPlace::Pass},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
 }
@@ -42,7 +44,7 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven};
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
 	if (Pressed({EKeys::Down, EKeys::S, EKeys::MouseScrollDown, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down})) Choice = (Choice + 1) % NumMissions;
@@ -52,6 +54,7 @@ void AZvAMission::TickMenu()
 	// Not the mouse button: the click that gives the editor's game window focus would start training.
 	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
 	// Nothing has been damaged while the menu was up, so this world will do.
+	if (ZvAMissionDef(Choice).Land != ZvAPlace()) { G->Restart(Choice, 0); return; } // unless it is the wrong landscape
 	Index = Choice;
 	Go(Index > 0 ? EZvAPhase::Live : EZvAPhase::Intro);
 }
@@ -60,7 +63,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f};
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
 	for (int32 i = 0; i < N; ++i) G->Units->Spawn(T, G->WorldGen->FindOpen(FVector(X, Y, 0) * M, 0, Spread * M), 10, false, Goal);
@@ -395,6 +398,39 @@ void AZvAMission::StartSortie()
 		G->Gunship->SetSensor(EZvASensor::WhiteHot);
 		Say({TEXT("CRS_001"), TEXT("CRS_002"), TEXT("CRS_003")});
 		break;
+	case EZvAJob::Pass:
+	{
+		auto Trail = [](double Side, double Y) { return FVector(AZvATerrain::PassX(Y * M) + Side * M, Y * M, 0); };
+		RolledAt = -1;
+		AddSite(TEXT("RELAY"), World->Relay, 1);
+		World->SetGoal(2, Trail(0, 285), 10 * M);
+		U->TurnGoal = 1;
+		Orbit = Trail(0, 0);
+		G->Gunship->Climb = 150 * M;
+		G->Gunship->Tuck = 60 * M;
+		Guard(Sites[0].P, 11 * M, 4);
+		AddSquad(TEXT("HAMMER"), Trail(-9, 8), Trail(-8, 4), 1, 6);
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			Wk->AddNest(Trail(-9, s * 19), s * 90);
+			Wk->Line(EZvAWork::Bags, Trail(-26, s * 13), Trail(-14, s * 13));
+			Wk->Line(EZvAWork::Wire, Trail(-27, s * 34), Trail(-7, s * 34), 3);
+		}
+		// They stand about on the road until something wakes them.
+		const double Stand[3] = {-205, -92, 165};
+		for (int32 c = 0; c < 3; ++c) for (int32 i = 0; i < 17; ++i) U->Spawn(EZvAUnit::Zombie, World->FindOpen(Trail(0, Stand[c]), 0, 13 * M), 30 + c, true, 1);
+		// Burnt-out trucks nose to tail across the road
+		Rd->Roadblocks.Reset();
+		Roadblock[0].Reset();
+		Roadblock[1].Reset();
+		const double Ry = -128;
+		Rd->Clear(Trail(0, Ry), 12 * M);
+		for (int32 n = -1; n <= 1; ++n) Roadblock[0].Add(Rd->Park(EZvARide::ArmyTruck, FVector2D(Trail(n * 5.5, Ry + (n & 1) * 2.5)), 90 + n * 9, FLinearColor(.07f, .06f, .05f), .2f));
+		Rd->Roadblocks.Append(Roadblock[0]);
+		G->Gunship->SetSensor(EZvASensor::WhiteHot);
+		Say({TEXT("LAO_001"), TEXT("LAO_002"), TEXT("LAO_003"), TEXT("LAO_004"), TEXT("LAO_005"), TEXT("LAO_006")});
+		break;
+	}
 	default: break;
 	}
 	G->Gunship->SetOrbit(Orbit, true);
@@ -443,6 +479,7 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::Bridge: TickBridge(Dt); break;
 	case EZvAJob::Town: TickTown(Dt); break;
 	case EZvAJob::Convoy: TickConvoy(Dt); break;
+	case EZvAJob::Pass: TickPass(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -745,5 +782,88 @@ void AZvAMission::TickCrash(float Dt)
 		Finish((float)U->CiviliansSaved / (10 + Joined), 100);
 		Go(EZvAPhase::Debrief);
 		Say({U->CiviliansSaved >= 9 + Joined ? TEXT("CRS_090") : TEXT("CRS_091"), TEXT("MIS_092")});
+	}
+}
+
+/** A crowd that was standing about has noticed something. */
+void AZvAMission::Wake(int32 Group)
+{
+	for (AZvAUnits::FUnit& X : AZvAGameMode::Get(this)->Units->Units) if (X.Group == Group && X.State == AZvAUnits::EState::Hold) X.State = AZvAUnits::EState::Move;
+}
+
+void AZvAMission::TickPass(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvARides* Rd = G->Rides;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	constexpr float Patience = 85, Ends = 245;
+	if (G->Audio) { G->Audio->KeepLoop(TEXT("jungle_night"), .10f, 1.f); G->Audio->KeepLoop(TEXT("river_flow"), .05f, 1.f); }
+	auto Come = [&](EZvAUnit T, int32 N, double Y, double Spread, int32 Goal) { Wave(T, N, AZvATerrain::PassX(Y * M) / M, Y, Spread, Goal); };
+	int32 Standing = 0;
+	for (int32 c = 0; c < 3; ++c)
+	{
+		const int32 N = U->CountGroup(30 + c);
+		if (N > 0 && N < 17) Wake(30 + c);
+		Standing += N;
+	}
+	const bool bRolling = RolledAt >= 0;
+	if (!bRolling)
+	{
+		if (Called == 0 && LiveTime > 24) { Called = 1; Come(Z, 9, -Ends, 16, 1); }
+		if (Called == 1 && LiveTime > 52) { Called = 2; Say({TEXT("LAO_020")}); Come(Z, 10, Ends, 16, 1); Come(Rn, 4, -Ends, 12, 1); }
+		if ((Standing == 0 && LiveTime > 30) || LiveTime > Patience)
+		{
+			Say({Standing ? TEXT("LAO_011") : TEXT("LAO_010"), TEXT("LAO_012")});
+			for (int32 c = 0; c < 3; ++c) Wake(30 + c);
+			RolledAt = LiveTime;
+			Rd->StartConvoy(G->WorldGen->PassRoad(), {EZvARide::GunTruck, EZvARide::ArmyTruck, EZvARide::Fuel, EZvARide::ArmyTruck, EZvARide::GunTruck}, 62 * M);
+			Tracked = Rd->ConvoyCentre();
+		}
+	}
+	const double S = bRolling ? Rd->LeadAlong() / M : 0;
+	if (bRolling)
+	{
+		const FVector C = Rd->ConvoyCentre();
+		if (FVector::Dist2D(C, Tracked) > 12 * M && Rd->Trucks()) { Tracked = C; G->WorldGen->SetGoal(2, C, 10 * M, false); G->Gunship->Follow(FMath::Lerp(Sites[0].P, C, .6)); }
+		// By how far up the road the first truck has come, in metres.
+		const FEvent Events[] = {
+			{90,  [&] { Come(Z, 14, -Ends, 18, 1); }},
+			{150, [&] { Say({TEXT("LAO_021")}); Come(Z, 12, Ends + 10, 14, 2); Come(Rn, 6, Ends + 10, 12, 2); }},
+			{225, [&] { Say({TEXT("LAO_031")}); Come(Z, 16, -Ends, 18, 1); }},
+			{300, [&] { Say({TEXT("LAO_022")}); Come(Br, 2, -Ends, 10, 2); Come(Z, 12, -Ends, 18, 2); }},
+			{385, [&] { Say({TEXT("LAO_030")}); Come(Rn, 7, Ends, 14, 2); }},
+			{450, [&] { Say({TEXT("LAO_040"), TEXT("LAO_041")}); Come(Z, 30, Ends, 26, 1); Come(Br, 2, Ends - 10, 10, 1); }},
+			{530, [&] { Come(Z, 14, -Ends + 60, 18, 1); Come(Rn, 7, Ends, 14, 1); }},
+		};
+		const double Gone_ = Rd->Trucks() ? S : 1e9;
+		while (NextEvent < UE_ARRAY_COUNT(Events) && Gone_ >= Events[NextEvent].T) Events[NextEvent++].Do();
+		bDone = NextEvent >= UE_ARRAY_COUNT(Events);
+		if (Rd->bHeld) { if ((HeldFor += Dt) > 20 + HeldWaves * 10) { ++HeldWaves; Come(Z, 7 + HeldWaves * 2, -Ends, 16, 2); Bark(TEXT("CVY_023"), 20); } }
+		else { HeldFor = 0; HeldWaves = 0; }
+	}
+	FSite& Home = Sites[0];
+	if (Home.Hp < 50) Bark(TEXT("LAO_032"), 50);
+	const int32 Left = Rd->Trucks(), Safe = bRolling ? Left + Rd->Arrived : 5;
+	Progress = bRolling ? FString::Printf(TEXT("TRUCKS %d/5   NEED %d   ROUTE %.0f%%   RELAY %.0f%%%s"), Safe, ConvoyMinLeft, Left ? FMath::Min(100.0, 100 * S * M / FMath::Max(Rd->RoadLength(), 1.0)) : 100.0, Home.Hp, Rd->bHeld ? TEXT("   STOPPED: CLEAR THE ROADBLOCK") : TEXT(""))
+		: FString::Printf(TEXT("CLEAR THE PASS: %d LEFT   TRUCKS LEAVE IN %.0f   RELAY %.0f%%"), Standing, FMath::Max(Patience - LiveTime, 0.f), Home.Hp);
+	Markers.Add({Home.P + FVector(0, 0, 600), FString::Printf(TEXT("RELAY %.0f%%"), Home.Hp), Home.Hp < 40 ? Red : Green});
+	if (!bRolling)
+		for (int32 c = 0; c < 3; ++c)
+		{
+			FVector Sum = FVector::ZeroVector;
+			int32 N = 0;
+			for (const AZvAUnits::FUnit& X : U->Units) if (X.Group == 30 + c) { Sum += X.P; ++N; }
+			if (N) Markers.Add({Sum / N + FVector(0, 0, 300), FString::Printf(TEXT("CROWD %d"), N), Amber});
+		}
+	for (int32 B : Roadblock[0]) if (Rd->Integrity(B) >= .5f) Markers.Add({Rd->Where(B), TEXT("ROADBLOCK"), Rd->bHeld ? Red : Amber});
+	Results = {{TEXT("Trucks through"), FString::Printf(TEXT("%d of 5"), Rd->Arrived)}, {TEXT("Relay"), FString::Printf(TEXT("%.0f%%"), Home.Hp)}};
+	if (Home.Hp <= 0) Fail(TEXT("The relay was overrun"));
+	if (Safe < ConvoyMinLeft) Fail(TEXT("The trucks were lost"));
+	if (FailReason.IsEmpty() && bRolling && bDone && Left == 0 && (U->CountZombies() <= 8 || LiveTime > RolledAt + 175))
+	{
+		Finish(Rd->Arrived / 5.f, Home.Hp);
+		Go(EZvAPhase::Debrief);
+		Say({Rd->Arrived == 5 ? TEXT("LAO_090") : TEXT("LAO_091"), TEXT("LAO_092")});
 	}
 }
