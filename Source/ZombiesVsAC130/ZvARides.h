@@ -97,6 +97,7 @@ private:
 	struct FBump { int32 Id; FVector P; TWeakObjectPtr<UPrimitiveComponent> Other; };
 	FZvAInstances Boxes, Still;             // moving ones are drawn afresh every frame, standing ones only when they change
 	bool bStale = true;
+	float CoolIn = 0;
 	TArray<FBang> Bangs;                    // fuel tanks about to go
 	TArray<FBump> Bumps;
 	int32 NextLook = 0;

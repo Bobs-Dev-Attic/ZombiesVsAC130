@@ -181,6 +181,13 @@ void AZvAGameMode::TestHooks(float Dt)
 			Next = Clock + .5;
 		}
 	}
+	// -ZvALook=1 white hot, 2 black hot, 3 both by turns: holds the thermal view for pictures.
+	static const int32 Look = [] { int32 L = 0; FParse::Value(FCommandLine::Get(), TEXT("ZvALook="), L); return L; }();
+	if (Look && (int32)Mission->Phase > 0)
+	{
+		const EZvASensor Want = (Look == 3 ? FMath::FloorToInt32(Clock / 2) % 2 == 0 : Look == 1) ? EZvASensor::WhiteHot : EZvASensor::BlackHot;
+		if (Gunship->Sensor != Want) Gunship->SetSensor(Want);
+	}
 	// -ZvATalk: brings about the moments that the rarer crew lines are for.
 	static const bool bTalk = FParse::Param(FCommandLine::Get(), TEXT("ZvATalk"));
 	if (bTalk && Mission->Sites.Num())

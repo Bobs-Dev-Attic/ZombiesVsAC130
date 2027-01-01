@@ -494,7 +494,7 @@ void AZvAMission::Bot(float Dt)
 	if (Phase == EZvAPhase::Live || Phase == EZvAPhase::Thermal)
 	{
 		if (Phase == EZvAPhase::Thermal && S->Sensor == EZvASensor::Day && PhaseTime > 2) S->SetSensor(EZvASensor::WhiteHot);
-		if (Phase == EZvAPhase::Live && Index != (int32)EZvAJob::Crash && S->Sensor != EZvASensor::Day) S->SetSensor(EZvASensor::Day);
+		if (Phase == EZvAPhase::Live && Index != (int32)EZvAJob::Crash && S->Sensor != EZvASensor::Day && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook="))) S->SetSensor(EZvASensor::Day);
 		// Prefer zombies close to people, and lead them by the shell's flight time.
 		double Near = 1e12;
 		auto Close = [&](const FVector& P) { double D = FMath::Min(G->Units->NearestFriendly(P), 250.0 * M); for (const FSite& K : Sites) if (!K.bLost) D = FMath::Min(D, FMath::Max(FVector::Dist2D(P, K.P) - K.Radius, 0.0)); return D; };
