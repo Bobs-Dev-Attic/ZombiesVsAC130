@@ -258,7 +258,7 @@ void AZvAGameMode::TestHooks(float Dt)
 	}
 	// -ZvAFly=N: picks mission N in the menu and watches the whole opening flight.
 	static int32 Fly = [] { int32 N = -1; FParse::Value(FCommandLine::Get(), TEXT("ZvAFly="), N); return N; }();
-	if (Fly >= 0 && Clock > 2) { Mission->Choice = FMath::Min(Fly, AZvAMission::NumMissions - 1); WorldGen->SetLook(ZvAMissionDef(Fly).Look); Fly = -1; StartFlight(Mission->Choice, false); }
+	if (Fly >= 0 && Clock > 2) { Mission->Choice = FMath::Min(Fly, AZvAMission::NumMissions - 1); WorldGen->SetLook(ZvAMissionDef(Fly).Look); Weather.Load(Fly); Fly = -1; StartFlight(Mission->Choice, false); }
 	if (bDemo && Clock > 2) Demo(Dt);
 	const double Ms = FApp::GetDeltaTime() * 1000;
 	static double GameMs = 0, DrawMs = 0, GpuMs = 0;
@@ -418,6 +418,8 @@ void AZvAGameMode::Tick(float Dt)
 		UGameplayStatics::SetGlobalTimeDilation(this, FMath::Lerp(.25f, 1.f, Up));
 		bSlowed = Up < 1;
 	}
+	Weather.Tick(Dt, Mission->Phase == EZvAPhase::Title ? 0 : Mission->LiveTime);
+	WorldGen->SetAir(Weather.Now.Fog);
 	Audio->Tick(Dt);
 	TestHooks(Dt);
 }

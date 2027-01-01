@@ -331,7 +331,7 @@ void AZvAFx::TickFlares(float Dt)
 		if (F.Age < FallFor) { const double U = F.Age / FallFor; F.P = FMath::Lerp(F.From, F.Top, U) + FVector(0, 0, 25 * M * 4 * U * (1 - U) * .4); continue; }
 		if (!F.IsLit()) { Flares.RemoveAt(i); continue; }
 		if (!bWas) { AZvAGameMode* G = AZvAGameMode::Get(this); G->Sound(G->Audio->Has(TEXT("flare_pop")) ? TEXT("flare_pop") : TEXT("ignite"), .6f, 1.f, .3f); }
-		F.P += FVector(110, 45, -165) * Dt; // the wind takes it while it sinks
+		F.P += (AZvAGameMode::Get(this)->Weather.Air() * .5 + FVector(0, 0, -165)) * Dt; // the wind takes it while it sinks
 		// The lamp itself, and the canopy it hangs from, lit from below
 		Streak(F.P - FVector(0, 0, 70), F.P + FVector(0, 0, 70), 150, FLinearColor(1.f, .93f, .78f), 60);
 		Streak(F.P + FVector(-190, 0, 640), F.P + FVector(190, 0, 640), 330, FLinearColor(.8f, .76f, .66f), 1.2f);
@@ -383,14 +383,40 @@ void AZvAFx::Rumble(const FVector& P, float Size, const FLinearColor& Col)
 
 void AZvAFx::Flames(const FVector& P, float Size, int32 Count, float Seed)
 {
+	const FVector Blow = AZvAGameMode::Get(this)->Weather.Air();
+	const FQuat Bend = FQuat::FindBetweenNormals(FVector::UpVector, (FVector(0, 0, 1100) + Blow).GetSafeNormal()); // wind lays the flames over
 	for (int32 k = 0; k < Count; ++k)
 	{
 		// Each tongue keeps its place but licks up and dies back on its own beat.
 		const double S = Seed + k * 12.9898, A = S * 7.13, R = FMath::Frac(FMath::Sin(S) * 43758.5) * 150 * Size;
 		const double Beat = FMath::Frac(Clock * (1.1 + .5 * FMath::Frac(S * .37)) + S), Up = FMath::Sin(Beat * UE_DOUBLE_PI);
 		const double H = Size * (190 + 300 * FMath::Frac(S * .731)) * (.35 + .65 * Up) * (1.15 - R / (300 * Size)), Wd = Size * (72 + 60 * FMath::Frac(S * .519)) * (.55 + .45 * Up);
-		const FRotator Lean(6 + 9 * FMath::Sin(Clock * 3.1 + S), A * 57 + Clock * 70, 8 * FMath::Sin(Clock * 4.3 + S * 2));
+		const FQuat Lean = Bend * FRotator(6 + 9 * FMath::Sin(Clock * 3.1 + S), A * 57 + Clock * 70, 8 * FMath::Sin(Clock * 4.3 + S * 2)).Quaternion();
 		FlameInst.Add(FTransform(Lean, P + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, -8), FVector(Wd, Wd, H) / 100), FLinearColor(1, 1, 1), 1, 3.2f + 1.2f * (float)Up);
+	}
+}
+
+void AZvAFx::TickAir(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	if (!G->Gunship || !G->WorldGen->Terrain) return;
+	const FVector Air = G->Weather.Air();
+	const double Speed = Air.Size2D();
+	auto Spot = [&](double R) { FVector P = G->Gunship->Aim + FVector(Rnd(-1, 1), Rnd(-1, 1), 0) * R; P.Z = G->WorldGen->HeightAt(P.X, P.Y); return P; };
+	if (Speed > 4.5 * M && (NextGrit -= Dt) <= 0)
+	{
+		NextGrit = (float)FMath::Clamp(900 / Speed * .25, .09, .5);
+		const FVector P = Spot(75 * M);
+		if (G->WorldGen->Terrain->WaterAt(P.X, P.Y) <= AZvATerrain::NoWater)
+		{
+			Puff(P + FVector(0, 0, 40), Air * .45 + FVector(0, 0, 30), 12, Rnd(50, 105), Rnd(1.6f, 2.6f), Dirt * .8f, Dirt * .7f, 0, .22f, 0, 0);
+			if (Parts.Num()) { Last().Shape = FVector(1.9, .8, .45); Last().Q = FRotator(0, G->Weather.Now.Yaw, 0).Quaternion(); Last().Spin = FVector::ZeroVector; }
+		}
+	}
+	if (const float Warm = G->Weather.Now.Heat; Warm > .45f && (NextShimmer -= Dt) <= 0)
+	{
+		NextShimmer = .45f;
+		Haze(Spot(55 * M) + FVector(0, 0, 250), Air * .3 + FVector(0, 0, 130), 350, 900, 2.6f, .55f * Warm);
 	}
 }
 
@@ -403,6 +429,8 @@ void AZvAFx::Tick(float Dt)
 	AZvAGameMode* Game = AZvAGameMode::Get(this);
 	FlameInst.Begin();
 	HazeInst.Begin();
+	const FVector Air = Game->Weather.Air();
+	TickAir(Dt);
 	TickFlares(Dt);
 	for (int32 i = Fires.Num() - 1; i >= 0; --i)
 	{
@@ -416,9 +444,9 @@ void AZvAFx::Tick(float Dt)
 		{
 			F.Next = .21f;
 			const FVector O = F.P + FVector(Rnd(-90, 90), Rnd(-90, 90), 390) * Sz;
-			Puff(O, FVector(130, 55, Rnd(380, 560)), 32 * Sz, Rnd(120, 215) * Sz, Rnd(2.6f, 4.4f), Soot, Smoke, 0, .5f, .22f, 0);
+			Puff(O, FVector(0, 0, Rnd(380, 560)), 32 * Sz, Rnd(120, 215) * Sz, Rnd(2.6f, 4.4f), Soot, Smoke, 0, .5f, .22f, 0);
 			if (Parts.Num()) { Last().Under = Flame; Last().UnderGlow = 1.3f; Last().Swirl = 170 * Sz; Last().Turn = (float)Clock * 2.4f + F.Seed; }
-			if (FMath::FRand() < .5f) { Chunk(F.P + FVector(Rnd(-80, 80), Rnd(-80, 80), 120) * Sz, FVector(90, 40, Rnd(250, 600)) + FMath::VRand() * 120, FVector(Rnd(5, 9)), Rnd(.8f, 1.8f), Flame, 7, false); if (Parts.Num()) { Last().Grav = 60; Last().Drag = .6f; } }
+			if (FMath::FRand() < .5f) { Chunk(F.P + FVector(Rnd(-80, 80), Rnd(-80, 80), 120) * Sz, FVector(0, 0, Rnd(250, 600)) + FMath::VRand() * 120, FVector(Rnd(5, 9)), Rnd(.8f, 1.8f), Flame, 7, false); if (Parts.Num()) { Last().Grav = 60; Last().Drag = .6f; } }
 		}
 		if ((F.Bite -= Dt) <= 0)
 		{
@@ -448,7 +476,7 @@ void AZvAFx::Tick(float Dt)
 			// Emitting round a slow circle makes the thread of smoke twist as it rises.
 			S.Next = .34f;
 			const float T = (float)Clock * 1.5f + S.Seed;
-			Puff(S.P + FVector(FMath::Cos(T), FMath::Sin(T), 0) * 45 * S.Size + FVector(0, 0, 20), FVector(70, 30, Rnd(190, 260)), 20 * S.Size, Rnd(85, 150) * S.Size * (.6f + .4f * Env), Rnd(3.6f, 5.4f), FLinearColor(.12f, .115f, .11f), FLinearColor(.27f, .26f, .25f), 0, .36f, .12f, 0);
+			Puff(S.P + FVector(FMath::Cos(T), FMath::Sin(T), 0) * 45 * S.Size + FVector(0, 0, 20), FVector(0, 0, Rnd(190, 260)), 20 * S.Size, Rnd(85, 150) * S.Size * (.6f + .4f * Env), Rnd(3.6f, 5.4f), FLinearColor(.12f, .115f, .11f), FLinearColor(.27f, .26f, .25f), 0, .36f, .12f, 0);
 			if (Parts.Num()) { Last().Swirl = 130 * S.Size; Last().Turn = T; Last().Under = Ember * .5f; Last().UnderGlow = .8f * Env; }
 		}
 		for (int32 k = 0; k < 4; ++k) // embers breathing in the ash
@@ -478,6 +506,9 @@ void AZvAFx::Tick(float Dt)
 		if ((X.Age += Dt) >= X.Life) { Parts.RemoveAtSwap(i, EAllowShrinking::No); continue; }
 		X.V.Z += X.Grav * (X.Grav < -500 ? FZvAFun::Now().Gravity() : 1.f) * Dt;
 		X.V *= FMath::Exp(-X.Drag * Dt);
+		// Smoke and dust go with the wind once they have slowed down. Light scraps are carried a little.
+		if (!X.bCube && X.Grav > -100) (X.bRing ? X.Hub : X.P) += Air * (.75 * FMath::Min(X.Age / 1.3f, 1.f) * Dt);
+		else if (X.bCube && !X.bLanded && X.Mass < 1.5f) X.V += Air * (.3 * Dt);
 		if (X.Mass > 0 && !X.bLanded && X.Age > .04f) World->Collide(X.P, X.V, Dt, X.Mass, X.Shape * 100, X.Q, (EZvAMat)X.Mat);
 		if (X.bLimb && !X.bLanded && X.Age > .04f)
 		{

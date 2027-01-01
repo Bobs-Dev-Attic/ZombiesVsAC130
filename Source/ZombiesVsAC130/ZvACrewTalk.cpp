@@ -137,3 +137,25 @@ void AZvAMission::TickCrewTalk(float Dt)
 	if (Now_ - LastMovers < 22) return;
 	if (Chat({Call[B]}, 30)) { LastMovers = Now_; if ((Movers++ & 1) == 0) Talk({Movers & 2 ? TEXT("CTK_024") : TEXT("CTK_025")}, 5); }
 }
+
+/** What the crew says about the weather. */
+void AZvAMission::TickWeather()
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	FZvAWeather& Sky = G->Weather;
+	AZvAGunship* S = G->Gunship;
+	if (Index == 0) return;
+	if (Sky.Cast.Changes.IsValidIndex(Sky.Called) && LiveTime > Sky.Cast.Changes[Sky.Called].At - 15) Say({Sky.Cast.Changes[Sky.Called++].Call});
+	if (!bWindTold && LiveTime > 34 && Sky.Now.Wind >= 4.5f)
+		bWindTold = Call(Sky.Help >= 1 ? TEXT("WTH_010") : Sky.Help > 0 ? TEXT("WTH_011") : TEXT("WTH_012"), 9999, 8);
+	if (LiveTime > 24 && S->Era == EZvAPlane::Pick)
+	{
+		const bool bTh = S->Sensor != EZvASensor::Day;
+		const float Mine = Sky.See(bTh), Other = Sky.See(!bTh);
+		if (Mine < .6f && Other > Mine + .2f) Call(bTh ? TEXT("WTH_031") : TEXT("WTH_030"), 60);
+	}
+	if (Sky.IsGusting() && Sky.Now.Wind * Sky.Now.Gusts > 4) Call(TEXT("WTH_020"), 55, 2);
+	// The fog has thinned enough to go back to the day camera.
+	if (Sky.Cast.From.Fog > .5f && Sky.Now.Fog < .46f) Call(TEXT("WTH_032"), 9999, 6);
+	if (bDrifted) { bDrifted = false; Call(TEXT("WTH_021"), 50, 3); }
+}

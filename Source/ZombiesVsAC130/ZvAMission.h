@@ -1,6 +1,7 @@
 #pragma once
 #include "GameFramework/Actor.h"
 #include "ZvACommon.h"
+#include "ZvAWeather.h"
 #include "ZvAUnits.h"
 #include "ZvAWorld.h"
 #include "ZvAMission.generated.h"
@@ -33,6 +34,8 @@ class AZvAMission : public AActor
 {
 	GENERATED_BODY()
 public:
+	/** A big shell was fired that the wind will carry well off the mark. */
+	void OnDrifted() { bDrifted = true; }
 	struct FMarker { FVector P; FString Label; FLinearColor Col; };
 
 	AZvAMission();
@@ -63,7 +66,8 @@ public:
 	int32 Index = 0;  // mission being flown
 	int32 Choice = 0; // line picked in the menu
 	static constexpr int32 NumMissions = (int32)EZvAJob::Count;
-	FString Best[NumMissions], BestFun[NumMissions]; // grades earned so far, and those earned in fun mode
+	FString Tops[6][NumMissions]; // best grades so far: planned, random and clear weather, then the same three in fun mode
+	static int32 TopSet(bool bFun, int32 Sky) { return Sky + (bFun ? 3 : 0); }
 	bool bPickGhost = false;   // aircraft picked in the menu
 	void PickAircraft(bool bGhost);
 	/** Middle of a mission's ground. Also sets the gunship's height for it. */
@@ -108,6 +112,8 @@ private:
 
 	void Say(std::initializer_list<const TCHAR*> Ids);
 	void Bark(const TCHAR* Id, float Cooldown);
+	void TickWeather();
+	bool bDrifted = false, bWindTold = false;
 	bool Quiet() const { return !bTalking && Queue.IsEmpty() && Chatter.IsEmpty(); }
 	// Crew talk, in ZvACrewTalk.cpp
 	struct FRemark { FName Id; double Until; bool bReply = false; }; // a reply goes unsaid if what it answers did

@@ -237,6 +237,7 @@ void AZvAFlight::Begin(int32 InMission, bool bFromSpace)
 	const EZvALook Look = ZvAMissionDef(Mission).Look;
 	G->Mission->Choice = Mission;
 	G->Mission->Dress();
+	G->Weather.Load(Mission);
 	G->WorldGen->SetLook(Look == EZvALook::Night ? EZvALook::Moon : Look); // or the aircraft would hardly show. The mission sets its own again
 	Cam = GetWorld()->SpawnActor<ACameraActor>();
 	Cam->GetCameraComponent()->SetConstraintAspectRatio(false);

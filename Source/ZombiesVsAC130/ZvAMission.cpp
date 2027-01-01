@@ -20,7 +20,11 @@ static const FVector RangeC(AZvAWorld::RangeX, 0, 0);
 static const FLinearColor Amber(1.f, .72f, .2f), Red(1.f, .25f, .18f), Green(.35f, 1.f, .5f);
 
 static FString ProgressFile() { return FZvAStore::Path(TEXT("ZvAProgress.txt")); }
-static FString GradeKey(int32 Mission) { return FString::Printf(TEXT("Mission%d"), Mission); }
+static FString GradeKey(int32 Set, int32 Mission)
+{
+	static const TCHAR* const Names[] = {TEXT(""), TEXT("Random"), TEXT("Clear"), TEXT("Fun"), TEXT("FunRandom"), TEXT("FunClear")};
+	return FString::Printf(TEXT("%sMission%d"), Names[Set], Mission);
+}
 
 AZvAMission::AZvAMission() { PrimaryActorTick.bCanEverTick = true; }
 
@@ -74,7 +78,7 @@ void AZvAMission::Setup(int32 InMission, int32 StartPhase, bool bInBot)
 {
 	Index = Choice = FMath::Clamp(InMission, 0, NumMissions - 1);
 	const TMap<FString, FString> Kept = FZvAStore::Load(ProgressFile());
-	for (int32 i = 0; i < NumMissions; ++i) { Best[i] = Kept.FindRef(GradeKey(i)); BestFun[i] = Kept.FindRef(TEXT("Fun") + GradeKey(i)); }
+	for (int32 s = 0; s < 6; ++s) for (int32 i = 0; i < NumMissions; ++i) Tops[s][i] = Kept.FindRef(GradeKey(s, i));
 	bBot = bInBot;
 	// -ZvAPlane=0/1 forces an aircraft. The last pick also lives here, because every mission reloads the map.
 	static int32 Picked = -1;
@@ -84,7 +88,7 @@ void AZvAMission::Setup(int32 InMission, int32 StartPhase, bool bInBot)
 	FZvAHangar& Hangar = FZvAHangar::Get();
 	Hangar.bGhost = bPickGhost = Plane > 0;
 	// Grades from before there was a hangar count towards it.
-	if (!Hangar.bFound && !FZvAOptions::IsTest()) { for (const FString& Was : Best) Hangar.Points += FZvAHangar::Worth(Was, TEXT("")); Hangar.bFound = true; Hangar.Save(); }
+	if (!Hangar.bFound && !FZvAOptions::IsTest()) { for (const FString& Was : Tops[0]) Hangar.Points += FZvAHangar::Worth(Was, TEXT("")); Hangar.bFound = true; Hangar.Save(); }
 	FString Error;
 	TArray<FZvALine> All;
 	if (!LoadSheets(All, Error)) UE_LOG(LogZvA, Error, TEXT("Voice sheets: %s"), *Error);
@@ -338,10 +342,14 @@ void AZvAMission::SaveGrade()
 {
 	auto Rank = [](const FString& S) { int32 I = -1; FString(TEXT("CBAS")).FindChar(S.IsEmpty() ? TEXT('?') : S[0], I); return I; };
 	const bool bFun = FZvAFun::Now().bOn;
-	FString& Top = (bFun ? BestFun : Best)[Index];
+	const int32 Set = Index > 0 ? TopSet(bFun, AZvAGameMode::Get(this)->Weather.Flown) : bFun ? 3 : 0;
+	FString& Top = Tops[Set][Index];
 	if (!bFun)
 	{
-		const int32 Won = FZvAHangar::Worth(Grade, Top);
+		// The same mission pays once, whatever the weather was.
+		FString Had;
+		for (int32 s = 0; s < 3; ++s) if (Rank(Tops[s][Index]) > Rank(Had)) Had = Tops[s][Index];
+		const int32 Won = FZvAHangar::Worth(Grade, Had);
 		FZvAHangar::Get().Points += Won;
 		FZvAHangar::Get().Save();
 		Results.Add({TEXT("Hangar points"), FString::Printf(TEXT("+%d"), Won)});
@@ -349,7 +357,7 @@ void AZvAMission::SaveGrade()
 	if (FZvAOptions::IsTest() || Rank(Grade) <= Rank(Top)) return;
 	Top = Grade;
 	TMap<FString, FString> Kept = FZvAStore::Load(ProgressFile());
-	Kept.Add((bFun ? TEXT("Fun") : TEXT("")) + GradeKey(Index), Grade);
+	Kept.Add(GradeKey(Set, Index), Grade);
 	FZvAStore::Save(ProgressFile(), Kept);
 }
 
@@ -513,7 +521,7 @@ void AZvAMission::Tick(float Dt)
 		if (Left == 0 || Step == 100) Next(TEXT("TRN_052"));
 		break;
 	}
-	case EZvAPhase::Live: if (Index > 0) TickSortie(Dt); else TickLive(Dt); if (Phase == EZvAPhase::Live) TickCrewTalk(Dt); break;
+	case EZvAPhase::Live: if (Index > 0) TickSortie(Dt); else TickLive(Dt); if (Phase == EZvAPhase::Live) { TickCrewTalk(Dt); TickWeather(); } break;
 	case EZvAPhase::Debrief:
 	case EZvAPhase::Failed:
 		if (PhaseTime < 1) break;
@@ -544,15 +552,19 @@ void AZvAMission::Bot(float Dt)
 	if (Phase == EZvAPhase::Live || Phase == EZvAPhase::Thermal)
 	{
 		if (Phase == EZvAPhase::Thermal && S->Sensor == EZvASensor::Day && PhaseTime > 2) S->SetSensor(EZvASensor::WhiteHot);
-		if (Phase == EZvAPhase::Live && Index < (int32)EZvAJob::Crash && S->Sensor != EZvASensor::Day && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook="))) S->SetSensor(EZvASensor::Day);
+		if (Phase == EZvAPhase::Live && Index == 0 && S->Sensor != EZvASensor::Day && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook="))) S->SetSensor(EZvASensor::Day);
 		if (Index == (int32)EZvAJob::Pass) { const EZvASensor Use = FMath::Fmod(LiveTime, 60.f) < 30 ? EZvASensor::Day : EZvASensor::WhiteHot; if (S->Sensor != Use) S->SetSensor(Use); }
+		// Takes the camera that sees best, if it has the choice.
+		if (!S->bOld && S->Era == EZvAPlane::Pick && Phase == EZvAPhase::Live && Index > 0 && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook=")))
+			if (const EZvASensor Use = G->Weather.See(true) > G->Weather.See(false) + .2f ? EZvASensor::WhiteHot : EZvASensor::Day; Index < (int32)EZvAJob::Crash || Index == (int32)EZvAJob::London) if (S->Sensor != Use) S->SetSensor(Use);
+		const float Sight = FMath::Max(.45f, G->Weather.See(S->Sensor != EZvASensor::Day));
 		// Prefer zombies close to people, and lead them by the shell's flight time.
 		double Near = 1e12;
 		const EZvAWeapon Light = S->Load[0];
 		auto Close = [&](const FVector& P) { double D = FMath::Min(G->Units->NearestFriendly(P), 250.0 * M); for (const FSite& K : Sites) if (!K.bLost) D = FMath::Min(D, FMath::Max(FVector::Dist2D(P, K.P) - K.Radius, 0.0)); return D; };
 		for (const AZvAUnits::FUnit& U : G->Units->Units)
 		{
-			if (!U.IsZombie() || FVector::Dist2D(U.P, S->Aim) > (Index == (int32)EZvAJob::Pass ? 420 : 290) * M) continue;
+			if (!U.IsZombie() || FVector::Dist2D(U.P, S->Aim) > (Index == (int32)EZvAJob::Pass ? 420 : 290) * M * Sight) continue;
 			const double D = Close(U.P) + FVector::Dist2D(U.P, S->Aim) * .35;
 			if (D < Near) { Near = D; T = U.P + U.V * .5; bGot = true; }
 		}
@@ -609,6 +621,8 @@ void AZvAMission::Bot(float Dt)
 			const bool bHeavy = S->Load.Contains(EZvAWeapon::Gun105) && S->Ammo[(int32)EZvAWeapon::Gun105] > 0;
 			if (RoadStep == ESpan::Drop && (!bGot || Near > 12 * M)) { T = FVector(0, 0, 0); W = bHeavy ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }
 		}
+		// Sees no further than a person could through fog or over hot ground, and allows for most of a steady wind, as a person would after a few rounds.
+		if (bGot) T -= G->Weather.LeftSteady(W) * .7;
 		// A person is never dead on, and drifts round the target.
 		if (bGot && BotSlop() > 0) { const double Sw = LiveTime * 1.3; T += FVector(FMath::Sin(Sw) + .5 * FMath::Sin(Sw * 2.7), FMath::Cos(Sw * .8) + .5 * FMath::Cos(Sw * 2.1), 0) * BotSlop() * M; }
 		// -ZvAHoles: a careless gunner, to check that a wrecked runway loses the mission

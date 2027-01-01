@@ -2,6 +2,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "ZvAOptions.h"
+#include "ZvAWeather.h"
 #include "ZvAGameMode.generated.h"
 
 class AZvAWorld; class AZvAFx; class AZvAUnits; class AZvACombat; class AZvAGunship; class AZvAMission; class AZvARides; class AZvAWorks; class UZvAAudio; class AZvAFlight;
@@ -41,6 +42,7 @@ public:
 	UPROPERTY() TObjectPtr<AZvAMission> Mission;
 	UPROPERTY() TObjectPtr<UZvAAudio> Audio;
 	UPROPERTY() TObjectPtr<AZvAFlight> Flight; // only while the opening flight plays
+	FZvAWeather Weather;
 	bool bReady = false;
 	/** One big shell took out a crowd. Slows time for a moment when fun mode asks for it. */
 	void BigHit();

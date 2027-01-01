@@ -84,7 +84,10 @@ About 20 lines (forecast, changes, wind calls, lost sight and found again) and 7
 
 ## Order to build
 
-1. **Wind and sight.** One weather state, wind on shells, smoke and debris, the screen line, the computer's help by year, and a tested fog and heat model for both cameras.
+1. **Wind and sight. Built.** One weather state, wind on shells, smoke and debris, the screen line, the computer's help by year, and a tested fog and heat model for both cameras.
+   - Flown now: Mercy has dawn fog that lifts, Stonewater and the crash site get a strong wind part way, Three Lights has hot ground that blinds thermal, Laos and Salines have a fresh wind, Panama has river mist, and London's fog opens as the wind rises.
+   - Gusts show in smoke, flames, flares and dust running along the ground about a second before shells feel them. Trees do not sway yet.
+   - Left for later: the wind lesson in training and the strong wind sound.
 2. **Rain, storm and lightning**, with mud and dying fires. First used in the delta.
 3. **Low cloud** and the lower orbit. First used in Laos.
 4. **Snow and cold**, with river ice. Built together with Moscow.

@@ -249,14 +249,15 @@ void AZvAWorld::SetLook(EZvALook L)
 		/* Noon     */ {FRotator(-62, 150, 0), 3.0f, {1.f, .95f, .86f}, .004f, {.45f, .47f, .48f}, {.74f, .74f, .68f}, {.22f, .38f, .60f}, .8f},
 		/* Night    */ {FRotator(-42, -120, 0), .28f, {.55f, .70f, 1.f}, .006f, {.018f, .026f, .045f}, {.045f, .06f, .10f}, {.008f, .013f, .03f}, .9f},
 		/* Moon     */ {FRotator(-58, -140, 0), .95f, {.58f, .72f, 1.f}, .005f, {.03f, .045f, .075f}, {.08f, .11f, .18f}, {.018f, .03f, .065f}, 2.6f},
-		/* Mist     */ {FRotator(-58, -140, 0), .85f, {.66f, .76f, .95f}, .040f, {.115f, .130f, .145f}, {.13f, .145f, .16f}, {.03f, .04f, .06f}, 2.9f},
+		/* Mist     */ {FRotator(-58, -140, 0), .85f, {.66f, .76f, .95f}, .006f, {.115f, .130f, .145f}, {.13f, .145f, .16f}, {.03f, .04f, .06f}, 2.9f},
 	};
 	const FLook& K = Looks[(int32)L];
 	Sun->SetWorldRotation(K.Sun);
 	Sun->SetIntensity(K.Power);
 	Sun->SetLightColor(K.SunCol);
-	Fog->SetFogDensity(K.Fog);
-	Fog->SetStartDistance(L == EZvALook::Mist ? 12000.f : 30000.f); // fog between the aircraft and the ground, not only on the horizon
+	LookFog = K.Fog;
+	AirFog = -1;
+	SetAir(0);
 	Fog->SetFogInscatteringColor(K.FogCol);
 	FZvASoup Sky;
 	Sky.Ico(FVector::ZeroVector, 9000 * M, 3, FLinearColor::White);
@@ -274,6 +275,14 @@ void AZvAWorld::HideSky(bool bHide)
 {
 	Fog->SetVisibility(!bHide);
 	Dome->SetVisibility(!bHide);
+}
+
+void AZvAWorld::SetAir(float Thick)
+{
+	if (!Fog || FMath::Abs(Thick - AirFog) < .004f) return;
+	AirFog = Thick;
+	Fog->SetFogDensity(LookFog + .15f * FMath::Pow(Thick, 1.5f));
+	Fog->SetStartDistance(FMath::Lerp(30000.f, 12000.f, FMath::Min(1.f, Thick * 2)));
 }
 
 void AZvAWorld::SetSensorLook(bool bThermal)

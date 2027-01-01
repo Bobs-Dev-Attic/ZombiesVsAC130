@@ -1,0 +1,135 @@
+#include "ZvAWeather.h"
+#include "ZvAMission.h"
+#include "ZvAOptions.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+int32 FZvAWeather::Dice = 0;
+
+const FZvAWeather::FForecast& FZvAWeather::Plan(int32 I)
+{
+	// Wind in m/s, the way it blows, gusts, fog, heat. Chosen for the game, not a record of any real day.
+	static const FForecast P[] = {
+		/* Training    */ {{1.4f, 23, 0, 0, 0}, {}},
+		/* Mercy       */ {{2, 60, .3f, .38f, 0}, {{85, {3, 60, .4f, .10f, 0}, TEXT("WTH_002")}}},
+		/* Stonewater  */ {{5, 15, .7f, 0, 0}, {{70, {9, 30, .9f, .08f, 0}, TEXT("WTH_001")}}},
+		/* Three lights*/ {{3, 200, .5f, 0, .8f}, {}},
+		/* Long haul   */ {{4, 160, .6f, 0, .4f}, {}},
+		/* Crash site  */ {{4, 110, .6f, .12f, 0}, {{80, {8, 130, .9f, .05f, 0}, TEXT("WTH_001")}}},
+		/* Laos        */ {{6, 70, .5f, .10f, .1f}, {}},
+		/* Delta       */ {{3, 40, .3f, .15f, .2f}, {}},
+		/* Salines     */ {{7, 250, .4f, 0, .2f}, {{120, {4, 250, .3f, 0, .3f}, TEXT("WTH_004")}}},
+		/* An Loc      */ {{3, 130, .4f, .08f, .4f}, {}},
+		/* Pacora      */ {{2.5f, 290, .3f, .25f, .2f}, {}},
+		/* London      */ {{2, 75, .3f, .68f, 0}, {{125, {7, 75, .8f, .42f, 0}, TEXT("WTH_002")}}},
+	};
+	static_assert(UE_ARRAY_COUNT(P) == AZvAMission::NumMissions);
+	return P[FMath::Clamp(I, 0, AZvAMission::NumMissions - 1)];
+}
+
+FZvAWeather::FForecast FZvAWeather::Roll(int32 I, int32 Seed)
+{
+	if (I <= 0) return Plan(0);
+	const FZvAMissionDef& D = ZvAMissionDef(I);
+	const bool bDark = D.Look == EZvALook::Night || D.Look == EZvALook::Moon || D.Look == EZvALook::Mist;
+	const bool bTropics = D.Land == EZvAPlace::Delta || D.Land == EZvAPlace::Pass || D.Land == EZvAPlace::Island || D.Land == EZvAPlace::AnLoc || D.Land == EZvAPlace::Panama;
+	FRandomStream R(HashCombine(GetTypeHash(Seed * 7919 + I), 0x9E3779B9)); // small seeds alone give a low first roll every time
+	R.FRand();
+	auto Any = [&](float Windy)
+	{
+		FZvASky S;
+		S.Wind = FMath::Lerp(1.5f, Windy, FMath::Square(R.FRand()));
+		S.Yaw = R.FRandRange(0.f, 360.f);
+		S.Gusts = R.FRandRange(.2f, 1.f);
+		// Wind and fog do not go together, and fog does not lie on hot ground.
+		if (S.Wind < 5 && R.FRand() < .45f) S.Fog = R.FRandRange(.15f, D.Plane == EZvAPlane::Pick ? .7f : .32f); // older cameras cannot see through thick fog
+		else if (R.FRand() < .5f) S.Heat = R.FRandRange(.1f, bDark ? .4f : D.Land == EZvAPlace::London ? .3f : bTropics || D.Look == EZvALook::Noon ? .9f : .5f);
+		return S;
+	};
+	FForecast F;
+	F.From = Any(11);
+	if (R.FRand() < .7f)
+	{
+		FZvASky To = Any(11);
+		To.Yaw = F.From.Yaw + R.FRandRange(-50.f, 50.f);
+		const TCHAR* Call = To.Fog > F.From.Fog + .2f ? TEXT("WTH_003") : F.From.Fog > To.Fog + .2f ? TEXT("WTH_002") : To.Wind > F.From.Wind + 2 ? TEXT("WTH_001") : F.From.Wind > To.Wind + 2 ? TEXT("WTH_004") : nullptr;
+		if (Call) F.Changes.Add({(float)R.FRandRange(60.f, 120.f), To, Call});
+	}
+	return F;
+}
+
+float FZvAWeather::Drift10(EZvAWeapon W)
+{
+	if (ZvASpec(W).Guide != EZvAGuide::None) return 0;
+	switch (W)
+	{
+	case EZvAWeapon::Mini: return 3;
+	case EZvAWeapon::Gun40: return 2.5f;
+	case EZvAWeapon::Gun105: return 4;
+	case EZvAWeapon::Flare: return 0; // it hangs in the wind afterwards
+	default: return 1.5f;
+	}
+}
+
+float FZvAWeather::ComputerHelp(EZvAPlane P) { return P == EZvAPlane::Pick ? 1.f : P == EZvAPlane::AC130H ? .5f : 0.f; }
+
+float FZvAWeather::See(const FZvASky& S, bool bThermal)
+{
+	return FMath::Clamp(bThermal ? 1 - .8f * FMath::Max(0.f, (S.Fog - .6f) / .4f) - .75f * S.Heat : 1 - .95f * S.Fog - .1f * S.Heat, .1f, 1.f);
+}
+
+FString FZvAWeather::Words(const FZvASky& S)
+{
+	static const TCHAR* const From[] = {TEXT("north"), TEXT("north-east"), TEXT("east"), TEXT("south-east"), TEXT("south"), TEXT("south-west"), TEXT("west"), TEXT("north-west")};
+	FString T = S.Wind < 2 ? FString(TEXT("calm")) : FString::Printf(TEXT("%s wind from the %s, %.0f m/s"), S.Wind < 4.5f ? TEXT("light") : S.Wind < 7.5f ? TEXT("fresh") : TEXT("strong"), From[FMath::RoundToInt32(ZvAHeading(S.Yaw + 180) / 45.f) % 8], S.Wind);
+	if (S.Fog > .5f) T += TEXT(", thick fog"); else if (S.Fog > .2f) T += TEXT(", fog"); else if (S.Fog > .07f) T += TEXT(", haze");
+	if (S.Heat > .55f) T += TEXT(", hot ground"); else if (S.Heat > .25f) T += TEXT(", warm ground");
+	return T;
+}
+
+int32 FZvAWeather::Mode()
+{
+	static const int32 Forced = [] { int32 N = -1; FParse::Value(FCommandLine::Get(), TEXT("ZvASky="), N); return N; }();
+	return FMath::Clamp(Forced >= 0 ? Forced : FZvAOptions::Get().Weather, 0, 2);
+}
+
+void FZvAWeather::Load(int32 Mission)
+{
+	if (!Dice) { Dice = 1; if (!FZvAOptions::IsTest()) Dice = (int32)(FPlatformTime::Cycles64() & 0xFFFFF) + 1; else FParse::Value(FCommandLine::Get(), TEXT("ZvASeed="), Dice); }
+	Flown = Mode();
+	const int32 Kind = Mission > 0 ? Flown : Planned; // training is always calm
+	Cast = Kind == Random ? Roll(Mission, Dice) : Kind == Clear ? FForecast() : Plan(Mission);
+	Now = Cast.From;
+	Called = 0;
+	Clock = 0;
+	GustFrom = 9;
+}
+
+void FZvAWeather::Begin(int32 Mission, EZvAPlane Plane)
+{
+	Load(Mission);
+	++Dice; // the next try has other weather
+	Help = ComputerHelp(Plane);
+	UE_LOG(LogZvA, Display, TEXT("ZVA_WEATHER %s, %d changes, computer %.0f%%"), *Words(Now), Cast.Changes.Num(), Help * 100);
+}
+
+float FZvAWeather::GustAt(float Late) const
+{
+	const float T = Clock - Late - GustFrom;
+	return T <= 0 || T >= GustFor ? 0.f : FMath::Min3(1.f, T / .6f, (GustFor - T) / .9f);
+}
+
+void FZvAWeather::Tick(float Dt, float Live)
+{
+	Clock += Dt;
+	if (Clock > GustFrom + GustFor + 1) { GustFrom = Clock + FMath::FRandRange(4.f, 11.f); GustFor = FMath::FRandRange(2.4f, 4.4f); }
+	// Each change takes twenty seconds to come in.
+	Now = Cast.From;
+	for (const FChange& C : Cast.Changes)
+	{
+		const float A = FMath::SmoothStep(0.f, 1.f, (Live - C.At) / 20);
+		if (A <= 0) break;
+		const float Turn = FMath::FindDeltaAngleDegrees(Now.Yaw, C.To.Yaw);
+		Now = {FMath::Lerp(Now.Wind, C.To.Wind, A), Now.Yaw + Turn * A, FMath::Lerp(Now.Gusts, C.To.Gusts, A), FMath::Lerp(Now.Fog, C.To.Fog, A), FMath::Lerp(Now.Heat, C.To.Heat, A)};
+	}
+}
