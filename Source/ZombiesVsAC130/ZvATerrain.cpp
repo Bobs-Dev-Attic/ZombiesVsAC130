@@ -16,8 +16,13 @@ enum { DeadTree, Pine, Boulder, Bush };
 static double Noise(double X, double Y, double Metres) { return FMath::PerlinNoise2D(FVector2D(X, Y) / (Metres * M)); }
 static double Smooth(double A, double B, double V) { return FMath::SmoothStep(A, B, V); }
 
+static bool InValley() { return ZvAPlace() == EZvAPlace::Valley; }
+/** How much wider than the town's stream the water is. */
+static double Broad() { return InValley() ? 3.5 : 1; }
+
 struct FLake { double X, Y, R; };
-static const FLake Lakes[] = {{-345 * M, -300 * M, 92 * M}, {150 * M, 415 * M, 46 * M}, {330 * M, -230 * M, 58 * M}};
+static const FLake TownLakes[] = {{-345 * M, -300 * M, 92 * M}, {150 * M, 415 * M, 46 * M}, {330 * M, -230 * M, 58 * M}};
+static TArrayView<const FLake> Lakes() { return InValley() ? TArrayView<const FLake>() : MakeArrayView(TownLakes); }
 
 AZvATerrain::AZvATerrain()
 {
@@ -44,6 +49,15 @@ AZvATerrain::FCraterSpec AZvATerrain::CraterFor(EZvASurf S, EZvAWeapon W)
 /** Land before water is cut into it. Flat at the shelter and range, gentle in town, broken country outside. */
 double AZvATerrain::Raw(double X, double Y) const
 {
+	if (InValley())
+	{
+		// Flat by the river, then a mountain wall on each side, broken by side valleys.
+		const double D = X - StreamX(Y), East = Smooth(335 * M, 640 * M, D), West = Smooth(135 * M, 430 * M, -D), Wall = East + West;
+		const double Ridge = 1 - FMath::Abs(Noise(X * .8 + 9000, Y + 4000, 190)) * 1.9;
+		double V = Noise(X + 7000, Y - 3000, 210) * (D > 0 ? .8 : 3.) * M + 2.5 * M;
+		V += Wall * ((62 + 78 * Ridge) * M + Noise(X, Y, 62) * 22 * M + Noise(X, Y, 27) * 7 * M);
+		return V + Smooth(640 * M, 1500 * M, FMath::Abs(D)) * (120 + 90 * Ridge) * M;
+	}
 	const double Edge = FMath::Max(FMath::Abs(X), FMath::Abs(Y)), Wild = Smooth(225 * M, 330 * M, Edge);
 	double H = Noise(X + 7000, Y - 3000, 210) * 5.5 * M;
 	H += Wild * (Noise(X, Y, 150) * 17 * M + Noise(X, Y, 52) * 6 * M);
@@ -58,6 +72,7 @@ double AZvATerrain::Raw(double X, double Y) const
 
 double AZvATerrain::StreamX(double Y) const
 {
+	if (InValley()) return 24 * M * FMath::Sin(Y / (105 * M));
 	return -160 * M + 11 * M * FMath::Sin(Y / (46 * M)) + Smooth(230 * M, 420 * M, FMath::Abs(Y)) * 46 * M * FMath::Sin(Y / (95 * M));
 }
 
@@ -74,9 +89,10 @@ double AZvATerrain::Shaped(double X, double Y) const
 	if (FMath::Abs(Y) < Half + 100 * M)
 	{
 		const double D = StreamDistance(X, Y), L = StreamLevel(Y);
-		if (D < 17 * M) H = FMath::Lerp(L - 1.35 * M, FMath::Max(H, L + .9 * M), Smooth(5 * M, 14 * M, D));
+		const double B = Broad();
+		if (D < 17 * M * B) H = FMath::Lerp(L - 1.35 * M * B, FMath::Max(H, L + .9 * M), Smooth(5 * M * B, 14 * M * B, D));
 	}
-	for (const FLake& K : Lakes)
+	for (const FLake& K : Lakes())
 	{
 		const double Dx = X - K.X, Dy = Y - K.Y, R = K.R * (1 + .14 * FMath::Sin(FMath::Atan2(Dy, Dx) * 3 + K.X));
 		const double D = FMath::Sqrt(Dx * Dx + Dy * Dy);
@@ -166,15 +182,15 @@ void AZvATerrain::Generate()
 		{
 			const double X = -Half + (i + .5) * Cell, Y = -Half + (j + .5) * Cell, H = CoarseAt(X, Y);
 			double L = NoWater;
-			if (StreamDistance(X, Y) < 15 * M) L = StreamLvl[j];
-			for (const FLake& K : Lakes) if (FVector2D(X - K.X, Y - K.Y).Size() < K.R * 1.25) L = Raw(K.X, K.Y) - 1.5 * M;
+			if (StreamDistance(X, Y) < 15 * M * Broad()) L = StreamLvl[j];
+			for (const FLake& K : Lakes()) if (FVector2D(X - K.X, Y - K.Y).Size() < K.R * 1.25) L = Raw(K.X, K.Y) - 1.5 * M;
 			WaterLvl[j * N + i] = L;
 			const double Slope = FVector2D(CoarseAt(X + Cell, Y) - CoarseAt(X - Cell, Y), CoarseAt(X, Y + Cell) - CoarseAt(X, Y - Cell)).Size() / (2 * Cell);
 			EZvASurf S = Noise(X, Y, 60) + Noise(X, Y, 19) * .4 > .02 ? EZvASurf::Grass : EZvASurf::Dirt;
-			if (Y < -165 * M + Noise(X, Y, 90) * 60 * M) S = EZvASurf::Snow;
-			if (FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
+			if (InValley() ? H > 104 * M + Noise(X, Y, 50) * 30 * M : Y < -165 * M + Noise(X, Y, 90) * 60 * M) S = EZvASurf::Snow;
+			if (!InValley() && FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
 			if (L > NoWater && H < L + 1.0 * M) S = EZvASurf::Sand;
-			if (Slope > .72) S = EZvASurf::Rock;
+			if (Slope > (InValley() ? .58 : .72)) S = EZvASurf::Rock;
 			CellSurf[j * N + i] = (uint8)S;
 		}
 
@@ -281,7 +297,7 @@ void AZvATerrain::BuildFar()
 		for (int32 j = 0; j < K; ++j)
 		{
 			const FVector A = P(i, j), B = P(i + 1, j), C = P(i + 1, j + 1), D = P(i, j + 1);
-			const EZvASurf Sf = A.Y < -170 * M || A.Z > 62 * M ? EZvASurf::Snow : Noise(A.X, A.Y, 200) > 0 ? EZvASurf::Grass : EZvASurf::Dirt;
+			const EZvASurf Sf = (InValley() ? A.Z > 112 * M : A.Y < -170 * M || A.Z > 62 * M) ? EZvASurf::Snow : Noise(A.X, A.Y, 200) > 0 ? EZvASurf::Grass : EZvASurf::Dirt;
 			S.Tri(A, B, C, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2, j));
 			S.Tri(A, C, D, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2 + 1, j));
 		}
@@ -310,9 +326,11 @@ void AZvATerrain::BuildWater()
 			const double L = Lv(i, j), X = -Half + i * Cell, Y = -Half + j * Cell;
 			const float Deep = FMath::Clamp((float)((L - CoarseAt(X + Cell / 2, Y + Cell / 2)) / (4 * M)), 0.f, 1.f);
 			const FLinearColor Col = FMath::Lerp(FLinearColor(.12f, .25f, .24f), FLinearColor(.025f, .085f, .12f), Deep) * Rng.FRandRange(.92f, 1.1f);
+			FLinearColor C0 = Col, C1 = Col * 1.05f;
+			C0.A = C1.A = StreamDistance(X + Cell / 2, Y + Cell / 2) < 15 * M * Broad() ? 1 : 0; // rivers flow, lakes do not
 			const FVector A(X, Y, L), B(X + Cell, Y, L), C(X + Cell, Y + Cell, L), D(X, Y + Cell, L), In(X, Y, L - 1e5);
-			S.Tri(A, B, C, In, Col);
-			S.Tri(A, C, D, In, Col * 1.05f);
+			S.Tri(A, B, C, In, C0);
+			S.Tri(A, C, D, In, C1);
 			const double Next = Lv(i, j + 1);
 			if (Next > NoWater && Next < L - 10 && Wet(i, j + 1)) // little falls where the stream steps down
 				S.Quad(D, C, C + FVector(0, 60, Next - L), D + FVector(0, 60, Next - L), FVector(X, Y, L - 100), FLinearColor(.62f, .70f, .72f));
@@ -336,7 +354,7 @@ void AZvATerrain::Pave(const FVector2D& From, const FVector2D& To, double Width,
 		for (int32 b = 0; b < NW; ++b)
 		{
 			const FVector2D P = From + D * ((a + .5) * TileLen) + S * ((b + .5) * TW - Width / 2);
-			if (Paved[Bit(P.Y) * PaveN + Bit(P.X)] || StreamDistance(P.X, P.Y) < 15 * M || WaterAt(P.X, P.Y) > NoWater) continue;
+			if (Paved[Bit(P.Y) * PaveN + Bit(P.X)] || StreamDistance(P.X, P.Y) < 15 * M * Broad() || WaterAt(P.X, P.Y) > NoWater) continue;
 			const FQuat Q = FRotationMatrix::MakeFromZX(NormalAt(P.X, P.Y), FVector(D, 0)).ToQuat();
 			const FVector C(P.X, P.Y, HeightAt(P.X, P.Y) - 8), Sz(TileLen + 6, TW + 6, 44);
 			const FLinearColor K = Col * Rng.FRandRange(.88f, 1.1f);
@@ -348,7 +366,7 @@ void AZvATerrain::Pave(const FVector2D& From, const FVector2D& To, double Width,
 
 void AZvATerrain::PaintMark(const FVector& P, const FVector& Size, double Yaw, const FLinearColor& Col)
 {
-	if (StreamDistance(P.X, P.Y) < 15 * M) return;
+	if (StreamDistance(P.X, P.Y) < 15 * M * Broad()) return;
 	const FQuat Q = FRotationMatrix::MakeFromZX(NormalAt(P.X, P.Y), FRotator(0, Yaw, 0).Vector()).ToQuat();
 	const FVector C(P.X, P.Y, HeightAt(P.X, P.Y) + P.Z);
 	Tiles.Add({C, Size, Q, Col, AddInst(TileIsm, FTransform(Q, C, Size / 100.0), Col, .19f), true, true});

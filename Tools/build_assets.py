@@ -150,13 +150,21 @@ surface(g, col, g.n('ScalarParameter', parameter_name='Heat', default_value=.12)
 g.done()
 
 # Water: rolling facets, no textures.
+# The vertex colour's alpha says whether it flows (south, +Y) or only ripples.
+FLOW = 'float2 q = WP.xy / 420; q.y -= T * Fl * .55; '
 g = G('M_Water', tangent_space_normal=False)
-_, col = vcol(g)
+vc, col = vcol(g)
+flow = g.n('ComponentMask', r=True, g=False, b=False, a=False)
+assert M.connect_material_expressions(vc, 'A', flow, '')
+wp, now = world_pos(g), g.n('Time')
+col = custom(g, FLOW + 'q.x += q.y * .5; float2 c = floor(q), f = frac(q); float h = frac(sin(dot(c, float2(12.99, 78.23)) + (f.x > f.y ? 3.1 : 0)) * 43758.5);'
+             'float2 s = WP.xy / float2(150, 760); s.y -= T * .62; s.x += floor(s.y) * .37; float k = frac(sin(dot(floor(s), float2(41.3, 289.1))) * 9137.3);'
+             'float2 e = abs(frac(s) - .5); return Col * lerp(1, .74 + .52 * h, Fl) + Fl * step(.955, k) * step(e.x * .9 + e.y, .46) * float3(.20, .25, .25);', F3, WP=wp, T=now, Fl=flow, Col=col)
 surface(g, col, g.k(.16), g.k(0.))
 g.out(g.k(.28), P.MP_ROUGHNESS)
 g.out(g.k(.6), P.MP_SPECULAR)
-g.out(custom(g, 'float2 q = WP.xy / 420; q.x += q.y * .5; float2 c = floor(q), f = frac(q); float a = dot(c, float2(1.7, 2.9)) + (f.x > f.y ? 1.3 : 0); return normalize(float3(.035 * sin(a + T * 1.1), .035 * cos(a * 1.3 + T * .9), 1));',
-             F3, WP=world_pos(g), T=g.n('Time')), P.MP_NORMAL)
+g.out(custom(g, FLOW + 'q.x += q.y * .5; float2 c = floor(q), f = frac(q); float a = dot(c, float2(1.7, 2.9)) + (f.x > f.y ? 1.3 : 0); return normalize(float3(.035 * sin(a + T * 1.1), .035 * cos(a * 1.3 + T * .9), 1));',
+             F3, WP=wp, T=now, Fl=flow), P.MP_NORMAL)
 g.done()
 
 g = G('M_Sky', shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=True)

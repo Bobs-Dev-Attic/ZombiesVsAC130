@@ -22,6 +22,7 @@ struct FZvAMissionDef
 {
 	const TCHAR *Name, *Place, *Brief, *Objective, *Hint, *Win, *WinSub;
 	EZvALook Look;
+	EZvAPlace Land = EZvAPlace::Town;
 };
 const FZvAMissionDef& ZvAMissionDef(int32 Index);
 

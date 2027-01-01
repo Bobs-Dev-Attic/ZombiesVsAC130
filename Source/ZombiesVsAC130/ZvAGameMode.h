@@ -60,6 +60,7 @@ private:
 	bool bCinematic = false;
 	void Demo(float Dt);
 	void Ruin();
+	void Tour(); // in ZvAPlaces.cpp
 	void Wrecks();
 	void Bodies();
 	UPROPERTY() TObjectPtr<class ACameraActor> DemoCam;

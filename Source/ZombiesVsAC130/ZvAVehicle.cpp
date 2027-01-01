@@ -265,6 +265,63 @@ const FZvAKit& Make(EZvARide R)
 		B.Trim({246, 0, 84}, {18, 210, 38}, Dark);
 		return B.Done();
 	}
+	case EZvARide::Semi:
+	{
+		FBuild& B = New(TEXT("SEMI TRUCK"), 17000, 190, FLinearColor(.35f, .06f, .04f));
+		B.Frame({-60, 0, 98}, {1500, 110, 26});
+		B.Wheels({640, 330, 220, -560, -670}, 108, 50, 44);
+		B.Engine({640, 0, 158}, {150, 120, 84});
+		B.Panel({640, 0, 206}, {170, 176, 12}, 1.05f, .7f);
+		B.Both([&](double s) { B.Panel({640, s * 88, 160}, {170, 10, 84}, .95f, .5f); B.Add(EZvARole::Frame, {415, s * 104, 250}, {20, 20, 250}, FLinearColor(.5f, .5f, .5f), false, .6f, 1e9f, 30); });
+		B.Trim({732, 0, 158}, {12, 170, 90}, FLinearColor(.5f, .5f, .5f), .7f);
+		Cab(B, 485, 150, 225, 112, 296);
+		B.Both([&](double s) { B.Fuel({400, s * 96, 82}, {140, 46, 50}, FLinearColor(.45f, .45f, .45f)); });
+		// The trailer keeps its own colour.
+		const int32 From = B.K.Parts.Num();
+		Shell(B, -250, 1120, 250, 128, 398, .22f, 6);
+		for (int32 n = From; n < B.K.Parts.Num(); ++n) if (B.K.Parts[n].bPaint) { B.K.Parts[n].bPaint = false; B.K.Parts[n].C = FLinearColor(.50f, .50f, .47f) * B.K.Parts[n].C; }
+		B.Trim({760, 0, 84}, {20, 230, 44}, Steel);
+		return B.Done();
+	}
+	case EZvARide::Airliner:
+	{
+		// Narrow-bodied jet, a little short. The hull that things bump into is only the body: wings are out of reach.
+		FBuild& B = New(TEXT("AIRLINER"), 36000, 420, FLinearColor(.62f, .63f, .64f));
+		const FLinearColor Stripe(.07f, .16f, .34f);
+		B.Frame({0, 0, 245}, {2500, 230, 50}, Steel * 1.6f, .2f);
+		for (int32 n = 0; n < 9; ++n)
+		{
+			const double X = 1040 - n * 260;
+			B.Panel({X, 0, 452}, {256, 250, 22}, 1.05f, .2f, 60);
+			B.Panel({X, 0, 212}, {256, 230, 20}, .78f, .2f, 60);
+			B.Both([&](double s) { B.Panel({X, s * 176, 330}, {256, 20, 180}, 1, .2f, 60); B.Trim({X, s * 188, 372}, {210, 5, 26}, FLinearColor(.05f, .07f, .09f), .2f); B.Trim({X, s * 188, 296}, {256, 5, 30}, Stripe, .2f); B.Panel({X, s * 152, 436}, {256, 90, 18}, 1.03f, .2f, 60).Q.Roll = s * 38; B.Panel({X, s * 148, 228}, {256, 90, 18}, .85f, .2f, 60).Q.Roll = -s * 38; });
+		}
+		B.Panel({1235, 0, 316}, {150, 290, 200}, 1, .2f, 90);
+		B.Panel({1350, 0, 296}, {110, 190, 130}, .96f, .2f, 70);
+		B.Glass({1262, 0, 404}, {110, 220, 50}, -28);
+		B.Panel({-1290, 0, 366}, {330, 190, 150}, 1, .2f, 90).Q.Pitch = -7;
+		B.Panel({-1500, 0, 396}, {170, 100, 90}, .95f, .2f, 60);
+		B.Panel({-1370, 0, 640}, {270, 22, 400}, 1, .2f, 90).Q.Pitch = 0;
+		B.Trim({-1400, 0, 800}, {250, 26, 150}, Stripe, .2f);
+		B.Both([&](double s)
+		{
+			B.Panel({-1400, s * 250, 430}, {190, 420, 18}, .95f, .2f, 70).Q.Yaw = s * 22;
+			B.Panel({60, s * 470, 262}, {420, 660, 34}, .9f, .2f, 160).Q.Yaw = s * 20;
+			B.Panel({-165, s * 1040, 284}, {270, 680, 26}, .92f, .2f, 110).Q.Yaw = s * 20;
+			B.Panel({-285, s * 1360, 330}, {130, 16, 110}, .9f, .2f, 30);
+			B.Add(EZvARole::Engine, {190, s * 480, 176}, {330, 150, 150}, FLinearColor(.42f, .43f, .45f), false, .3f, 130, 1900);
+			B.Trim({362, s * 480, 176}, {14, 124, 124}, Dark, .3f);
+			B.Fuel({40, s * 300, 256}, {300, 240, 40}, Steel, 170);
+			B.Add(EZvARole::Wheel, {-60, s * 230, 48}, {96, 70, 96}, Dark, false, .3f, 110, 220);
+			B.Frame({-60, s * 230, 150}, {26, 26, 140}, Steel);
+		});
+		B.Add(EZvARole::Wheel, {1060, 0, 38}, {76, 60, 76}, Dark, false, .3f, 90, 120);
+		B.Frame({1060, 0, 135}, {22, 22, 140}, Steel);
+		B.Done();
+		B.K.HullC = {-60, 0, 250};
+		B.K.HullH = {1420, 190, 235};
+		return B.K;
+	}
 	case EZvARide::Carrier:
 	{
 		// Armoured carrier: a boat-nosed box on eight wheels, with a gun on the roof and a ramp at the back.

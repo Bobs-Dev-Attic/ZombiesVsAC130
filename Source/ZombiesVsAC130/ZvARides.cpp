@@ -58,7 +58,7 @@ int32 AZvARides::Park(EZvARide Type, const FVector2D& At, double Yaw, const FLin
 	R.Id = NextId++;
 	R.Type = Type;
 	R.P = FVector(At, World->StandAt(At.X, At.Y) + 4);
-	R.R = FRotationMatrix::MakeFromZX(World->Terrain->NormalAt(At.X, At.Y), FRotator(0, Yaw, 0).Vector()).Rotator();
+	R.R = FRotationMatrix::MakeFromZX(World->StandAt(At.X, At.Y) > World->HeightAt(At.X, At.Y) + 20 ? FVector::UpVector : World->Terrain->NormalAt(At.X, At.Y), FRotator(0, Yaw, 0).Vector()).Rotator();
 	R.Warm = Warm;
 	Assemble(R);
 	R.Paint = Paint;
@@ -306,7 +306,8 @@ void AZvARides::PushOut(FVector& P, double Margin) const
 	for (const TArray<FRide>* Set : {&Rides, &Hulks})
 		for (const FRide& R : *Set)
 		{
-			if (R.Type == EZvARide::Helo || FMath::Abs(P.X - R.P.X) > 600 || FMath::Abs(P.Y - R.P.Y) > 600 || FMath::Abs(P.Z - R.P.Z) > 250) continue;
+			const double Far = FMath::Max(600., R.Kit().HullH.X + 200);
+			if (R.Type == EZvARide::Helo || FMath::Abs(P.X - R.P.X) > Far || FMath::Abs(P.Y - R.P.Y) > Far || FMath::Abs(P.Z - R.P.Z) > 250) continue;
 			const FVector C = R.Middle(), H = R.Kit().HullH, X = R.R.RotateVector(FVector::XAxisVector).GetSafeNormal2D(), Y(-X.Y, X.X, 0);
 			const double Lx = (P - C) | X, Ly = (P - C) | Y, Ox = H.X + Margin - FMath::Abs(Lx), Oy = H.Y + Margin - FMath::Abs(Ly);
 			if (Ox <= 0 || Oy <= 0) continue;

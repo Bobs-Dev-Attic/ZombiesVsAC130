@@ -151,6 +151,9 @@ void AZvAGameMode::Boot(APlayerController* PC)
 	Audio->Init(W);
 	int32 Seed = 0;
 	if (FParse::Value(FCommandLine::Get(), TEXT("ZvASeed="), Seed)) { FMath::RandInit(Seed); FMath::SRandInit(Seed); } // -benchmark runs are otherwise all alike
+	int32 Place = (int32)ZvAMissionDef(FMath::Max(StartMission, 0)).Land;
+	FParse::Value(FCommandLine::Get(), TEXT("ZvAPlace="), Place); // test aid
+	ZvAPlace() = (EZvAPlace)FMath::Clamp(Place, 0, (int32)EZvAPlace::Count - 1);
 	WorldGen = W->SpawnActor<AZvAWorld>();
 	Fx = W->SpawnActor<AZvAFx>();
 	Units = W->SpawnActor<AZvAUnits>();
@@ -308,6 +311,8 @@ void AZvAGameMode::TestHooks(float Dt)
 	static const bool bBodies = FParse::Param(FCommandLine::Get(), TEXT("ZvABodies"));
 	if (bBodies) Bodies();
 	static const bool bWrecks = FParse::Param(FCommandLine::Get(), TEXT("ZvAWrecks"));
+	static const bool bTour = FParse::Param(FCommandLine::Get(), TEXT("ZvATour"));
+	if (bTour && Clock > 4) Tour();
 	if (bRuin && Clock > 3) Ruin();
 	if (bWrecks && Clock > 3) Wrecks();
 	if (bCinematic && !Gunship->bExternal) Gunship->SetExternal(true);
