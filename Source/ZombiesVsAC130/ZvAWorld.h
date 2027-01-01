@@ -141,6 +141,8 @@ public:
 	TArray<FVector2D> Route(const FVector& From, int32 Field, double Short) const;
 
 	void SetLook(EZvALook L);
+	/** Nothing but black around the camera, for the view from space. */
+	void HideSky(bool bHide);
 	/** Hands tearing at a wall near P. */
 	void Claw(const FVector& P) { Hurt(P, 260, 24, 90); }
 	/** A building of any outline: Has says which cells are there. Glassy is the share of outside walls with a window. */

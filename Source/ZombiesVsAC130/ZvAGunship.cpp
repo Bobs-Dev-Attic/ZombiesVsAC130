@@ -208,15 +208,33 @@ void AZvAGunship::SetOrbit(const FVector& C, bool bSnap)
 	Aim = ClampAim(C);
 }
 
+FVector AZvAGunship::JoinPoint(FVector& Out, FVector& Fwd) const
+{
+	Out = FVector(FMath::Cos(Theta), FMath::Sin(Theta), 0);
+	Fwd = Out ^ FVector::UpVector;
+	return OrbitCentre + Out * (OrbitR - Tuck) + FVector(0, 0, OrbitAlt + Climb);
+}
+
 void AZvAGunship::Fly(float Dt)
 {
 	OrbitCentre = FMath::VInterpConstantTo(OrbitCentre, OrbitGoal, Dt, 55 * M);
 	// Theta falls so the left wing always points at the target.
-	Theta -= Dt * 2 * UE_DOUBLE_PI / OrbitSeconds;
+	// On the way in the turn waits; whatever is left of the frame that arrives goes into it.
+	const float Spare = FMath::Max(Dt - InLeft, 0.f);
+	InLeft = FMath::Max(InLeft - Dt, 0.f);
+	Theta -= Spare * 2 * UE_DOUBLE_PI / OrbitSeconds;
 	Clock += Dt;
 	const FVector Out(FMath::Cos(Theta), FMath::Sin(Theta), 0), Fwd = Out ^ FVector::UpVector;
-	const FVector P = OrbitCentre + Out * (OrbitR - Tuck) + FVector(0, 0, OrbitAlt + Climb + FMath::Sin(Clock * .35) * 180);
-	const double Bank = FMath::DegreesToRadians(24 + FMath::Sin(Clock * .5) * 1.6);
+	FVector P = OrbitCentre + Out * (OrbitR - Tuck) + FVector(0, 0, OrbitAlt + Climb + FMath::Sin(Clock * .35) * 180);
+	double Lean = 1;
+	if (InLeft > 0)
+	{
+		// Slows from a fast run in to the speed of the turn, so the join does not show.
+		const double U = InLeft / InFor, V = 2 * UE_DOUBLE_PI * (OrbitR - Tuck) / OrbitSeconds * InFor;
+		P -= Fwd * (V * U + (InDist - V) * U * U);
+		Lean = 1 - FMath::SmoothStep(0.f, 3.5f, InLeft);
+	}
+	const double Bank = FMath::DegreesToRadians(24 + FMath::Sin(Clock * .5) * 1.6) * Lean;
 	SetActorLocationAndRotation(P, FRotationMatrix::MakeFromXZ(Fwd, FVector::UpVector * FMath::Cos(Bank) - Out * FMath::Sin(Bank)).Rotator());
 	for (UStaticMeshComponent* C : Props) if (C) C->AddLocalRotation(FRotator(0, 0, FMath::Min(Dt * 1900, 47.f)));
 }

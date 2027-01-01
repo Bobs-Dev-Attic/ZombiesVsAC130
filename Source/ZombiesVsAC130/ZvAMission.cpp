@@ -60,7 +60,7 @@ bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString&
 
 bool AZvAMission::LoadSheets(TArray<FZvALine>& Out, FString& Error)
 {
-	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv"), TEXT("squads-radio.csv"), TEXT("extra-radio.csv"), TEXT("allies-radio.csv"), TEXT("laos-radio.csv"), TEXT("laos-voices.csv")})
+	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv"), TEXT("squads-radio.csv"), TEXT("extra-radio.csv"), TEXT("allies-radio.csv"), TEXT("laos-radio.csv"), TEXT("laos-voices.csv"), TEXT("briefing-radio.csv")})
 	{
 		FString Csv;
 		const bool bRadio = FCString::Strstr(Name, TEXT("radio")) != nullptr;
@@ -502,7 +502,7 @@ void AZvAMission::Tick(float Dt)
 		if (PhaseTime < 1) break;
 		if (Pressed({EKeys::R, EKeys::Gamepad_FaceButton_Bottom})) G->Restart(Index, (int32)EZvAPhase::Live);
 		else if (Pressed({EKeys::M, EKeys::Gamepad_FaceButton_Right})) G->Restart(-1);
-		else if (Phase == EZvAPhase::Debrief && Pressed({EKeys::N, EKeys::Gamepad_FaceButton_Left})) G->Restart((Index + 1) % NumMissions, 0);
+		else if (Phase == EZvAPhase::Debrief && Pressed({EKeys::N, EKeys::Gamepad_FaceButton_Left})) G->Restart((Index + 1) % NumMissions, 0, FZvAOptions::Get().bFlight);
 		break;
 	}
 	if (bBot && Phase == Was) Bot(Dt);

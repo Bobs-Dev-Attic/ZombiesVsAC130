@@ -172,6 +172,23 @@ _, col = vcol(g)
 g.out(g.lerp(col, g.k(.02), g.sensor('Thermal')), P.MP_EMISSIVE_COLOR)
 g.done()
 
+# The Earth from space and the inside of the cabin: lit by a sun of its own, whatever the landscape's is doing.
+# Vertex alpha: 1 ordinary, a half shines on the night side only, 0 always shines.
+g = G('M_Space', shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=True)
+vc, col = vcol(g)
+al = g.n('ComponentMask', r=True, g=False, b=False, a=False)
+assert M.connect_material_expressions(vc, 'A', al, '')
+v3 = lambda name, *c: g.n('VectorParameter', parameter_name=name, default_value=u.LinearColor(*c, 1))
+g.out(custom(g, 'float d = dot(normalize(Nrm), normalize(Sun)); float3 lit = Col * (Amb + saturate(d) * Pow); return A > .75 ? lit : A > .25 ? Col * 2.2 * (1 - smoothstep(-.12, .12, d)) : Col * 1.6;',
+             F3, Nrm=g.n('VertexNormalWS'), Sun=v3('Sun', -.6, -.6, .4), Amb=v3('Shade', .03, .04, .07), Pow=g.n('ScalarParameter', parameter_name='Power', default_value=2.2), Col=col, A=al), P.MP_EMISSIVE_COLOR)
+g.done()
+
+# The glow of the air around the globe: nothing at the outer edge, strongest at the horizon, thin in the middle.
+g = G('M_Air', shading_model=u.MaterialShadingModel.MSM_UNLIT, blend_mode=u.BlendMode.BLEND_ADDITIVE)
+g.out(custom(g, 'float3 n = normalize(Nrm); float m = saturate(dot(n, normalize(V))); float s = saturate(dot(n, normalize(Sun)) * .8 + .45); return float3(.10, .36, 1) * smoothstep(0, .34, m) * pow(1 - m, 2.4) * 2.6 * s;',
+             F3, Nrm=g.n('VertexNormalWS'), V=g.n('CameraVectorWS'), Sun=g.n('VectorParameter', parameter_name='Sun', default_value=u.LinearColor(-.6, -.6, .4, 1))), P.MP_EMISSIVE_COLOR)
+g.done()
+
 # Smoke, dust and fireballs: a second colour, packed in slot 5, shades the underside. Negative means it glows.
 PUFF = '''
 float v = abs(Pk) - 1;
@@ -241,7 +258,7 @@ g.out(g.k(.002), P.MP_OPACITY)
 bend(g, 'float m = saturate(dot(normalize(N), V)); m = m * m; float a = WP.z * .021 - T * 9; float2 w = float2(sin(a + sin(WP.x * .017 + T * 2.3) * 2.1) + .6 * sin(a * 2.3 + WP.y * .031), .7 * sin(a * 1.37 + WP.x * .023 + T * 3.1)); return w * m * .0065 * S;')
 g.done()
 
-bad = [n for n in ('MPC_Sensor', 'M_Inst', 'M_Param', 'M_Char', 'M_Vert', 'M_Water', 'M_Sky', 'M_Shock', 'M_ShockDome', 'M_Puff', 'M_Flame', 'M_Haze') if not A.does_asset_exist(f'{DIR}/{n}')]
+bad = [n for n in ('MPC_Sensor', 'M_Inst', 'M_Param', 'M_Char', 'M_Vert', 'M_Water', 'M_Sky', 'M_Shock', 'M_ShockDome', 'M_Puff', 'M_Flame', 'M_Haze', 'M_Space', 'M_Air') if not A.does_asset_exist(f'{DIR}/{n}')]
 assert not bad, bad
 if not A.does_asset_exist('/Game/Maps/Training'):
     ok = u.get_editor_subsystem(u.LevelEditorSubsystem).new_level('/Game/Maps/Training')

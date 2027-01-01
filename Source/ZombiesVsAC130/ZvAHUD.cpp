@@ -1,6 +1,7 @@
 #include "ZvAHUD.h"
 #include "ZvAOptions.h"
 #include "ZvACombat.h"
+#include "ZvAFlight.h"
 #include "ZvAGameMode.h"
 #include "ZvAGunship.h"
 #include "ZvAMission.h"
@@ -304,6 +305,56 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 	}
 }
 
+/** Captions over the opening flight. */
+void AZvAHUD::Opening(AZvAGameMode* G)
+{
+	using EStage = AZvAFlight::EStage;
+	const AZvAFlight* F = G->Flight;
+	const FZvAMissionDef& D = ZvAMissionDef(F->Mission);
+	const FZvAPin& Pin = ZvAPin(F->Mission);
+	const float Bar = 76 * K, L = 80 * K;
+	auto Mark = [&](const FVector& P, const FString& Name, const FString& Sub, float A)
+	{
+		FVector2D At;
+		if (A <= 0 || !Spot(P, At)) return;
+		FLinearColor C = Amber, Wh = White;
+		C.A = Wh.A = A;
+		const float X1 = At.X + 46 * K, Y1 = At.Y - 46 * K;
+		Ln(At.X + 9 * K, At.Y - 9 * K, X1, Y1, C);
+		Ln(X1, Y1, X1 + FMath::Max(Measure(Name, 20, TEXT("Bold")).X, Measure(Sub, 13, TEXT("Mono")).X) + 12 * K, Y1, C);
+		Text(Name, X1 + 8 * K, Y1 - 36 * K, 20, Wh, 0, TEXT("Bold"));
+		Text(Sub, X1 + 8 * K, Y1 + 7 * K, 13, C);
+	};
+	if (F->Stage == EStage::Space || F->Stage == EStage::Dive)
+		Mark(F->PinAt(), Pin.Region, FString::Printf(TEXT("%.1f %s  %.1f %s"), FMath::Abs(Pin.Lat), Pin.Lat < 0 ? TEXT("S") : TEXT("N"), FMath::Abs(Pin.Lon), Pin.Lon < 0 ? TEXT("W") : TEXT("E")), F->Stage == EStage::Dive ? 1.f : FMath::Clamp(F->T - 4.6f, 0.f, 1.f));
+	if (F->Cover.A > 0) Fill(0, 0, W, H, F->Cover);
+	if (F->Stage == EStage::Circle) Mark(F->SiteAt, TEXT("TARGET AREA"), FString::Printf(TEXT("%.0f M"), FVector::Dist(F->SiteAt, G->Gunship->GetActorLocation()) / M), FMath::Min(F->T, 1.f));
+	const float In = F->Stage == EStage::Rise ? FMath::Min(F->T * 1.5f, 1.f) : 1;
+	Fill(0, 0, W, Bar * In, FLinearColor::Black);
+	Fill(0, H - Bar * In, W, Bar * In, FLinearColor::Black);
+	if (F->Stage >= EStage::Arrive && F->Stage <= EStage::Seat)
+	{
+		const float Shown = F->Stage == EStage::Arrive ? F->T - 1.5f : F->Stage == EStage::Circle ? 99 : 3 - F->T * 3;
+		if (Shown > 0)
+		{
+			auto Fade = [&](FLinearColor C, float From) { C.A = FMath::Clamp((Shown - From) * 2, 0.f, 1.f); return C; };
+			const TArray<FString> Goal = Wrap(D.Objective[0] ? D.Objective : TEXT("Learn the camera and the three guns"), 19, 520 * K, TEXT("Bold")), Tip = Wrap(D.Hint[0] ? D.Hint : TEXT("Hit the targets on the range and nothing else"), 15, 520 * K, TEXT("Regular"));
+			float Y = Bar + 40 * K;
+			Fill(L - 22 * K, Y - 16 * K, 580 * K, (178 + Goal.Num() * 32 + Tip.Num() * 25) * K, Fade(FLinearColor(0, 0, 0, .5f), 0) * FLinearColor(1, 1, 1, .5f));
+			Text(D.Name, L, Y, 30, Fade(White, 0), 0, TEXT("Black"));
+			Text(D.Place, L, Y + 50 * K, 15, Fade(Amber, .4f), 0, TEXT("Regular"));
+			Y += 92 * K;
+			Text(TEXT("OBJECTIVE"), L, Y, 12, Fade(Amber, 1.2f), 0, TEXT("Bold"));
+			Y += 24 * K;
+			for (const FString& S : Goal) { Text(S, L, Y, 19, Fade(White, 1.2f), 0, TEXT("Bold")); Y += 32 * K; }
+			Y += 10 * K;
+			for (const FString& S : Tip) { Text(S, L, Y, 15, Fade(FLinearColor(.85f, .87f, .85f), 2.2f), 0, TEXT("Regular")); Y += 25 * K; }
+		}
+	}
+	Radio(G);
+	Text(TEXT("SPACE  skip"), W - 60 * K, H - Bar * .5f - 11 * K, 14, Amber, 1, TEXT("Bold"));
+}
+
 void AZvAHUD::Options(const FZvAOptionsPage& Page)
 {
 	const TArray<FZvAOptionsPage::FRow> R = Page.Rows();
@@ -372,9 +423,10 @@ void AZvAHUD::DrawHUD()
 	}
 	const AZvAPlayerController* Mine = Cast<AZvAPlayerController>(GetOwningPlayerController());
 	if (Mine && Mine->Page.bOpen) { Options(Mine->Page); return; }
-	Radio(G);
-	Menus(G);
-	if (G->IsLeaving()) { Fill(0, 0, W, H, FLinearColor(0, 0, 0, .85f)); Text(TEXT("LOADING"), W / 2, H * .47f, 26, Amber, .5f, TEXT("Bold")); }
+	if (!G->Flight) Radio(G);
+	if (G->Flight) Opening(G); else Menus(G);
+	if (G->IsLeaving() && G->Flight) { Fill(0, 0, W, H, FLinearColor::Black); Text(TEXT("LOADING"), W / 2, H * .9f, 15, Amber, .5f, TEXT("Bold")); }
+	else if (G->IsLeaving()) { Fill(0, 0, W, H, FLinearColor(0, 0, 0, .85f)); Text(TEXT("LOADING"), W / 2, H * .47f, 26, Amber, .5f, TEXT("Bold")); }
 	if (GetOwningPlayerController()->IsPaused())
 	{
 		Fill(0, 0, W, H, FLinearColor(0, 0, 0, .6f));

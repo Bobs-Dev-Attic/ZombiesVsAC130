@@ -56,6 +56,14 @@ public:
 	FString Best[NumMissions], BestFun[NumMissions]; // grades earned so far, and those earned in fun mode
 	bool bPickGhost = false;   // aircraft picked in the menu
 	void PickAircraft(bool bGhost);
+	/** Middle of a mission's ground. Also sets the gunship's height for it. */
+	FVector Ground(int32 Mission) const;
+	/** The two lines that explain a mission during the opening flight. */
+	void Brief(int32 Mission);
+	bool IsBriefed() const { return Quiet(); }
+	/** Leaves the menu for the mission picked there: by the opening flight if the player wants it, or at once. */
+	void Depart();
+	void Launch();
 	TArray<TPair<FString, FString>> Results;
 	/** A place that is lost when its health runs out. Building -1 is just a spot on the ground. */
 	struct FSite { FString Name; FVector P; float Hp = 100; int32 Building = -1, Field = 0; double Radius = 0, Clawed = 0; bool bLost = false; };
