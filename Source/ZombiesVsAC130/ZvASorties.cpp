@@ -41,6 +41,8 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Cover the Rangers while they clear the runway"), TEXT("The 20mm will not harm the runway. The 40 and the 105 leave holes in it, and a transport cannot land on holes"), TEXT("RUNWAY OPEN"), TEXT("The transport is away over the sea"), EZvALook::Dawn, EZvAPlace::Island, EZvAPlane::AC130H},
 		{TEXT("Highway Thirteen"), TEXT("An Loc, South Vietnam, 1972, night"), TEXT("The road is cut and the dead hold half the town. Cover four supply drops from an AC-130E, the first Spectre to carry a 105mm howitzer."),
 			TEXT("Help Hammer bring in three of the four supply drops"), TEXT("The dead come out of three big buildings in the north. Bring those down with the 105, and keep big shells off the crates"), TEXT("TOWN HELD"), TEXT("The south half has food and ammunition"), EZvALook::Moon, EZvAPlace::AnLoc, EZvAPlane::AC130E},
+		{TEXT("The Pacora Crossing"), TEXT("Pacora River, Panama, 1989, night"), TEXT("A garrison has turned and its trucks are rolling for the city. One small team holds the only bridge. Stop the column from an AC-130H Spectre."),
+			TEXT("Stop the trucks. If three get through, the city is lost"), TEXT("Trucks drive round wrecks on the road, but not on the bridge. They unload where they stop. Use the 105 on the road and the 40 on the bridge, which has to be standing at dawn"), TEXT("BRIDGE HELD"), TEXT("The relief column has the bridge"), EZvALook::Moon, EZvAPlace::Panama, EZvAPlane::AC130H},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
 }
@@ -53,7 +55,7 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f || G->Flight) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen};
 	static_assert(UE_ARRAY_COUNT(Keys) >= NumMissions);
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
@@ -98,6 +100,7 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::Delta: return FVector(-20, 0, 0) * M;
 	case EZvAJob::Field: return FVector(0, -20, 0) * M;
 	case EZvAJob::AnLoc: return FVector(0, 15, 0) * M;
+	case EZvAJob::Pacora: return FVector(0, 0, 0);
 	default: return FVector::ZeroVector;
 	}
 }
@@ -108,7 +111,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f, 2.1f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1};
 	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
@@ -573,6 +576,27 @@ void AZvAMission::StartSortie()
 		Say({TEXT("ANL_001"), TEXT("ANL_002"), TEXT("ANL_003"), TEXT("ANL_005"), TEXT("ANL_006"), TEXT("ANL_004")});
 		break;
 	}
+	case EZvAJob::Pacora:
+	{
+		const FVector Head = FVector(-58, 0, 0) * M, High = FVector(-62, -38, 0) * M;
+		Sites.Add({TEXT("BRIDGEHEAD"), Head, 100, -1, 1, 8 * M});
+		World->SetGoal(1, Head, 8 * M);
+		World->ReinforceBridge(World->Bridges[1], 2200);
+		U->TurnGoal = 1;
+		Orbit = FVector(20, 0, 0) * M;
+		Haulers.Reset();
+		Halted = GotBy = 0;
+		Laws = 3;
+		LawIn = 0;
+		bRelief = false;
+		// They have only just landed: one machine gun on the high bank, and no wire or sandbags.
+		Guard(Head, 11 * M, 6);
+		AddSquad(TEXT("HAMMER"), FVector(-96, 34, 0) * M, High, 1, 12);
+		Wk->AddNest(FVector(-54, -36, 0) * M, 20);
+		SendTrucks(3, -1);
+		Say({TEXT("PAN_001"), TEXT("PAN_002"), TEXT("PAN_005"), TEXT("PAN_006"), TEXT("PAN_003"), TEXT("PAN_004")});
+		break;
+	}
 	default: break;
 	}
 	G->Gunship->SetOrbit(Orbit, true);
@@ -583,6 +607,7 @@ void AZvAMission::StartSortie()
 	else if (Index == (int32)EZvAJob::Pass) Talk({TEXT("LAO_050"), TEXT("LAO_051"), TEXT("LAO_052")}, 36);
 	else if (Index == (int32)EZvAJob::Field) Talk({TEXT("GRN_050"), TEXT("GRN_051"), TEXT("GRN_052")}, 29);
 	else if (Index == (int32)EZvAJob::AnLoc) Talk({TEXT("ANL_050"), TEXT("ANL_051"), TEXT("ANL_052")}, 36);
+	else if (Index == (int32)EZvAJob::Pacora) Talk({TEXT("PAN_050"), TEXT("PAN_051"), TEXT("PAN_052")}, 36);
 	else if (G->Gunship->bGhost) Talk({TEXT("GST_001"), TEXT("GST_002"), TEXT("GST_003")}, 29);
 	else if (Index % 2) Talk({TEXT("CTK_001"), TEXT("CTK_002"), TEXT("CTK_003")}, 29);
 	else Talk({TEXT("CTK_004"), TEXT("CTK_005"), TEXT("CTK_006")}, 29);
@@ -630,6 +655,7 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::Delta: TickDelta(Dt); break;
 	case EZvAJob::Field: TickField(Dt); break;
 	case EZvAJob::AnLoc: TickAnLoc(Dt); break;
+	case EZvAJob::Pacora: TickPacora(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -1392,5 +1418,151 @@ void AZvAMission::TickAnLoc(float Dt)
 		Finish((float)Carried / AllDrops, FMath::Min(Home.Hp, 100.f - Up * 12));
 		Go(EZvAPhase::Debrief);
 		Say({Carried == AllDrops ? TEXT("ANL_090") : TEXT("ANL_091"), TEXT("ANL_092")});
+	}
+}
+
+void AZvAMission::SendTrucks(int32 N, int32 Way, int32 Armoured)
+{
+	AZvARides* Rd = AZvAGameMode::Get(this)->Rides;
+	for (int32 i = 0; i < N; ++i)
+	{
+		const bool bArmour = i < Armoured;
+		const double Lane = (i & 1 ? 2.5 : -2.5) * M;
+		const int32 Id = Rd->Park(bArmour ? EZvARide::Carrier : i == N - 1 && N > 2 ? EZvARide::Pickup : EZvARide::ArmyTruck, FVector2D(-Way * (335 + i * 19) * M, Lane), Way > 0 ? 0 : 180, FLinearColor(.12f, .135f, .075f), .75f);
+		float Tough = 3.5f;
+		FParse::Value(FCommandLine::Get(), TEXT("ZvAThick="), Tough); // for trying out
+		Rd->Toughen(Id, bArmour ? Tough * .7f : Tough, Haulers.Num() < 3 ? 8 : bArmour ? 9.5f : 11); // the first three give the player time to look round
+		Haulers.Add({Id, Way, Lane, bArmour ? 10 : i == N - 1 && N > 2 ? 5 : 12, bArmour, false});
+	}
+}
+
+void AZvAMission::Unload(FHauler& H, float Share)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	const FVector P = G->Rides->Where(H.Id);
+	int32 N = FMath::RoundToInt32(H.Load * Share);
+	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
+	const bool bDeck = FMath::Abs(P.X) < 42 * M;
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FVector Q(P.X + FMath::FRandRange(-7., 7.) * M, bDeck ? FMath::FRandRange(-4.5, 4.5) * M : P.Y + FMath::FRandRange(-6., 6.) * M, 0);
+		G->Units->Spawn(i % 5 == 4 ? EZvAUnit::Runner : EZvAUnit::Zombie, bDeck ? Q : G->WorldGen->FindOpen(Q, 0, 2 * M), 10, false, 1);
+	}
+	G->Rides->Halt(H.Id);
+	H.bDone = true;
+	UE_LOG(LogZvA, Display, TEXT("ZVA_TRUCK ends at %.0f m, %d get out, %.0f s"), P.X / M, N, LiveTime);
+}
+
+/** The Pacora bridge: columns of trucks that unload wherever they are stopped, and a bridge that has to outlast them. */
+void AZvAMission::TickPacora(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvAWorld* World = G->WorldGen;
+	AZvARides* Rd = G->Rides;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	constexpr int32 MaxLost = 12, MaxThrough = 3, AllTrucks = 21;
+	const int32 Span_ = World->Bridges[1];
+	if (G->Audio) G->Audio->KeepLoop(TEXT("jungle_night"), .07f, 1.f);
+	const FEvent Events[] = {
+		{26,  [&] { Wave(Z, 9, 120, -60, 20, 1); }},
+		{46,  [&] { Say({TEXT("PAN_010")}); SendTrucks(4, -1); }},
+		{60,  [&] { Wave(Z, 12, -130, -170, 20, 1); }},
+		{78,  [&] { Wave(Rn, 6, 150, 70, 16, 1); Wave(Z, 10, 190, 20, 18, 1); }},
+		{88,  [&] { Say({TEXT("PAN_011")}); SendTrucks(4, 1); }},
+		{92,  [&] { SendTrucks(3, -1); }},
+		{112, [&] { Wave(Z, 12, 130, -50, 22, 1); Wave(Br, 2, 150, 0, 8, 1); }},
+		{134, [&] { Say({TEXT("PAN_012"), TEXT("PAN_013")}); SendTrucks(7, -1, 2); }},
+		{150, [&] { Wave(Z, 16, -110, -180, 20, 1); Wave(Rn, 5, -230, -60, 14, 1); }},
+		{168, [&] { Wave(Z, 16, 170, 30, 24, 1); Wave(Br, 2, 180, 0, 8, 1); }},
+		{186, [&] { Say({TEXT("PAN_040")}); Wave(Z, 12, 150, -40, 22, 1); }},
+	};
+	Run(Events);
+
+	// The trucks
+	int32 Rolling = 0;
+	LawIn -= Dt;
+	const bool bTeam = Squads.Num() && Squads[0].Left > 0;
+	for (int32 i = 0; i < Haulers.Num(); ++i)
+	{
+		FHauler& H = Haulers[i];
+		if (H.bDone) continue;
+		const FVector P = Rd->Where(H.Id);
+		const double End = H.Way < 0 ? -50 * M : -74 * M; // just past the bridge, or up to the team's back
+		if (!Rd->Steer(H.Id, FVector2D(FMath::Abs(P.Y - H.Lane) > 50 ? P.X + H.Way * 11 * M : End + H.Way * 6 * M, H.Lane)))
+		{
+			++Halted;
+			const bool bBurnt = Rd->Integrity(H.Id) <= 0;
+			Unload(H, bBurnt ? .4f : .8f);
+			if (!Call(bBurnt ? TEXT("PAN_024") : TEXT("PAN_020"), 22)) Call(TEXT("PAN_020"), 40);
+			continue;
+		}
+		if ((P.X - End) * H.Way >= 0)
+		{
+			++GotBy;
+			Unload(H, 1);
+			Say({GotBy == MaxThrough - 1 ? TEXT("PAN_023") : TEXT("PAN_022")});
+			continue;
+		}
+		// On the open road they swerve out over the grass. The bridge has two lanes and no more.
+		const double ToGo = -P.X * H.Way - 34 * M; // to the near end of the bridge; the western trucks stop before it
+		const bool bNarrow = H.Way < 0 && ToGo < 21 * M;
+		if (bNarrow && FMath::Abs(H.Lane) > 3 * M) H.Lane = H.Lane > 0 ? 2.5 * M : -2.5 * M;
+		if (!Rd->LaneClear(H.Id, H.Way, H.Lane, 13 * M))
+		{
+			static const double Try[] = {-1, 3.2, -3.2, 5.4, -5.4};
+			const double Base = H.Lane > 0 ? 2.5 * M : -2.5 * M;
+			bool bFound = false;
+			for (int32 t = 0; t < (bNarrow ? 1 : 5) && !bFound; ++t)
+				if (Rd->LaneClear(H.Id, H.Way, Base * Try[t], 17 * M)) { H.Lane = Base * Try[t]; bFound = true; }
+			if (!bFound)
+			{
+				// Something that is itself moving may get out of the way; a wreck will not.
+				bool bMoving = false;
+				for (const FHauler& O : Haulers) bMoving |= !O.bDone && O.Id != H.Id && O.Way == H.Way && (Rd->Where(O.Id).X - P.X) * H.Way > 0 && FMath::Abs(Rd->Where(O.Id).X - P.X) < 20 * M;
+				if (!bMoving) { ++Halted; Unload(H, 1); Call(TEXT("PAN_025"), 30); continue; }
+				Rd->Halt(H.Id);
+			}
+		}
+		++Rolling;
+		Markers.Add({P + FVector(0, 0, 350), H.bArmour ? TEXT("ARMOR") : TEXT("TRUCK"), Red});
+		// The team has three rockets, for what the gunship misses. The second one goes wide.
+		if (bTeam && Laws > 0 && LawIn <= 0 && FMath::Abs(P.X + 58 * M) < 62 * M)
+		{
+			LawIn = 5;
+			--Laws;
+			Say({TEXT("PAN_021")});
+			const FVector Hit = P + (Laws == 1 ? FVector(5, 6, 0) * M : FVector(0, 0, 60));
+			G->Fx->Explosion(Hit, EZvAWeapon::Gun40, World->Terrain->SurfaceAt(Hit), true, 1.f);
+			Rd->BlastHulks(Hit, 4 * M, 170, 300, true);
+		}
+	}
+
+	if (LiveTime > 192 && !bRelief)
+	{
+		bRelief = true;
+		for (int32 k = 0; k < 2; ++k) Rd->SendAlly(EZvARide::Carrier, k ? TEXT("RELIEF TWO") : TEXT("RELIEF ONE"), 2, {FVector2D(-330 - k * 16, 0) * M, FVector2D(-84 - k * 16, k ? 3. : -3.) * M});
+	}
+
+	FSite& Post = Sites[0];
+	const float Deck = World->BridgeHealth(Span_) * 100;
+	int32 Over = 0;
+	for (const AZvAUnits::FUnit& X : U->Units) Over += X.IsZombie() && X.P.X < -36 * M && FVector::Dist2D(X.P, Post.P) < 45 * M;
+	if (Over > 6) Bark(TEXT("PAN_031"), 40);
+	if (Deck < 55) Bark(TEXT("PAN_030"), 35);
+	const int32 Dead = Casualties();
+	Progress = FString::Printf(TEXT("TRUCKS STOPPED %d/%d   THROUGH %d/%d   BRIDGE %.0f%%   BRIDGEHEAD %.0f%%   LOST %d/%d"), Halted, AllTrucks, GotBy, MaxThrough, Deck, FMath::Max(Post.Hp, 0.f), Dead, MaxLost);
+	Markers.Add({World->Buildings[Span_].Centre + FVector(0, 0, 900), FString::Printf(TEXT("BRIDGE %.0f%%"), Deck), Deck < 45 ? Red : Green});
+	Markers.Add({Post.P + FVector(0, 0, 300), FString::Printf(TEXT("BRIDGEHEAD %.0f%%"), FMath::Max(Post.Hp, 0.f)), Post.Hp < 40 ? Red : Green});
+	Results = {{TEXT("Trucks stopped"), FString::Printf(TEXT("%d of %d"), Halted, AllTrucks)}, {TEXT("Bridge"), FString::Printf(TEXT("%.0f%%"), Deck)}, {TEXT("Bridgehead"), FString::Printf(TEXT("%.0f%%"), FMath::Max(Post.Hp, 0.f))}};
+	if (Deck <= 0) Fail(TEXT("The bridge is down"));
+	if (GotBy >= MaxThrough) Fail(TEXT("Too many trucks got through"));
+	if (Post.Hp <= 0) Fail(TEXT("The bridgehead was overrun"));
+	if (Dead >= MaxLost) Fail(TEXT("Too many people were lost"));
+	if (FailReason.IsEmpty() && bDone && Rolling == 0 && LiveTime > 214 && (U->CountZombies() <= 8 || LiveTime > 245))
+	{
+		Finish(1 - (float)GotBy / MaxThrough, FMath::Min(Post.Hp, Deck));
+		Go(EZvAPhase::Debrief);
+		Say({GotBy ? TEXT("PAN_091") : TEXT("PAN_090"), TEXT("PAN_092")});
 	}
 }

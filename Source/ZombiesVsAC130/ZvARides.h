@@ -46,7 +46,7 @@ public:
 		TArray<FVector2D> Way;
 		double Turret = 0;               // degrees from straight ahead
 		float Reload = 4, LookIn = 0;
-		bool bDriven = false; FVector2D To = FVector2D::ZeroVector; // see DriveOff
+		bool bDriven = false; FVector2D To = FVector2D::ZeroVector; float Pace = 6.5f; // see DriveOff; metres a second
 		double RestGap = 0;              // air under it when it came to rest, if it lies on something odd
 		const FZvAKit& Kit() const { return ZvAKit(Type); }
 		FVector Middle() const { return P + R.RotateVector(Kit().HullC); }
@@ -89,6 +89,14 @@ public:
 	/** Somebody has got in and moves it to a new place. A wreck is pushed there, slowly. */
 	void DriveOff(int32 Hulk, const FVector2D& To);
 	FVector Where(int32 Hulk) const;
+	/** Keeps a parked one rolling towards To. Call it every frame. False once it can no longer drive. */
+	bool Steer(int32 Hulk, const FVector2D& To);
+	/** Makes it take this many times the punishment. */
+	void Toughen(int32 Hulk, float Times, float Pace);
+	/** Stops it where it is. */
+	void Halt(int32 Hulk);
+	/** Whether anything stands in its way along the X axis on the line Y, within Look ahead. Way: 1 or -1. */
+	bool LaneClear(int32 Hulk, int32 Way, double Y, double Look) const;
 	/** Explosion among the parked and wrecked ones: tears parts off, throws them about, sets fuel off. */
 	void BlastHulks(const FVector& P, double Radius, float Dmg, float Throw, bool bTheirs = false);
 	/** Something hit a hull at P. Power is in the units walls are hurt in. */

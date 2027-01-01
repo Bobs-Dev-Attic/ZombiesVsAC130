@@ -168,7 +168,7 @@ void AZvAWorld::Generate()
 	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
-	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else BuildTown();
+	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else BuildTown();
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
 		UPhysicalMaterial* Pm = NewObject<UPhysicalMaterial>(this);

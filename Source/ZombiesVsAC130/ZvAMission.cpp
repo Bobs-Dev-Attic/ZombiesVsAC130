@@ -314,6 +314,7 @@ void AZvAMission::Go(EZvAPhase P)
 			case EZvAJob::Delta: if (Sites[0].Hp <= 0) Say({TEXT("DLT_095")}); break;
 			case EZvAJob::Field: if (RunwayLeft() <= 0) Say({TEXT("GRN_095")}); break;
 			case EZvAJob::AnLoc: if (Sites[0].Hp <= 0) Say({TEXT("ANL_095")}); break;
+			case EZvAJob::Pacora: Say({AZvAGameMode::Get(this)->WorldGen->BridgeHealth(AZvAGameMode::Get(this)->WorldGen->Bridges[1]) <= 0 ? TEXT("PAN_096") : TEXT("PAN_095")}); break;
 			default: break;
 			}
 			Say({TEXT("MIS_095"), TEXT("CTK_108")});
@@ -524,6 +525,13 @@ void AZvAMission::Tick(float Dt)
 }
 
 /** Plays the mission on its own for automated checks (-ZvABot). It reacts late and misses a little, like a person. */
+/** -ZvASlop=6: a test player who aims that many metres off. */
+static float BotSlop()
+{
+	static const float S = [] { float V = 0; FParse::Value(FCommandLine::Get(), TEXT("ZvASlop="), V); return V; }();
+	return S;
+}
+
 void AZvAMission::Bot(float Dt)
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
@@ -574,9 +582,30 @@ void AZvAMission::Bot(float Dt)
 			if (S->Cooldown[2] <= 1.5f && S->Ammo[2] > 0 && Near > 22 * M)
 				for (int32 h = 0; h < 3; ++h) if (bHiveUp[h]) { T = G->WorldGen->Buildings[G->WorldGen->Hives[h]].Centre; T.Z = 0; W = EZvAWeapon::Gun105; bGot = true; break; }
 		}
+		if (Index == (int32)EZvAJob::Pacora)
+		{
+			const double DeckEnd = 46 * M;
+			if (bGot && W == EZvAWeapon::Gun105 && FMath::Abs(T.X) < DeckEnd) W = EZvAWeapon::Gun40;
+			// Whichever truck is furthest along, unless something is already among our people.
+			double Best_ = 1e12;
+			if (!bGot || Near > 14 * M)
+				for (const FHauler& H : Haulers)
+				{
+					if (H.bDone) continue;
+					const FVector P = G->Rides->Where(H.Id) + FVector(H.Way * 650. * .9, 0, 0);
+					const double D = FVector::Dist2D(P, Sites[0].P);
+					if (D > Best_ || D > (BotSlop() > 0 ? 190 : 250) * M) continue; // about when a person would have spotted it
+					Best_ = D; T = P; T.Z = 0; bGot = true;
+					const double F = G->Units->NearestFriendly(P);
+					W = F > 45 * M && FMath::Abs(P.X) > DeckEnd && S->Cooldown[2] <= 0 && S->Ammo[2] > 0 ? EZvAWeapon::Gun105 : F > 14 * M && S->Ammo[1] > 0 ? EZvAWeapon::Gun40 : Light;
+				}
+		}
+		// A person is never dead on, and drifts round the target.
+		if (bGot && BotSlop() > 0) { const double Sw = LiveTime * 1.3; T += FVector(FMath::Sin(Sw) + .5 * FMath::Sin(Sw * 2.7), FMath::Cos(Sw * .8) + .5 * FMath::Cos(Sw * 2.1), 0) * BotSlop() * M; }
 		// -ZvAHoles: a careless gunner, to check that a wrecked runway loses the mission
 		static const bool bHoles = FParse::Param(FCommandLine::Get(), TEXT("ZvAHoles"));
 		if (bHoles && Index == (int32)EZvAJob::Field) { T = FVector(60 * M, 0, 0); W = S->Cooldown[2] <= 0 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }
+		if (bHoles && Index == (int32)EZvAJob::Pacora) { T = FVector(4 * M, 0, 0); W = S->Cooldown[2] <= 0 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }
 		if (G->Rides->bHeld && (!bGot || Near > 30 * M))
 			for (int32 B : G->Rides->Roadblocks) if (G->Rides->Integrity(B) >= .5f) { T = G->Rides->Where(B); T.Z = 0; W = S->bOld ? Light : S->Load.Contains(EZvAWeapon::Gun40) ? EZvAWeapon::Gun40 : S->Ammo[(int32)EZvAWeapon::Griffin] > 0 ? EZvAWeapon::Griffin : S->bGhost ? Light : EZvAWeapon::Gun105; bGot = true; break; }
 		// With nothing close, go by the truck finder.

@@ -288,6 +288,7 @@ private:
 	void BuildDelta();
 	void BuildIsland();
 	void BuildAnLoc();
+	void BuildPanama();
 	/** A pitched roof in two slabs over a building two rooms wide. It goes with the rooms under it. */
 	void Gable(int32 B, const FLinearColor& Col);
 	/** Something too solid to break. */
