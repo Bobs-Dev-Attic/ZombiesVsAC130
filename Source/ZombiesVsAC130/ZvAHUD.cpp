@@ -285,10 +285,10 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Fill(0, 0, 800 * K, H, FLinearColor(.01f, .012f, .012f, .70f));
 		Text(TEXT("ZOMBIES VS AC130"), L, H * .07f, 46, White, 0, TEXT("Black"));
 		float Y = H * .19f;
-		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 39 * K)
+		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 35 * K)
 		{
 			const bool bOn = i == Ms->Choice;
-			if (bOn) { Fill(L - 18 * K, Y - 6 * K, 680 * K, 37 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 6 * K, 4 * K, 37 * K, Amber); }
+			if (bOn) { Fill(L - 18 * K, Y - 5 * K, 680 * K, 34 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 5 * K, 4 * K, 34 * K, Amber); }
 			Text(FString::FromInt(i + 1), L, Y, 17, bOn ? Amber : FLinearColor(.6f, .64f, .6f));
 			Text(ZvAMissionDef(i).Name, L + 40 * K, Y, 18, bOn ? White : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
 			const bool bFun = FZvAFun::Get().bOn && i > 0;
@@ -316,7 +316,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
-		Text(TEXT("UP / DOWN or 1-9 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
+		Text(TEXT("UP / DOWN or 1-9, 0 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
 		return;
 	}
 	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)
@@ -442,8 +442,8 @@ void AZvAHUD::DrawHUD()
 	Ink = S->Sensor == EZvASensor::BlackHot ? FLinearColor(.08f, .1f, .08f) : White;
 	if (S->bInputOn)
 	{
-		// The lines of a 1983 picture tube
-		if (S->Era == EZvAPlane::AC130H && !S->bExternal) for (float Y = 0; Y < H; Y += 5 * K) Fill(0, Y, W, 1.6f * K, FLinearColor(0, .02f, 0, .22f));
+		// The lines of an old picture tube
+		if (ZvAHasTube(S->Era) && !S->bExternal) for (float Y = 0; Y < H; Y += 5 * K) Fill(0, Y, W, 1.6f * K, FLinearColor(0, .02f, 0, .22f));
 		if (S->Era == EZvAPlane::AC130A && !S->bExternal)
 		{
 			if (S->Sensor == EZvASensor::Day) Eyepiece();

@@ -65,7 +65,7 @@ void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard, EZvAPlane InEra)
 		Rig = FZvARig::Standard(false);
 		Rig.Guns = Load = {EZvAWeapon::Gun20, EZvAWeapon::Gun40};
 	}
-	else if (InEra == EZvAPlane::AC130H)
+	else if (ZvAHasTube(InEra)) // the E had one 40mm taken out to make room for the 105
 	{
 		Rig = FZvARig::Standard(false);
 		Rig.Guns = Load = {EZvAWeapon::Gun20, EZvAWeapon::Gun40, EZvAWeapon::Gun105};
@@ -110,8 +110,10 @@ void AZvAGunship::BuildHull()
 	if (UStaticMesh* Custom = (bGhost ? Art->Ghostrider : Art->Gunship).LoadSynchronous()) { AddPart(Custom, FVector::ZeroVector); return; }
 
 	// The Ghostrider is one flat, darker grey.
-	const bool bFirst = Era == EZvAPlane::AC130A; // painted near black, with three-bladed propellers
-	const FLinearColor Grey = bFirst ? FLinearColor(.085f, .09f, .085f) : bGhost ? FLinearColor(.215f, .225f, .245f) : FLinearColor(.36f, .38f, .42f), Dark(.13f, .135f, .15f), Mid = bFirst ? FLinearColor(.065f, .07f, .065f) : bGhost ? FLinearColor(.18f, .19f, .21f) : FLinearColor(.30f, .32f, .355f), Glass(.05f, .07f, .10f), Steel(.09f, .09f, .10f);
+	const bool bCargo = bUnarmed && Era == EZvAPlane::AC130E; // a transport of 1972, in jungle colours
+	const bool bFirst = !bCargo && (Era == EZvAPlane::AC130A || Era == EZvAPlane::AC130E); // painted near black
+	const int32 Blades = Era == EZvAPlane::AC130A ? 3 : Era == EZvAPlane::AC130E ? 4 : 6;
+	const FLinearColor Grey = bCargo ? FLinearColor(.15f, .145f, .085f) : bFirst ? FLinearColor(.085f, .09f, .085f) : bGhost ? FLinearColor(.215f, .225f, .245f) : FLinearColor(.36f, .38f, .42f), Dark(.13f, .135f, .15f), Mid = bCargo ? FLinearColor(.085f, .11f, .055f) : bFirst ? FLinearColor(.065f, .07f, .065f) : bGhost ? FLinearColor(.18f, .19f, .21f) : FLinearColor(.30f, .32f, .355f), Glass(.05f, .07f, .10f), Steel(.09f, .09f, .10f);
 	FZvASoup S;
 	S.Loft({{1500, 0, -62, 14, 14}, {1465, 0, -60, 55, 52}, {1395, 0, -52, 92, 84}, {1330, 0, -44, 112, 104}}, 12, Dark);
 	S.Loft({{1330, 0, -44, 112, 104}, {1270, 0, -22, 145, 140}, {1190, 0, 6, 180, 188}, {1090, 0, 0, 212, 214}, {-330, 0, 0, 214, 214}, {-620, 0, 22, 204, 192},
@@ -205,9 +207,9 @@ void AZvAGunship::BuildHull()
 	AddPart(S.Build(this, Mat), FVector::ZeroVector);
 
 	FZvASoup P;
-	for (int32 b = 0; b < (bFirst ? 3 : 6); ++b)
+	for (int32 b = 0; b < Blades; ++b)
 	{
-		const double Turn = b * (bFirst ? 120 : 60);
+		const double Turn = b * 360.0 / Blades;
 		const FRotator R(0, 0, Turn);
 		P.Box(R.RotateVector(FVector(0, 0, 112)), FVector(4, 15, 92), Dark, FRotator(0, 24, Turn));
 		P.Box(R.RotateVector(FVector(0, 0, 200)), FVector(4.4, 14, 5), FLinearColor(.62f, .52f, .18f), FRotator(0, 24, Turn));
@@ -574,8 +576,8 @@ void AZvAGunship::PlaceCamera(float Dt)
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	PP.bOverride_ColorSaturation = true;
 	PP.ColorSaturation = bTh ? FVector4(0, 0, 0, 1) : FVector4(1.08, 1.08, 1.08, 1);
-	// A green tube in 1983: no colour, plenty of grain, and bright things smear.
-	const bool bTube = Era == EZvAPlane::AC130H && !bExternal;
+	// A green tube, 1972 to 1994: no colour, plenty of grain, and bright things smear.
+	const bool bTube = ZvAHasTube(Era) && !bExternal;
 	if (bTube) PP.ColorSaturation = FVector4(0, 0, 0, 1);
 	PP.bOverride_ColorGain = true;
 	PP.ColorGain = bTube ? bTh ? FVector4(.86, 1.04, .88, 1) : FVector4(.66, 1.12, .70, 1) : FVector4(1, 1, 1, 1);
@@ -587,7 +589,7 @@ void AZvAGunship::PlaceCamera(float Dt)
 	PP.ColorContrast = bEarly && bTh ? FVector4(.72, .72, .72, 1) : FVector4(1, 1, 1, 1);
 	if (bScope) { PP.ColorSaturation = FVector4(0, 0, 0, 1); PP.ColorGain = FVector4(.75, 1.9, .70, 1) * (1 + Glare * .9); PP.ColorGain.W = 1; }
 	PP.bOverride_FilmGrainIntensity = true;
-	PP.FilmGrainIntensity = bExternal ? 0.f : bEarly ? 1.f : bTube ? .8f : bTh ? .45f : .12f;
+	PP.FilmGrainIntensity = bExternal ? 0.f : bEarly || (bTube && Era == EZvAPlane::AC130E) ? 1.f : bTube ? .8f : bTh ? .45f : .12f;
 	PP.bOverride_VignetteIntensity = true;
 	PP.VignetteIntensity = bExternal ? .3f : .75f;
 	PP.bOverride_BloomIntensity = true;

@@ -365,6 +365,70 @@ void AZvAWorld::BuildIsland()
 	}
 }
 
+/** A small town on a highway, in red earth and rubber trees. The dead have the north half, the last defenders the south, and supplies fall on a field at the bottom. */
+void AZvAWorld::BuildAnLoc()
+{
+	auto At = [](double X, double Y) { return FVector2D(X, Y) * M; };
+	const FLinearColor Tin(.27f, .255f, .24f), Tile(.33f, .12f, .07f);
+	const FLinearColor Walls[] = {{.50f, .42f, .24f}, {.46f, .44f, .38f}, {.36f, .40f, .36f}, {.42f, .26f, .17f}};
+	Fields[0].P = FVector::ZeroVector;
+	// Highway 13, two side avenues and the cross streets
+	Terrain->Pave(At(0, -330), At(0, 330), 10 * M, 5 * M, Asphalt);
+	for (int32 d = -32; d <= 32; ++d) Terrain->PaintMark(FVector(0, d * 10 * M, 17), FVector(34, 380, 8), 0, Lines * .8f);
+	for (int32 s = -1; s <= 1; s += 2) Terrain->Pave(At(s * 60, -150), At(s * 60, 100), 7 * M, 3.5 * M, Asphalt * 1.1f);
+	for (int32 k = -3; k <= 2; ++k) for (int32 s = -1; s <= 1; s += 2) Terrain->Pave(At(s * 5, k * 50), At(s * 124, k * 50), 7 * M, 3.5 * M, Asphalt * 1.1f);
+	for (int32 i = -2; i < 2; ++i)
+		for (int32 j = -3; j < 2; ++j)
+		{
+			const FVector2D C = At(i * 60 + 30, j * 50 + 25);
+			if (i == -2 && j == -2) { Hives[0] = AddBuilding(C, 0, FIntVector(8, 5, 2), FLinearColor(.47f, .43f, .33f), 0, EZvAMat::Concrete); continue; }
+			if (i == 0 && j == -3) { Hives[1] = AddBuilding(C, 0, FIntVector(6, 4, 4), FLinearColor(.50f, .47f, .40f), 0, EZvAMat::Concrete); continue; }
+			if (i == 1 && j == -2) { Hives[2] = AddBuilding(C, 0, FIntVector(6, 5, 3), FLinearColor(.44f, .36f, .33f), 0, EZvAMat::Concrete); continue; }
+			if (i == 0 && j == 1)
+			{
+				Bunker = AddBuilding(C, 0, FIntVector(4, 3, 1), FLinearColor(.30f, .29f, .25f), 0, EZvAMat::Concrete);
+				AddRadioMast(C + At(14, 12), 22 * M);
+				continue;
+			}
+			// Shop-houses, four to a block. The north has been fought over for longer.
+			const bool bNorth = j < 0;
+			for (int32 q = 0; q < 4; ++q)
+			{
+				if (Rng.FRand() > .8f) continue;
+				const FIntVector Dim(Rng.RandRange(4, 5), 3, Rng.FRand() < .45f ? 2 : 1);
+				const int32 Id = AddBuilding(C + At((q & 1 ? 1 : -1) * 13, (q & 2 ? 1 : -1) * 9.5), 0, Dim, Walls[Rng.RandRange(0, 3)] * Rng.FRandRange(.8f, 1.05f), bNorth ? .3f : .1f, Rng.FRand() < .7f ? EZvAMat::Brick : EZvAMat::Concrete);
+				if (Dim.Z == 1 && Rng.FRand() < (bNorth ? .35f : .8f)) Gable(Id, Rng.FRand() < .5f ? Tin : Tile);
+			}
+		}
+	// Armour left where it stopped on the highway, and what the town drove
+	const FLinearColor Olive(.10f, .115f, .06f);
+	const double Left[][3] = {{2, -186, 84}, {-3, -138, 103}, {1.5, -62, 68}, {-60, -112, 92}};
+	for (const double (&T)[3] : Left) Parked.Add({EZvARide::Tank, At(T[0], T[1]), T[2], Olive});
+	Parked.Add({EZvARide::ArmyTruck, At(38, 102), 4, Olive * 1.3f});
+	Parked.Add({EZvARide::Bus, At(-88, 2), 12, FLinearColor(.34f, .30f, .16f)});
+	Parked.Add({EZvARide::ArmyTruck, At(4, 190), 86, Olive * 1.3f});
+	Parked.Add({EZvARide::Car, At(63, 62), 88, FLinearColor(.40f, .40f, .36f)});
+	// Shell holes
+	for (int32 n = 0; n < 34; ++n) Terrain->PaintMark(FVector(Rng.FRandRange(-118.f, 118.f) * M, Rng.FRandRange(-170.f, 20.f) * M, 3), FVector(Rng.FRandRange(260.f, 560.f), Rng.FRandRange(260.f, 560.f), 6), Rng.FRandRange(0.f, 90.f), FLinearColor(.055f, .04f, .035f));
+	// Rubber trees stand in rows
+	auto Bare = [&](const FVector2D& P) { return FMath::Abs(P.X) < 9 * M || (FMath::Abs(P.X) < 128 * M && P.Y > -172 * M && P.Y < 112 * M) || FVector2D::Distance(P, FVector2D(DropAt())) < 52 * M; };
+	for (int32 s = -1; s <= 1; s += 2)
+		for (double X = 158; X < 330; X += 9)
+			for (double Y = -230; Y < 250; Y += 9)
+			{
+				const FVector2D P = At(s * X, Y) + FVector2D(Rng.FRandRange(-60.f, 60.f), Rng.FRandRange(-60.f, 60.f));
+				if (Rng.FRand() < .84f && !IsBlocked(FVector(P, 0))) Terrain->Plant(0, P, Rng.FRandRange(.9f, 1.15f));
+			}
+	for (int32 n = 0; n < 4600; ++n)
+	{
+		const FVector2D P(Rng.FRandRange(-610.f, 610.f) * M, Rng.FRandRange(-610.f, 610.f) * M);
+		const bool bRows = FMath::Abs(P.X) > 150 * M && FMath::Abs(P.X) < 335 * M && P.Y > -235 * M && P.Y < 255 * M;
+		if (bRows || Bare(P) || IsBlocked(FVector(P, 0))) continue;
+		const float Pick = Rng.FRand();
+		Terrain->Plant(Pick < .35f ? 0 : Pick < .55f ? 1 : 3, P, Rng.FRandRange(.8f, 1.5f));
+	}
+}
+
 /** -ZvATour: photographs the landmarks of a place, then shells them. Use with -ZvAPlace=1. */
 void AZvAGameMode::Tour()
 {
@@ -379,6 +443,8 @@ void AZvAGameMode::Tour()
 	static const FView Over[] = {{TEXT("pass"), FVector(20, 330, 170), FVector(0, 0, 0)}, {TEXT("relay"), FVector(38, 52, 32), FVector(-12, 0, 3)}, {TEXT("stream"), FVector(14, 170, 20), FVector(44, 105, 0)}, {TEXT("walls"), FVector(-10, -330, 60), FVector(0, -60, 20)}};
 	static const FView Low[] = {{TEXT("pass"), FVector(-120, 190, 120), FVector(-50, 0, 0)}, {TEXT("relay"), FVector(-70, 62, 34), FVector(4, 0, 2)}, {TEXT("stream"), FVector(-140, 46, 18), FVector(-200, -4, 2)}, {TEXT("walls"), FVector(110, 110, 34), FVector(160, 20, 0)}};
 	static const FView Sea[] = {{TEXT("pass"), FVector(-330, 260, 150), FVector(0, -40, 0)}, {TEXT("relay"), FVector(20, 40, 40), FVector(70, -80, 2)}, {TEXT("stream"), FVector(150, 0, 30), FVector(200, -75, 2)}, {TEXT("walls"), FVector(-90, -40, 22), FVector(-170, -84, 0)}};
+	static const FView City[] = {{TEXT("pass"), FVector(-190, 230, 190), FVector(0, 0, 0)}, {TEXT("relay"), FVector(-20, -40, 30), FVector(34, -120, 5)}, {TEXT("stream"), FVector(-110, 190, 45), FVector(-10, 90, 0)}, {TEXT("walls"), FVector(20, -210, 26), FVector(0, -90, 2)}};
+	static_assert(UE_ARRAY_COUNT(City) == UE_ARRAY_COUNT(Over));
 	static_assert(UE_ARRAY_COUNT(Low) == UE_ARRAY_COUNT(Over) && UE_ARRAY_COUNT(Sea) == UE_ARRAY_COUNT(Over));
 	const bool bPass = ZvAPlace() != EZvAPlace::Valley; // no shelling there
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -415,7 +481,7 @@ void AZvAGameMode::Tour()
 	if (bPass && K >= UE_ARRAY_COUNT(Over)) return;
 	const int32 I = K < Before ? K : Now > Before * 2 + 6 ? FMath::FloorToInt32((Now - Before * 2 - 6) / 2) + Before : -1;
 	if (I < 0 || I >= Count) { static bool bSaid = false; if (I >= Count && !bSaid) { bSaid = true; Say(TEXT("after")); } return; }
-	const FView& V = ZvAPlace() == EZvAPlace::Delta ? Low[I] : ZvAPlace() == EZvAPlace::Island ? Sea[I] : bPass ? Over[I] : Views[I];
+	const FView& V = ZvAPlace() == EZvAPlace::Delta ? Low[I] : ZvAPlace() == EZvAPlace::Island ? Sea[I] : ZvAPlace() == EZvAPlace::AnLoc ? City[I] : bPass ? Over[I] : Views[I];
 	auto Up = [&](const FVector& P) { return FVector(P.X * M, P.Y * M, WorldGen->HeightAt(P.X * M, P.Y * M) * .5 + P.Z * M); };
 	FVector Eye = Up(V.Eye);
 	Eye.Z = FMath::Max(Eye.Z, WorldGen->HeightAt(Eye.X, Eye.Y) + 4 * M);

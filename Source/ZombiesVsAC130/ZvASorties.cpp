@@ -7,6 +7,7 @@
 #include "ZvAGameMode.h"
 #include "ZvAGunship.h"
 #include "ZvARides.h"
+#include "ZvASupply.h"
 #include "ZvATerrain.h"
 #include "ZvATransport.h"
 #include "ZvAWorks.h"
@@ -38,6 +39,8 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Hold the camp until first light"), TEXT("2 drops a flare where you aim. The camp's guns need the light as much as you do"), TEXT("THE CAMP HELD"), TEXT("The sun is up over the delta"), EZvALook::Night, EZvAPlace::Delta, EZvAPlane::AC47},
 		{TEXT("Morning at Salines"), TEXT("Point Salines, Grenada, 1983, dawn"), TEXT("Trucks are parked across the only runway. Cover the Rangers in an AC-130H Spectre while they move them, then bring in the transport for the students."),
 			TEXT("Cover the Rangers while they clear the runway"), TEXT("The 20mm will not harm the runway. The 40 and the 105 leave holes in it, and a transport cannot land on holes"), TEXT("RUNWAY OPEN"), TEXT("The transport is away over the sea"), EZvALook::Dawn, EZvAPlace::Island, EZvAPlane::AC130H},
+		{TEXT("Highway Thirteen"), TEXT("An Loc, South Vietnam, 1972, night"), TEXT("The road is cut and the dead hold half the town. Cover four supply drops from an AC-130E, the first Spectre to carry a 105mm howitzer."),
+			TEXT("Help Hammer bring in three of the four supply drops"), TEXT("The dead come out of three big buildings in the north. Bring those down with the 105, and keep big shells off the crates"), TEXT("TOWN HELD"), TEXT("The south half has food and ammunition"), EZvALook::Moon, EZvAPlace::AnLoc, EZvAPlane::AC130E},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
 }
@@ -50,7 +53,7 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f || G->Flight) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
 	static_assert(UE_ARRAY_COUNT(Keys) >= NumMissions);
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
@@ -94,6 +97,7 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::Pass: return FVector(AZvATerrain::PassX(0), 0, 0);
 	case EZvAJob::Delta: return FVector(-20, 0, 0) * M;
 	case EZvAJob::Field: return FVector(0, -20, 0) * M;
+	case EZvAJob::AnLoc: return FVector(0, 15, 0) * M;
 	default: return FVector::ZeroVector;
 	}
 }
@@ -104,7 +108,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1};
 	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
@@ -540,6 +544,35 @@ void AZvAMission::StartSortie()
 		Say({TEXT("GRN_001"), TEXT("GRN_002"), TEXT("GRN_003"), TEXT("GRN_004"), TEXT("GRN_005"), TEXT("GRN_006")});
 		break;
 	}
+	case EZvAJob::AnLoc:
+	{
+		AddSite(TEXT("COMMAND POST"), World->Bunker, 1);
+		World->SetGoal(2, AZvAWorld::DropAt(), 6 * M);
+		U->bOpen[2] = false;
+		U->TurnGoal = 1;
+		Orbit = FVector(0, 15, 0) * M;
+		Drops.Reset();
+		Carried = Broken = Sent = 0;
+		Fetching = -1;
+		Work = 0;
+		float Thick = 4;
+		FParse::Value(FCommandLine::Get(), TEXT("ZvAThick="), Thick); // for trying out
+		for (int32 h = 0; h < 3; ++h) { World->Fortify(World->Hives[h], Thick); bHiveUp[h] = true; HiveNext[h] = 5 + h * 6; }
+		Guard(Sites[0].P, 14 * M, 5);
+		AddSquad(TEXT("HAMMER"), FVector(-14, 112, 0) * M, FVector(-20, 120, 0) * M, 2, 12);
+		// The line: a gun on every road south, sandbags beside it and wire across the road.
+		for (int32 k = -1; k <= 1; ++k)
+		{
+			const double X = k * 60;
+			Wk->AddNest(FVector(X, 11, 0) * M, -90);
+			for (int32 s = -1; s <= 1; s += 2) Wk->Line(EZvAWork::Bags, FVector(X + s * 5, 7, 0) * M, FVector(X + s * 13, 7, 0) * M);
+			Wk->Line(EZvAWork::Wire, FVector(X - 12, -7, 0) * M, FVector(X + 12, -7, 0) * M, 3);
+		}
+		Wk->AddNest(FVector(-92, 122, 0) * M, 180);
+		G->Gunship->SetSensor(EZvASensor::Day);
+		Say({TEXT("ANL_001"), TEXT("ANL_002"), TEXT("ANL_003"), TEXT("ANL_005"), TEXT("ANL_006"), TEXT("ANL_004")});
+		break;
+	}
 	default: break;
 	}
 	G->Gunship->SetOrbit(Orbit, true);
@@ -549,6 +582,7 @@ void AZvAMission::StartSortie()
 	if (Index == (int32)EZvAJob::Delta) Talk({TEXT("DLT_050"), TEXT("DLT_051"), TEXT("DLT_052")}, 29);
 	else if (Index == (int32)EZvAJob::Pass) Talk({TEXT("LAO_050"), TEXT("LAO_051"), TEXT("LAO_052")}, 36);
 	else if (Index == (int32)EZvAJob::Field) Talk({TEXT("GRN_050"), TEXT("GRN_051"), TEXT("GRN_052")}, 29);
+	else if (Index == (int32)EZvAJob::AnLoc) Talk({TEXT("ANL_050"), TEXT("ANL_051"), TEXT("ANL_052")}, 36);
 	else if (G->Gunship->bGhost) Talk({TEXT("GST_001"), TEXT("GST_002"), TEXT("GST_003")}, 29);
 	else if (Index % 2) Talk({TEXT("CTK_001"), TEXT("CTK_002"), TEXT("CTK_003")}, 29);
 	else Talk({TEXT("CTK_004"), TEXT("CTK_005"), TEXT("CTK_006")}, 29);
@@ -595,6 +629,7 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::Pass: TickPass(Dt); break;
 	case EZvAJob::Delta: TickDelta(Dt); break;
 	case EZvAJob::Field: TickField(Dt); break;
+	case EZvAJob::AnLoc: TickAnLoc(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -1076,6 +1111,8 @@ void AZvAMission::OnBlast(const FVector& P, EZvAWeapon W)
 {
 	AZvAGunship* S = AZvAGameMode::Get(this)->Gunship;
 	if (ZvASpec(W).Punch != EZvAPunch::Small && FVector::Dist2D(P, S->Aim) < 70 * M) S->Flash = FMath::Min(S->Flash + .45f, 1.f);
+	if (Phase == EZvAPhase::Live && Index == (int32)EZvAJob::AnLoc && ZvASpec(W).Punch != EZvAPunch::Small)
+		if (AZvASupply* C = CrateNear(P, (ZvASpec(W).Punch == EZvAPunch::Large ? 13 : 5) * M)) C->Hp -= ZvASpec(W).Punch == EZvAPunch::Large ? 100 : 26;
 	if (Phase != EZvAPhase::Live || Index != (int32)EZvAJob::Field || ZvASpec(W).Punch == EZvAPunch::Small) return;
 	if (FMath::Abs(P.Y) < 17 * M && FMath::Abs(P.X) < 272 * M)
 	{
@@ -1209,5 +1246,151 @@ void AZvAMission::TickField(float Dt)
 		Finish(CivTotal ? (float)U->CiviliansSaved / CivTotal : 0, FMath::Min(RunwayLeft(), Sites[0].Hp));
 		Go(EZvAPhase::Debrief);
 		Say({U->CiviliansSaved == CivTotal ? TEXT("GRN_090") : TEXT("GRN_091"), TEXT("GRN_092")});
+	}
+}
+
+AZvASupply* AZvAMission::CrateNear(const FVector& P, double Within) const
+{
+	for (AZvASupply* C : Drops) if (C && C->IsLying() && FVector::Dist2D(C->Crate, P) < Within) return C;
+	return nullptr;
+}
+
+/** An Loc: strongpoints that keep sending crowds until they are brought down, and crates to be carried in from a small field. */
+void AZvAMission::TickAnLoc(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvAWorld* World = G->WorldGen;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	constexpr int32 MaxLost = 17, AllDrops = 4, Need = 3;
+	static const TCHAR* const HiveName[3] = {TEXT("MARKET"), TEXT("HOTEL"), TEXT("CINEMA")};
+	if (G->Audio) G->Audio->KeepLoop(TEXT("jungle_night"), .06f, 1.f);
+	auto Plane = [&](double Dx, double Dy)
+	{
+		AZvASupply* C = GetWorld()->SpawnActor<AZvASupply>();
+		C->Setup(AZvAWorld::DropAt() + FVector(Dx, Dy, 0) * M);
+		Drops.Add(C);
+		++Sent;
+		if (Sent == 1) Say({TEXT("ANL_010")}); else Bark(TEXT("ANL_010"), 60);
+	};
+	const FEvent Events[] = {
+		{30,  [&] { Plane(0, 2); }},
+		{52,  [&] { Say({TEXT("ANL_023")}); Wave(Z, 11, -190, 130, 18, 2); }},
+		{76,  [&] { Plane(16, -12); }},
+		{64,  [&] { Wave(Z, 12, 185, 20, 20, 1); }},
+		{84,  [&] { Wave(Z, 14, 0, -215, 24, 1); }},
+		{92,  [&] { Wave(Rn, 8, -180, 60, 14, 2); }},
+		{104, [&] { Wave(Z, 14, -60, 240, 18, 2); }},
+		{114, [&] { Wave(Z, 16, 20, -220, 26, 1); Wave(Rn, 5, 180, 130, 14, 1); }},
+		{122, [&] { Plane(-14, -20); }},
+		{130, [&] { Say({TEXT("CTK_106")}); }},
+		{138, [&] { Bark(TEXT("ANL_023"), 30); Wave(Z, 18, -195, 120, 18, 2); Wave(Br, 2, -170, 100, 8, 2); }},
+		{148, [&] { Wave(Z, 20, -10, -215, 28, 1); Wave(Br, 2, 0, -190, 10, 1); }},
+		{158, [&] { Wave(Z, 16, 180, 70, 20, 1); }},
+		{168, [&] { Plane(10, 14); }},
+		{182, [&] { Wave(Rn, 6, -30, 250, 14, 2); Wave(Z, 12, -185, 150, 18, 2); }},
+		{192, [&] { Wave(Z, 14, 10, -220, 28, 1); Wave(Br, 1, 0, -195, 10, 1); }},
+		{200, [&] { Wave(Z, 9, 185, 40, 20, 1); }},
+	};
+	Run(Events);
+
+	// The strongpoints
+	int32 Up = 0;
+	for (int32 h = 0; h < 3; ++h)
+	{
+		if (!bHiveUp[h]) continue;
+		const AZvAWorld::FBuilding& B = World->Buildings[World->Hives[h]];
+		const float Whole = B.Integrity();
+		if (Whole < .5f || B.bFalling)
+		{
+			bHiveUp[h] = false;
+			UE_LOG(LogZvA, Display, TEXT("ZVA_HIVE %s down at %.0f s"), HiveName[h], LiveTime);
+			Say({bHiveUp[0] || bHiveUp[1] || bHiveUp[2] ? TEXT("ANL_020") : TEXT("ANL_021")});
+			continue;
+		}
+		++Up;
+		Markers.Add({FVector(B.Centre.X, B.Centre.Y, 1700), FString::Printf(TEXT("%s %.0f%%"), HiveName[h], FMath::Max(0.f, (Whole - .5f) * 200)), Red});
+		if (LiveTime < HiveNext[h]) continue;
+		HiveNext[h] = LiveTime + 15;
+		if (U->CountZombies() > 105) continue;
+		const double X = B.Centre.X / M, Y = B.Centre.Y / M + 17;
+		Wave(Z, 9, X, Y, 9, 1);
+		if (LiveTime > 60 && FMath::RandBool()) Wave(Rn, 3, X, Y, 9, 1);
+		if (LiveTime > 90 && FMath::RandRange(0, 3) == 0) Wave(Br, 1, X, Y, 9, 1);
+	}
+	if (Up == 3 && LiveTime > 55) Bark(TEXT("ANL_022"), 50);
+
+	// The crates
+	FSquad* Hammer = Squads.Num() ? &Squads[0] : nullptr;
+	FString Doing = Sent < AllDrops ? TEXT("WAITING FOR THE HERCULES") : TEXT("HOLD ON");
+	int32 Open = AllDrops - Sent;
+	for (int32 i = 0; i < Drops.Num(); ++i)
+	{
+		AZvASupply* C = Drops[i];
+		if (!C || C->IsOver()) continue;
+		++Open;
+		if (!C->IsLying())
+		{
+			if (C->bOut && !C->bTold) { C->bTold = true; Bark(TEXT("ANL_011"), 30); }
+			if (C->bOut) Markers.Add({C->Crate + FVector(0, 0, 500), TEXT("SUPPLIES"), Amber});
+			if (Fetching < 0) Doing = C->bOut ? TEXT("CRATE COMING DOWN") : TEXT("HERCULES RUNNING IN");
+			continue;
+		}
+		// -ZvAHoles: every crate is hit, to check that losing them loses the mission
+		static const bool bHoles = FParse::Param(FCommandLine::Get(), TEXT("ZvAHoles"));
+		if (bHoles) OnBlast(C->Crate, EZvAWeapon::Gun105);
+		if (C->Hp <= 0)
+		{
+			C->Smash();
+			++Broken;
+			--Open;
+			Say({TEXT("ANL_015")});
+			if (Fetching == i) Fetching = -1;
+			continue;
+		}
+		if (Fetching < 0 && Hammer)
+		{
+			Fetching = i;
+			Work = 0;
+			World->SetGoal(2, C->Crate, 4 * M, false);
+			U->Order(Hammer->Group, C->Crate, 2);
+			Say({TEXT("ANL_012")});
+		}
+		Markers.Add({C->Crate + FVector(0, 0, 500), FString::Printf(TEXT("CRATE %.0f%%"), C->Hp), C->Hp < 50 ? Red : Amber});
+		if (Fetching != i) continue;
+		int32 Hands = 0, Close = 0;
+		for (const AZvAUnits::FUnit& X : U->Units)
+		{
+			const double D = FVector::Dist2D(X.P, C->Crate);
+			Hands += Hammer && X.Group == Hammer->Group && D < 13 * M;
+			Close += X.IsZombie() && D < 20 * M;
+		}
+		constexpr float Takes = 10;
+		if (Hands >= 2 && Close < 4) Work += Dt; else if (Hands >= 2) Bark(TEXT("ANL_014"), 25);
+		Doing = Hands < 2 ? TEXT("HAMMER MOVING TO THE CRATE") : Close >= 4 ? TEXT("TOO MANY DEAD AT THE CRATE") : *FString::Printf(TEXT("UNLOADING %.0f%%"), FMath::Min(100.f, 100 * Work / Takes));
+		if (Work < Takes) continue;
+		C->Take();
+		++Carried;
+		--Open;
+		Fetching = -1;
+		Work = 0;
+		Say({TEXT("ANL_013")});
+		U->Order(Hammer->Group, FVector(-20, 120, 0) * M, 2);
+	}
+
+	FSite& Home = Sites[0];
+	if (Home.Hp < 65) Bark(TEXT("ANL_030"), 45);
+	Progress = FString::Printf(TEXT("SUPPLIES %d/%d   %s   STRONGPOINTS %d   POST %.0f%%   LOST %d/%d"), Carried, AllDrops, *Doing, Up, FMath::Max(Home.Hp, 0.f), Casualties(), MaxLost);
+	Markers.Add({Home.P + FVector(0, 0, 600), FString::Printf(TEXT("COMMAND POST %.0f%%"), FMath::Max(Home.Hp, 0.f)), Home.Hp < 40 ? Red : Green});
+	Results = {{TEXT("Supply drops brought in"), FString::Printf(TEXT("%d of %d"), Carried, AllDrops)}, {TEXT("Strongpoints destroyed"), FString::Printf(TEXT("%d of 3"), 3 - Up)}, {TEXT("Command post"), FString::Printf(TEXT("%.0f%%"), FMath::Max(Home.Hp, 0.f))}};
+	if (Home.Hp <= 0) Fail(TEXT("The command post was overrun"));
+	if (Carried + Open < Need) Fail(TEXT("Too many supply drops were lost"));
+	if (Hammer && LiveTime > 2 && Hammer->Left == 0) Fail(TEXT("Nobody is left to fetch the supplies"));
+	if (Casualties() >= MaxLost) Fail(TEXT("Too many people were lost"));
+	if (FailReason.IsEmpty() && bDone && Open == 0)
+	{
+		Finish((float)Carried / AllDrops, FMath::Min(Home.Hp, 100.f - Up * 12));
+		Go(EZvAPhase::Debrief);
+		Say({Carried == AllDrops ? TEXT("ANL_090") : TEXT("ANL_091"), TEXT("ANL_092")});
 	}
 }

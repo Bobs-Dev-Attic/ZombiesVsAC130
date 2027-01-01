@@ -22,7 +22,8 @@ static bool InValley() { return ZvAPlace() == EZvAPlace::Valley; }
 static bool InPass() { return ZvAPlace() == EZvAPlace::Pass; }
 static bool InDelta() { return ZvAPlace() == EZvAPlace::Delta; }
 static bool InIsland() { return ZvAPlace() == EZvAPlace::Island; }
-static bool Jungle() { return InPass() || InDelta() || InIsland(); }
+static bool InAnLoc() { return ZvAPlace() == EZvAPlace::AnLoc; }
+static bool Jungle() { return InPass() || InDelta() || InIsland() || InAnLoc(); }
 static constexpr double Spring = 70 * M; // the stream in the pass starts here and runs south
 static double Broad() { return InValley() ? 3.5 : InPass() ? .55 : InDelta() ? 1.3 : 1; }
 
@@ -109,6 +110,12 @@ double AZvATerrain::Raw(double X, double Y) const
 {
 	if (InDelta()) return Delta(X, Y).H;
 	if (InIsland()) return Island(X, Y);
+	if (InAnLoc())
+	{
+		// Level red ground under the town, low swells of plantation round it, hills far off.
+		const double Out = FMath::Max(FMath::Abs(X) - 20 * M, FMath::Abs(Y)), R = FMath::Sqrt(X * X + Y * Y);
+		return Smooth(185 * M, 330 * M, Out) * (Noise(X, Y, 190) * 9 + Noise(X, Y, 64) * 2.5) * M + Smooth(700 * M, 1500 * M, R) * (Noise(X, Y, 420) + .5) * 60 * M;
+	}
 	if (InPass())
 	{
 		// A road through a gap: it climbs to the middle from both ends, between walls with limestone towers on them.
@@ -150,7 +157,7 @@ double AZvATerrain::StreamX(double Y) const
 	return -160 * M + 11 * M * FMath::Sin(Y / (46 * M)) + Smooth(230 * M, 420 * M, FMath::Abs(Y)) * 46 * M * FMath::Sin(Y / (95 * M));
 }
 
-double AZvATerrain::StreamDistance(double X, double Y) const { return InIsland() || (InPass() && Y < Spring) ? 1e9 : FMath::Abs(X - StreamX(Y)); }
+double AZvATerrain::StreamDistance(double X, double Y) const { return InIsland() || InAnLoc() || (InPass() && Y < Spring) ? 1e9 : FMath::Abs(X - StreamX(Y)); }
 
 double AZvATerrain::StreamLevel(double Y) const
 {
@@ -244,7 +251,7 @@ void AZvATerrain::Generate()
 		const double Y = -Half + (j + .5) * Cell;
 		if (InPass() && Y < Spring) { StreamLvl[j] = 0; continue; }
 		if (InDelta()) { StreamLvl[j] = -.9 * M; continue; }
-		if (InIsland()) { StreamLvl[j] = 0; continue; }
+		if (InIsland() || InAnLoc()) { StreamLvl[j] = 0; continue; }
 		StreamLvl[j] = Lvl = FMath::Min(Lvl, FMath::FloorToDouble((Raw(StreamX(Y), Y) - 2.0 * M) / (1.2 * M)) * 1.2 * M);
 	}
 	Base.SetNum((N + 1) * (N + 1));
@@ -269,6 +276,7 @@ void AZvATerrain::Generate()
 			EZvASurf S = Noise(X, Y, 60) + Noise(X, Y, 19) * .4 > .02 ? EZvASurf::Grass : EZvASurf::Dirt;
 			if (InPass()) S = FMath::Abs(X - PassX(Y)) < 5 * M ? EZvASurf::Dirt : Noise(X, Y, 40) > .32 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InDelta()) S = L > NoWater || CampEdge(X, Y) < 9 * M || (X < 0 && X > -236 * M && FMath::Abs(Y) < 5 * M) || Noise(X, Y, 34) > .3 ? EZvASurf::Dirt : EZvASurf::Grass;
+			else if (InAnLoc()) S = FMath::Abs(X) < 130 * M && FMath::Abs(Y + 15 * M) < 142 * M ? (Noise(X, Y, 30) > .22 ? EZvASurf::Grass : EZvASurf::Dirt) : Noise(X, Y, 46) > .2 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InIsland()) S = L > NoWater && H < 1.7 * M ? EZvASurf::Sand : (FMath::Abs(Y + 20 * M) < 66 * M && X < 290 * M ? Noise(X, Y, 44) > -.12 : Noise(X, Y, 44) > .34) ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InValley() ? H > 104 * M + Noise(X, Y, 50) * 30 * M : Y < -165 * M + Noise(X, Y, 90) * 60 * M) S = EZvASurf::Snow;
 			if (!InValley() && !Jungle() && FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
@@ -311,11 +319,12 @@ FLinearColor AZvATerrain::SurfColor(EZvASurf S, int32 X, int32 Y) const
 	case EZvASurf::Grass: if (InDelta()) return FLinearColor(.085f, .135f, .045f) * J;
 		if (InIsland()) return FLinearColor(.135f, .165f, .060f) * J;
 		if (InPass()) return FLinearColor(.062f, .100f, .040f) * J;
+		if (InAnLoc()) return FLinearColor(.105f, .135f, .050f) * J;
 		return FLinearColor(.165f, .19f, .095f) * J;
 	case EZvASurf::Sand: return FLinearColor(.40f, .33f, .22f) * J;
 	case EZvASurf::Rock: return FLinearColor(.215f, .20f, .185f) * J;
 	case EZvASurf::Snow: return FLinearColor(.62f, .66f, .72f) * (.95f + .05f * J);
-	default: return (InDelta() ? FLinearColor(.155f, .105f, .062f) : InIsland() ? FLinearColor(.255f, .165f, .105f) : InPass() ? FLinearColor(.205f, .108f, .062f) : FLinearColor(.24f, .185f, .125f)) * J;
+	default: return (InAnLoc() ? FLinearColor(.270f, .105f, .055f) : InDelta() ? FLinearColor(.155f, .105f, .062f) : InIsland() ? FLinearColor(.255f, .165f, .105f) : InPass() ? FLinearColor(.205f, .108f, .062f) : FLinearColor(.24f, .185f, .125f)) * J;
 	}
 }
 

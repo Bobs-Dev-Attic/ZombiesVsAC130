@@ -21,6 +21,7 @@ Where the sources are unsure:
 - The AC-130A's guns in 1970. A gunner who flew it in 1969 remembers four 20mm and four 7.62mm. The refit of late 1969 (Surprise Package) had 20mm and 40mm and no 7.62mm, by Wikipedia's account. The game uses two of each, which is that refit. It began as a single aircraft, and the larger batch followed over the next year.
 - The truck finder (Black Crow). The sources tie it to the later AC-130A aircraft, and do not say it was flying in every month of 1970.
 - The AC-130H's guns over Grenada. No page states them. The 20mm guns came off after 1994, so they should have been aboard in 1983.
+- An Loc. The sources agree on the siege, Highway 13, the defenders holding the south, the tiny drop zone and the C-130 supply drops ([Air & Space Forces Magazine](https://www.airandspaceforces.com/article/1012anloc/), [Wikipedia](https://en.wikipedia.org/wiki/Battle_of_An_L%E1%BB%99c)). The street plan, the three strongpoints and the strobes on the line are made up for the game.
 - The AC-130H's first year is given as 1969 by one page and 1972 by another.
 
 ## Mission by mission
@@ -30,7 +31,7 @@ Where the sources are unsure:
 | Until first light, Mekong Delta | 1965 | AC-47: three miniguns, flares, no night camera | done |
 | Morning at Salines, Grenada | 1983 | AC-130H: twin 20mm, 40mm, 105mm, low-light television | done |
 | Over the top, Laos | 1970 | AC-130A: twin 20mm, twin 40mm, no 105mm. Night-vision telescope and early infrared, truck finder | done |
-| An Loc, South Vietnam | 1972 | AC-130E with the first 105mm | to build |
+| Highway Thirteen, An Loc | 1972 | AC-130E: twin 20mm, 40mm, the first 105mm, low-light television | done |
 | Panama bridge | 1989 | AC-130H | to build |
 | Shah-i-Kot, Afghanistan | 2002 | AC-130H or AC-130U | to build |
 | Iraq convoy | 2000s | AC-130U | to build |
@@ -67,4 +68,5 @@ These marking methods are my own choices for the game, to be checked against per
 1. Grenada in the AC-130H, with its own screen look and clearance call. The delta mission gets its own clearance call too.
 2. Laos moved to an AC-130A: telescope view, early infrared, a truck finder, and new lines where the old ones name modern gear. Done.
 3. Older radio sound by year.
-4. An Loc 1972, then Panama 1989, each with its year's aircraft from the start.
+4. An Loc 1972. Done.
+5. Panama 1989, with its year's aircraft from the start.

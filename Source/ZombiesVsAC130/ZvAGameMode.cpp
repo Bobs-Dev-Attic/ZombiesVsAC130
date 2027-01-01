@@ -104,6 +104,12 @@ void AZvAPlayerController::MenuTest()
 		{EKeys::Enter, 8, EZvAPhase::Live, TEXT("enter skips to the airfield"), false},
 		{EKeys::P, 8, EZvAPhase::Live, TEXT("P pauses over the airfield"), false},
 		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves the island"), false},
+		{EKeys::Zero, -1, EZvAPhase::Title, TEXT("0 picks An Loc and its Spectre"), false},
+		{EKeys::SpaceBar, -1, EZvAPhase::Title, TEXT("space climbs away for An Loc"), false},
+		{EKeys::LeftMouseButton, -1, EZvAPhase::Title, TEXT("An Loc loads during the flight"), false},
+		{EKeys::Enter, 9, EZvAPhase::Live, TEXT("enter skips to An Loc"), false},
+		{EKeys::P, 9, EZvAPhase::Live, TEXT("P pauses over An Loc"), false},
+		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves An Loc"), false},
 		{EKeys::One, -1, EZvAPhase::Title, TEXT("1 picks training"), false},
 		{EKeys::Enter, -1, EZvAPhase::Title, TEXT("enter starts the flight to the range"), false},
 		{EKeys::SpaceBar, 0, EZvAPhase::Intro, TEXT("space skips to training"), false},
@@ -119,8 +125,8 @@ void AZvAPlayerController::MenuTest()
 	const AZvAMission* Ms = G->Mission;
 	int32 Broken = 0;
 	for (const auto& B : G->WorldGen->Buildings) Broken += B.Blocks.Num() - B.Alive;
-	static const TArray<int32> Flying = {17, 18, 19, 20, 26, 33, 34, 40, 41, 47, 48, 53}; // steps that end in the opening flight
-	const bool bOk = Ms->Phase == K.Phase && Flying.Contains(Step) == (G->Flight != nullptr) && (Step != 34 || ZvAPlace() == EZvAPlace::Pass) && (Step != 41 || ZvAPlace() == EZvAPlace::Delta) && (Step != 48 || ZvAPlace() == EZvAPlace::Island) && AZvAMission::PlaneOf(Ms->Phase == EZvAPhase::Title ? Ms->Choice : Ms->Index) == G->Gunship->Era && (K.Mission != 8 || G->Gunship->Load[0] == EZvAWeapon::Gun20) && (K.Mission != 7 || G->Gunship->Sensor == EZvASensor::Day) && (K.Mission < 0 || Ms->Index == K.Mission) && (Page.bOpen ? Page.Line : -1) == K.Option && (FZvAFun::Now().bOn == (FZvAFun::Get().bOn && Ms->Phase == EZvAPhase::Live && Ms->Index > 0)) && (Step < 11 || FZvAFun::Get().bOn) && (K.Mission != 1 || G->Gunship->Load[0] == EZvAWeapon::Gun30) && (K.Mission != 0 || (G->Gunship->Load[0] == EZvAWeapon::Gun25 && !G->Gunship->bGhost)) && (Step != 8 + 1 || (!IsPaused() && Ms->Choice == 1 && FZvAOptions::Get().Aim > 1.05f && FZvAOptions::Get().Fire == EKeys::G));
+	static const TArray<int32> Flying = {17, 18, 19, 20, 26, 33, 34, 40, 41, 47, 48, 53, 54, 59}; // steps that end in the opening flight
+	const bool bOk = Ms->Phase == K.Phase && Flying.Contains(Step) == (G->Flight != nullptr) && (Step != 34 || ZvAPlace() == EZvAPlace::Pass) && (Step != 41 || ZvAPlace() == EZvAPlace::Delta) && (Step != 48 || ZvAPlace() == EZvAPlace::Island) && (Step != 54 || ZvAPlace() == EZvAPlace::AnLoc) && (K.Mission != 9 || G->Gunship->Load.Contains(EZvAWeapon::Gun105)) && AZvAMission::PlaneOf(Ms->Phase == EZvAPhase::Title ? Ms->Choice : Ms->Index) == G->Gunship->Era && (K.Mission != 8 || G->Gunship->Load[0] == EZvAWeapon::Gun20) && (K.Mission != 7 || G->Gunship->Sensor == EZvASensor::Day) && (K.Mission < 0 || Ms->Index == K.Mission) && (Page.bOpen ? Page.Line : -1) == K.Option && (FZvAFun::Now().bOn == (FZvAFun::Get().bOn && Ms->Phase == EZvAPhase::Live && Ms->Index > 0)) && (Step < 11 || FZvAFun::Get().bOn) && (K.Mission != 1 || G->Gunship->Load[0] == EZvAWeapon::Gun30) && (K.Mission != 0 || (G->Gunship->Load[0] == EZvAWeapon::Gun25 && !G->Gunship->bGhost)) && (Step != 8 + 1 || (!IsPaused() && Ms->Choice == 1 && FZvAOptions::Get().Aim > 1.05f && FZvAOptions::Get().Fire == EKeys::G));
 	UE_LOG(LogZvA, Display, TEXT("ZVA_MENU %s: %s (mission %d, line %d, phase %d, paused %d, broken blocks %d, %s)"), bOk ? TEXT("ok") : TEXT("WRONG"), K.What, Ms->Index, Ms->Choice, (int32)Ms->Phase, IsPaused(), Broken, G->Gunship->bGhost ? TEXT("Ghostrider") : TEXT("Spooky"));
 	++Step;
 	if (K.bLose) { G->WorldGen->Undermine(G->WorldGen->Clinic, FVector::XAxisVector); G->Mission->Sites[0].Hp = 0; }
