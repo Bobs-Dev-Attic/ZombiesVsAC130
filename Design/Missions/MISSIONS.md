@@ -204,7 +204,7 @@ Both sheets use the same columns:
 | `delivery` | How this line is said |
 | `prompt` | Voice, delivery and words joined into one prompt |
 
-- **Match the columns** to `training-radio.csv` and `training-voices.csv` before
+- **Match the columns** to `Content/Data/voice-lines.csv` before
   running them through the ComfyUI workflows. The layouts were not compared.
 - **Reuse the training voices** for HQ and the crew, so they sound like the same
   people. The descriptions here are stand-ins if there are none.

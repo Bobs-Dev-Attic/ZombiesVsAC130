@@ -56,7 +56,7 @@ public:
 	void OnRideHurt(float Was, float Now, bool bYou);
 
 	/** Reads the voice sheet. Columns are matched by header name, so order does not matter. */
-	static bool ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString& Error, bool bRadio = true);
+	static bool ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString& Error);
 
 	static bool LoadSheets(TArray<FZvALine>& Out, FString& Error);
 
