@@ -28,7 +28,7 @@ struct FZvAMatSpec
 };
 const FZvAMatSpec& ZvAMat(EZvAMat M);
 /** Time of day and weather. */
-enum class EZvALook : uint8 { Dusk, Dawn, Overcast, Noon, Night };
+enum class EZvALook : uint8 { Dusk, Dawn, Overcast, Noon, Night, Moon };
 /** Speed (cm/s) left after a piece goes through a wall layer, or -1 when it cannot. Area is its leading face in square metres. */
 double ZvAPunch(EZvAMat Wall, double MassKg, double Speed, double Area);
 /** Leading face of a box flying along Dir, in square metres. */
@@ -152,6 +152,9 @@ public:
 	/** Drops any stretch of a long bridge left with neither a pier nor a bank. */
 	void DropSpans(int32 B, const FVector& From);
 	void AddRadioMast(const FVector2D& At, double High);
+	int32 Relay = -1; // the building at the top of the pass
+	static constexpr double PassEnd = 300 * 100.;
+	TArray<FVector2D> PassRoad() const; // south to north
 	int32 Terminal = -1, Tower = -1, Mall = -1, Stadium = -1;
 	int32 AddCrash(const FVector2D& At, double Yaw);
 	/** Strength left in the weakest span, 0 to 1. */
@@ -271,6 +274,7 @@ private:
 	static int32 CellAt(double V) { return FMath::FloorToInt32(V / CellSize) + GridN / 2; }
 	void BuildTown();
 	void BuildValley();
+	void BuildPass();
 	/** Something too solid to break. */
 	void Fixed(const FVector& P, const FVector& Size, const FRotator& R, const FLinearColor& Col);
 	void BuildLights();

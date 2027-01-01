@@ -43,6 +43,8 @@ public:
 	void Decal(const FVector& P, double Radius, const FLinearColor& Col, float Heat);
 	void Pave(const FVector2D& From, const FVector2D& To, double Width, double TileLen, const FLinearColor& Col);
 	void PaintMark(const FVector& P, const FVector& Size, double Yaw, const FLinearColor& Col);
+	/** Middle of the road through the mountain pass. */
+	static double PassX(double Y);
 	void Plant(int32 Kind, const FVector2D& P, double Scale);
 	int32 PlantsNear(const FVector& P, double R) const { int32 K = 0; for (const FPlant& X : Plants) K += FVector::DistSquared2D(X.P, P) < R * R; return K; }
 	int32 CratersDug = 0, PlantsBroken = 0, TilesBroken = 0;

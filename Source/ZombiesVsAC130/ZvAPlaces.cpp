@@ -222,6 +222,47 @@ void AZvAWorld::BuildValley()
 	}
 }
 
+TArray<FVector2D> AZvAWorld::PassRoad() const
+{
+	TArray<FVector2D> R;
+	for (double Y = PassEnd; Y >= -PassEnd; Y -= 15 * M) R.Add(FVector2D(AZvATerrain::PassX(Y), Y));
+	return R;
+}
+
+/** A dirt road over a gap in jungle mountains, with a radio relay at the top. */
+void AZvAWorld::BuildPass()
+{
+	auto At = [](double Side, double Y) { return FVector2D(AZvATerrain::PassX(Y * M) + Side * M, Y * M); };
+	Relay = AddBuilding(At(-21, 0), 0, FIntVector(3, 3, 2), FLinearColor(.36f, .35f, .30f), 0, EZvAMat::Concrete);
+	AddRadioMast(At(-31, -3), 32 * M);
+	for (int32 k = 0; k < 2; ++k) AddBuilding(At(-24, k ? 22 : -24), k ? 8 : -6, FIntVector(2, 2, 1), FLinearColor(.27f, .20f, .11f), 0, EZvAMat::Plywood);
+	Fields[0].P = FVector(At(0, 0), 0);
+	// Wheel ruts
+	const TArray<FVector2D> R = PassRoad();
+	for (int32 i = 0; i + 1 < R.Num(); ++i)
+	{
+		const FVector2D D = (R[i + 1] - R[i]).GetSafeNormal(), S(-D.Y, D.X);
+		for (int32 k = 0; k < 4; ++k) for (int32 s = -1; s <= 1; s += 2)
+			Terrain->PaintMark(FVector(FMath::Lerp(R[i], R[i + 1], (k + .5) / 4) + S * s * 95, 1), FVector(390, 42, 8), FVector(D, 0).Rotation().Yaw, FLinearColor(.12f, .062f, .038f) * Rng.FRandRange(.85f, 1.15f));
+	}
+	// What was left on the Trail, off to the side
+	auto Leave = [&](EZvARide T, double Side, double Y, double Yaw) { Parked.Add({T, At(Side, Y), Yaw, FLinearColor(.12f, .13f, .085f)}); };
+	Leave(EZvARide::ArmyTruck, 9, -150, 62);
+	Leave(EZvARide::Fuel, -10, 128, 110);
+	Leave(EZvARide::ArmyTruck, -11, 214, 78);
+	Leave(EZvARide::ArmyTruck, 10, -236, 100);
+	for (int32 n = 0; n < 5600; ++n)
+	{
+		const double Y = Rng.FRandRange(-620.f, 620.f), Side = Rng.FRandRange(-330.f, 330.f);
+		const FVector2D P = At(Side, Y);
+		const double D = FMath::Abs(Side);
+		// Open by the road so that it can be seen from above, thick up the walls.
+		if (D < 11 || (D < 34 && Rng.FRand() < .8f) || (D < 30 && FMath::Abs(Y) < 34) || IsBlocked(FVector(P, 0))) continue;
+		const float Pick = Rng.FRand();
+		Terrain->Plant(D < 34 ? (Pick < .25f ? 0 : 3) : Pick < .16f ? 0 : Pick < .76f ? 1 : Pick < .82f ? 2 : 3, P, Rng.FRandRange(.8f, 1.7f));
+	}
+}
+
 /** -ZvATour: photographs the landmarks of a place, then shells them. Use with -ZvAPlace=1. */
 void AZvAGameMode::Tour()
 {
@@ -233,12 +274,15 @@ void AZvAGameMode::Tour()
 		{TEXT("airport"), FVector(300, -120, 48), FVector(200, -10, 4)}, {TEXT("mall"), FVector(70, 255, 42), FVector(146, 172, 2)}, {TEXT("stadium"), FVector(75, -250, 58), FVector(160, -176, 2)},
 		{TEXT("plane"), FVector(244, -34, 14), FVector(218, -44, 3)}, {TEXT("semi"), FVector(116, 78, 8), FVector(104, 62, 2)},
 		{TEXT("after"), FVector(262, -100, 36), FVector(184, -50, 6)}, {TEXT("afterbridge"), FVector(75, 62, 24), FVector(0, 0, 4)}};
+	static const FView Over[] = {{TEXT("pass"), FVector(20, 330, 170), FVector(0, 0, 0)}, {TEXT("relay"), FVector(38, 52, 32), FVector(-12, 0, 3)}, {TEXT("stream"), FVector(14, 170, 20), FVector(44, 105, 0)}, {TEXT("walls"), FVector(-10, -330, 60), FVector(0, -60, 20)}};
+	const bool bPass = ZvAPlace() == EZvAPlace::Pass;
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (!Cam)
 	{
 		Cam = GetWorld()->SpawnActor<ACameraActor>();
 		Cam->GetCameraComponent()->SetConstraintAspectRatio(false);
 		Cam->GetCameraComponent()->SetFieldOfView(60);
+		if (FParse::Param(FCommandLine::Get(), TEXT("ZvAMoon"))) WorldGen->SetLook(EZvALook::Moon);
 		if (PC->GetHUD()) PC->GetHUD()->bShowHUD = false;
 	}
 	const int32 K = FMath::FloorToInt32((Clock - 4) / 2);
@@ -253,7 +297,7 @@ void AZvAGameMode::Tour()
 	static bool bShelled = false;
 	const float Now = Clock - 4;
 	constexpr int32 Before = 8, Count = UE_ARRAY_COUNT(Views);
-	if (!bShelled && Now > Before * 2)
+	if (!bPass && !bShelled && Now > Before * 2)
 	{
 		bShelled = true;
 		Say(TEXT("before"));
@@ -263,9 +307,10 @@ void AZvAGameMode::Tour()
 			Combat->Detonate(At, EZvAWeapon::Gun105);
 		}
 	}
+	if (bPass && K >= UE_ARRAY_COUNT(Over)) return;
 	const int32 I = K < Before ? K : Now > Before * 2 + 6 ? FMath::FloorToInt32((Now - Before * 2 - 6) / 2) + Before : -1;
 	if (I < 0 || I >= Count) { static bool bSaid = false; if (I >= Count && !bSaid) { bSaid = true; Say(TEXT("after")); } return; }
-	const FView& V = Views[I];
+	const FView& V = bPass ? Over[I] : Views[I];
 	auto Up = [&](const FVector& P) { return FVector(P.X * M, P.Y * M, WorldGen->HeightAt(P.X * M, P.Y * M) * .5 + P.Z * M); };
 	FVector Eye = Up(V.Eye);
 	Eye.Z = FMath::Max(Eye.Z, WorldGen->HeightAt(Eye.X, Eye.Y) + 4 * M);

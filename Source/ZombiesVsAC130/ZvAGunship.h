@@ -32,6 +32,7 @@ public:
 	TArray<EZvAWeapon> Load = {EZvAWeapon::Gun25, EZvAWeapon::Gun40, EZvAWeapon::Gun105};
 	uint8 LoadMask() const { uint8 B = 0; for (EZvAWeapon W : Load) B |= 1 << (int32)W; return B; }
 
+	double Climb = 0, Tuck = 0; // flies this much higher and closer in, to see down between mountains
 	void SetOrbit(const FVector& Centre, bool bSnap);
 	/** Moves the orbit along with something without disturbing the gunner's aim. */
 	void Follow(const FVector& Centre) { OrbitGoal = Centre; Aim = ClampAim(Aim); }

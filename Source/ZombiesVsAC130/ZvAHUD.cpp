@@ -246,10 +246,10 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Fill(0, 0, 800 * K, H, FLinearColor(.01f, .012f, .012f, .70f));
 		Text(TEXT("ZOMBIES VS AC130"), L, H * .07f, 46, White, 0, TEXT("Black"));
 		float Y = H * .19f;
-		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 50 * K)
+		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 45 * K)
 		{
 			const bool bOn = i == Ms->Choice;
-			if (bOn) { Fill(L - 18 * K, Y - 8 * K, 680 * K, 44 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 8 * K, 4 * K, 44 * K, Amber); }
+			if (bOn) { Fill(L - 18 * K, Y - 8 * K, 680 * K, 41 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 8 * K, 4 * K, 41 * K, Amber); }
 			Text(FString::FromInt(i + 1), L, Y, 17, bOn ? Amber : FLinearColor(.6f, .64f, .6f));
 			Text(ZvAMissionDef(i).Name, L + 40 * K, Y, 18, bOn ? White : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
 			const bool bFun = FZvAFun::Get().bOn && i > 0;
@@ -277,7 +277,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
-		Text(TEXT("UP / DOWN or 1-6 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
+		Text(TEXT("UP / DOWN or 1-7 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
 		return;
 	}
 	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)

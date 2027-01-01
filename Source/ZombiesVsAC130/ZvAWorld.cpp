@@ -168,7 +168,7 @@ void AZvAWorld::Generate()
 	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
-	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else BuildTown();
+	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else BuildTown();
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
 		UPhysicalMaterial* Pm = NewObject<UPhysicalMaterial>(this);
@@ -248,6 +248,7 @@ void AZvAWorld::SetLook(EZvALook L)
 		/* Overcast */ {FRotator(-58, 60, 0), 1.5f, {.84f, .90f, 1.f}, .012f, {.40f, .43f, .46f}, {.60f, .63f, .66f}, {.38f, .42f, .47f}, 1.15f},
 		/* Noon     */ {FRotator(-62, 150, 0), 3.0f, {1.f, .95f, .86f}, .004f, {.45f, .47f, .48f}, {.74f, .74f, .68f}, {.22f, .38f, .60f}, .8f},
 		/* Night    */ {FRotator(-42, -120, 0), .28f, {.55f, .70f, 1.f}, .006f, {.018f, .026f, .045f}, {.045f, .06f, .10f}, {.008f, .013f, .03f}, .9f},
+		/* Moon     */ {FRotator(-58, -140, 0), .95f, {.58f, .72f, 1.f}, .005f, {.03f, .045f, .075f}, {.08f, .11f, .18f}, {.018f, .03f, .065f}, 2.6f},
 	};
 	const FLook& K = Looks[(int32)L];
 	Sun->SetWorldRotation(K.Sun);

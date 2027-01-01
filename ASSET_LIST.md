@@ -15,6 +15,9 @@ Everything has a stand-in, so the game runs with none, some or all of these. Do 
 | - | Squad and wave calls | squads-radio.csv | 21 | done, from the second radio2 pack |
 | - | Extra radio calls | extra-radio.csv | 45 | done, from the radio1, radio2 and voices2 packs |
 | 8b | **Ground forces radio** | allies-radio.csv | 20 | to record, War Game Radio Traffic workflow |
+| 8c | **Mountain pass radio** | laos-radio.csv | 14 | to record, War Game Radio Traffic workflow |
+| 8d | **Mountain pass crew voices** | laos-voices.csv | 7 | to record, War Game Voices workflow |
+| 8e | **Mountain pass sounds** | laos-sounds.csv | 3 | to make: `jungle_night`, `river_flow`, `tree_fall` |
 | 9 | Characters | training-models.csv, Kind = character | 5 | zombies and civilians done; **soldier** left |
 | 10 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
 | 11 | Props | training-models.csv, Kind = prop | 11 | to make |
@@ -42,7 +45,7 @@ Subfolders are fine. There is nothing to import. If several takes are there, the
 - Leave the tone, static and click nodes **on** for radio. The game plays those files untouched.
 - Leave them **bypassed** for voices, as they are now. The game adds the intercom sound itself.
 - The Voices template ends with "in a calm, conversational voice". Several crew lines are urgent, so shorten that to "speaking in [LANGUAGE]" for this sheet.
-- `engine`, `gun25_loop`, `fire`, `rotor` and `truck_engine` are loops. The 25 mm switches from single shots to a real continuous burst once `gun25_loop` exists; make `gun25_tail` with it.
+- `engine`, `gun25_loop`, `fire`, `rotor`, `truck_engine`, `jungle_night` and `river_flow` are loops. The 25 mm switches from single shots to a real continuous burst once `gun25_loop` exists; make `gun25_tail` with it.
 
 ## Characters (row 10)
 

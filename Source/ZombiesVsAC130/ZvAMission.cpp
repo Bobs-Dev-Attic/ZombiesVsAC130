@@ -60,7 +60,7 @@ bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString&
 
 bool AZvAMission::LoadSheets(TArray<FZvALine>& Out, FString& Error)
 {
-	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv"), TEXT("squads-radio.csv"), TEXT("extra-radio.csv"), TEXT("allies-radio.csv")})
+	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv"), TEXT("squads-radio.csv"), TEXT("extra-radio.csv"), TEXT("allies-radio.csv"), TEXT("laos-radio.csv"), TEXT("laos-voices.csv")})
 	{
 		FString Csv;
 		const bool bRadio = FCString::Strstr(Name, TEXT("radio")) != nullptr;
@@ -299,6 +299,7 @@ void AZvAMission::Go(EZvAPhase P)
 			case EZvAJob::Rescue: if (Sites[0].Hp <= 0) Say({TEXT("RSQ_110")}); break;
 			case EZvAJob::Bridge: Say({TEXT("BRG_108")}); break;
 			case EZvAJob::Convoy: Say({TEXT("CVY_108")}); break;
+			case EZvAJob::Pass: if (Sites[0].Hp <= 0) Say({TEXT("LAO_095")}); break;
 			default: break;
 			}
 			Say({TEXT("MIS_095"), TEXT("CTK_108")});
@@ -519,14 +520,14 @@ void AZvAMission::Bot(float Dt)
 	if (Phase == EZvAPhase::Live || Phase == EZvAPhase::Thermal)
 	{
 		if (Phase == EZvAPhase::Thermal && S->Sensor == EZvASensor::Day && PhaseTime > 2) S->SetSensor(EZvASensor::WhiteHot);
-		if (Phase == EZvAPhase::Live && Index != (int32)EZvAJob::Crash && S->Sensor != EZvASensor::Day && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook="))) S->SetSensor(EZvASensor::Day);
+		if (Phase == EZvAPhase::Live && Index < (int32)EZvAJob::Crash && S->Sensor != EZvASensor::Day && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook="))) S->SetSensor(EZvASensor::Day);
 		// Prefer zombies close to people, and lead them by the shell's flight time.
 		double Near = 1e12;
 		const EZvAWeapon Light = S->Load[0];
 		auto Close = [&](const FVector& P) { double D = FMath::Min(G->Units->NearestFriendly(P), 250.0 * M); for (const FSite& K : Sites) if (!K.bLost) D = FMath::Min(D, FMath::Max(FVector::Dist2D(P, K.P) - K.Radius, 0.0)); return D; };
 		for (const AZvAUnits::FUnit& U : G->Units->Units)
 		{
-			if (!U.IsZombie() || FVector::Dist2D(U.P, S->Aim) > 290 * M) continue;
+			if (!U.IsZombie() || FVector::Dist2D(U.P, S->Aim) > (Index == (int32)EZvAJob::Pass ? 420 : 290) * M) continue;
 			const double D = Close(U.P) + FVector::Dist2D(U.P, S->Aim) * .35;
 			if (D < Near) { Near = D; T = U.P + U.V * .5; bGot = true; }
 		}

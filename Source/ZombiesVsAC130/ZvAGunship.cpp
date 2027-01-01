@@ -215,7 +215,7 @@ void AZvAGunship::Fly(float Dt)
 	Theta -= Dt * 2 * UE_DOUBLE_PI / OrbitSeconds;
 	Clock += Dt;
 	const FVector Out(FMath::Cos(Theta), FMath::Sin(Theta), 0), Fwd = Out ^ FVector::UpVector;
-	const FVector P = OrbitCentre + Out * OrbitR + FVector(0, 0, OrbitAlt + FMath::Sin(Clock * .35) * 180);
+	const FVector P = OrbitCentre + Out * (OrbitR - Tuck) + FVector(0, 0, OrbitAlt + Climb + FMath::Sin(Clock * .35) * 180);
 	const double Bank = FMath::DegreesToRadians(24 + FMath::Sin(Clock * .5) * 1.6);
 	SetActorLocationAndRotation(P, FRotationMatrix::MakeFromXZ(Fwd, FVector::UpVector * FMath::Cos(Bank) - Out * FMath::Sin(Bank)).Rotator());
 	for (UStaticMeshComponent* C : Props) if (C) C->AddLocalRotation(FRotator(0, 0, FMath::Min(Dt * 1900, 47.f)));
