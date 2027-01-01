@@ -105,6 +105,19 @@ UStaticMesh* ZvACube();
 /** Turns a box so its thinnest side faces Up, keeping its heading. */
 FQuat ZvALieFlat(const FQuat& Q, const FVector& Size, const FVector& Up);
 /** Named timers, printed with the test statistics. */
+/**
+ * A small settings file of our own under Saved. Not through GConfig: it drops writes to a file that does not exist yet,
+ * and the engine resets GameUserSettings.ini when it sees fit.
+ */
+struct FZvAStore
+{
+	static FString Path(const TCHAR* Name);
+	/** -ZvASaveDir= gives a test a folder of its own. Other test runs save nothing. */
+	static const FString& TestDir();
+	static TMap<FString, FString> Load(const FString& File);
+	static bool Save(const FString& File, const TMap<FString, FString>& Values);
+};
+
 struct FZvATimer
 {
 	struct FStat { double Sum = 0, Max = 0; int32 N = 0; };

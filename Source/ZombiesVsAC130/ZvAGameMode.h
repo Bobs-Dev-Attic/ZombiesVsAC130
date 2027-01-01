@@ -1,6 +1,7 @@
 #pragma once
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
+#include "ZvAOptions.h"
 #include "ZvAGameMode.generated.h"
 
 class AZvAWorld; class AZvAFx; class AZvAUnits; class AZvACombat; class AZvAGunship; class AZvAMission; class AZvARides; class UZvAAudio;
@@ -12,6 +13,8 @@ class AZvAPlayerController : public APlayerController
 public:
 	AZvAPlayerController();
 	virtual void PlayerTick(float Dt) override;
+	FZvAOptionsPage Page;
+	bool bPageHadKeys = false; // this frame's keys went to the options page
 private:
 	void MenuTest();
 };

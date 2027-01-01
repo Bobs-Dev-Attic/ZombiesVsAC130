@@ -208,15 +208,17 @@ void AZvAHUD::World(AZvAGameMode* G)
 void AZvAHUD::Radio(AZvAGameMode* G)
 {
 	const FZvALine* L = G->Mission->Current();
-	if (!L) return;
-	const TArray<FString> T = Wrap(L->Text, 18, 900 * K, TEXT("Regular"));
-	float Y = H - 118 * K - T.Num() * 30 * K;
+	const int32 Subs = FZvAOptions::Get().Subs;
+	if (!L || (Subs == 0 && G->Mission->bVoiced)) return;
+	const float Size = Subs == 2 ? 26 : 18, Row = Size * 1.67f * K;
+	const TArray<FString> T = Wrap(L->Text, Size, (Subs == 2 ? 1150 : 900) * K, TEXT("Regular"));
+	float Y = H - 118 * K - T.Num() * Row;
 	float Wide = 0;
-	for (const FString& S : T) Wide = FMath::Max(Wide, (float)Measure(S, 18, TEXT("Regular")).X);
+	for (const FString& S : T) Wide = FMath::Max(Wide, (float)Measure(S, Size, TEXT("Regular")).X);
 	Wide = FMath::Max(Wide, 180 * K);
-	Fill(W / 2 - Wide / 2 - 18 * K, Y - 32 * K, Wide + 36 * K, T.Num() * 30 * K + 46 * K, Shade);
+	Fill(W / 2 - Wide / 2 - 18 * K, Y - 32 * K, Wide + 36 * K, T.Num() * Row + 46 * K, Shade);
 	Text(L->Speaker.ToUpper(), W / 2, Y - 26 * K, 12, Amber, .5f, TEXT("Bold"));
-	for (const FString& S : T) { Text(S, W / 2, Y, 18, White, .5f, TEXT("Regular")); Y += 30 * K; }
+	for (const FString& S : T) { Text(S, W / 2, Y, Size, White, .5f, TEXT("Regular")); Y += Row; }
 }
 
 void AZvAHUD::Menus(AZvAGameMode* G)
@@ -248,14 +250,16 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Text(bGh ? TEXT("<  AC-130J GHOSTRIDER  >") : TEXT("<  AC-130U SPOOKY  >"), L, Y, 17, Amber, 0, TEXT("Bold"));
 		Y += 28 * K;
 		Text(Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : bGh ? TEXT("30mm, 105mm, 6 Griffin, 4 Hellfire, 8 glide bombs") : TEXT("25mm, 40mm, 105mm"), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
-		const TCHAR* Keys[][2] = {{TEXT("MOUSE"), TEXT("Aim")}, {TEXT("LEFT MOUSE"), TEXT("Fire")}, {TEXT("WHEEL"), TEXT("Zoom level")}, {TEXT("RIGHT MOUSE"), TEXT("Closest zoom")}, {TEXT("NUMBERS"), TEXT("Choose weapon")}, {TEXT("SAME KEY / F"), TEXT("Shell or fuze")}, {TEXT("T"), TEXT("Day / thermal")}, {TEXT("V"), TEXT("Outside view")}};
+		const FZvAOptions& Opt = FZvAOptions::Get();
+		const auto Nm = &FZvAOptions::Label;
+		const FString Keys[][2] = {{TEXT("MOUSE"), TEXT("Aim")}, {Nm(Opt.Fire), TEXT("Fire")}, {TEXT("WHEEL"), TEXT("Zoom level")}, {Nm(Opt.Zoom), TEXT("Closest zoom")}, {TEXT("NUMBERS"), TEXT("Choose weapon")}, {TEXT("SAME KEY / ") + Nm(Opt.Shell), TEXT("Shell or fuze")}, {Nm(Opt.Sensor), TEXT("Day / thermal")}, {Nm(Opt.Outside), TEXT("Outside view")}};
 		for (int32 i = 0; i < 8; ++i)
 		{
 			const float X0 = L + (i % 2) * 340 * K, Y0 = H * .72f + (i / 2) * 27 * K;
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
-		Text(TEXT("UP / DOWN or 1-6 mission    LEFT / RIGHT aircraft    SPACE fly"), L, H * .89f, 17, Amber, 0, TEXT("Bold"));
+		Text(TEXT("UP / DOWN or 1-6 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
 		return;
 	}
 	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)
@@ -277,6 +281,31 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		for (const auto& r : R) { Text(r.Key, X, Y, 16, White, 0, TEXT("Regular")); Text(r.Value, X + 520 * K, Y, 16, White, 1); Y += 38 * K; }
 		Text(bWin ? TEXT("N  next mission      R  fly it again      M  missions") : TEXT("R  try again      M  missions"), X, Y + 24 * K, 14, Amber);
 	}
+}
+
+void AZvAHUD::Options(const FZvAOptionsPage& Page)
+{
+	const TArray<FZvAOptionsPage::FRow> R = Page.Rows();
+	const float Wide = 900 * K, L = W / 2 - Wide / 2, Step = 37 * K;
+	Fill(0, 0, W, H, FLinearColor(.01f, .012f, .012f, .86f));
+	Text(TEXT("OPTIONS"), L, H * .05f, 38, White, 0, TEXT("Black"));
+	float Y = H * .135f;
+	FString Group;
+	for (int32 i = 0; i < R.Num(); ++i, Y += Step)
+	{
+		const bool bOn = i == Page.Line;
+		if (R[i].Group != Group)
+		{
+			Group = R[i].Group;
+			Y += 9 * K;
+			if (!Group.IsEmpty()) Text(Group.ToUpper(), L - 24 * K, Y + 3 * K, 12, Amber, 1, TEXT("Bold"));
+		}
+		if (bOn) { Fill(L - 12 * K, Y - 5 * K, Wide + 24 * K, 34 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 12 * K, Y - 5 * K, 4 * K, 34 * K, Amber); }
+		Text(R[i].Name, L + 6 * K, Y, 16, bOn ? White : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
+		if (!R[i].Value.IsEmpty()) Text(bOn && R[i].Nudge ? TEXT("<  ") + R[i].Value + TEXT("  >") : R[i].Value, L + Wide - 6 * K, Y, 16, bOn ? Amber : White, 1, TEXT("Regular"));
+	}
+	if (R.IsValidIndex(Page.Line)) Text(R[Page.Line].Help, L, H * .9f, 16, White, 0, TEXT("Regular"));
+	Text(Page.bListening ? TEXT("Press the new key. 1-6, SPACE, P, O, R, M and N are already in use.      ESC  keep the old key") : TEXT("UP / DOWN  line      LEFT / RIGHT  change      ENTER  choose      ESC  back"), L, H * .935f, 14, Amber);
 }
 
 void AZvAHUD::DrawHUD()
@@ -308,6 +337,8 @@ void AZvAHUD::DrawHUD()
 		Text(FString::Printf(TEXT("HDG %03d"), ZvAHeading(S->GetActorRotation().Yaw)), R, 102 * K, 13, White, 1);
 		if (!Ms->Hint.IsEmpty() && Ms->PhaseTime < 16) Text(Ms->Hint, W / 2, 150 * K, 15, Amber, .5f, TEXT("Regular"));
 	}
+	const AZvAPlayerController* Mine = Cast<AZvAPlayerController>(GetOwningPlayerController());
+	if (Mine && Mine->Page.bOpen) { Options(Mine->Page); return; }
 	Radio(G);
 	Menus(G);
 	if (G->IsLeaving()) { Fill(0, 0, W, H, FLinearColor(0, 0, 0, .85f)); Text(TEXT("LOADING"), W / 2, H * .47f, 26, Amber, .5f, TEXT("Bold")); }
@@ -315,6 +346,6 @@ void AZvAHUD::DrawHUD()
 	{
 		Fill(0, 0, W, H, FLinearColor(0, 0, 0, .6f));
 		Text(TEXT("PAUSED"), W / 2, H * .42f, 44, White, .5f, TEXT("Black"));
-		Text(TEXT("P  resume      BACKSPACE  missions      Q  quit"), W / 2, H * .42f + 80 * K, 18, Amber, .5f);
+		Text(TEXT("P  resume      O  options      BACKSPACE  missions      Q  quit"), W / 2, H * .42f + 80 * K, 18, Amber, .5f);
 	}
 }

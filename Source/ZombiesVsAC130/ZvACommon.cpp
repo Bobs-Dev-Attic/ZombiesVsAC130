@@ -1,4 +1,9 @@
 #include "ZvACommon.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "MeshDescriptionBuilder.h"
@@ -272,3 +277,31 @@ FQuat ZvALieFlat(const FQuat& Q, const FVector& Size, const FVector& Up)
 TMap<FString, FZvATimer::FStat>& FZvATimer::All() { static TMap<FString, FStat> A; return A; }
 TMap<FString, FZvATimer::FStat>& FZvATimer::Lately() { static TMap<FString, FStat> A; return A; }
 bool FZvATimer::Keeps() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("ZvASlow")); return b; }
+
+const FString& FZvAStore::TestDir()
+{
+	static const FString Dir = [] { FString D; FParse::Value(FCommandLine::Get(), TEXT("ZvASaveDir="), D); return D; }();
+	return Dir;
+}
+
+FString FZvAStore::Path(const TCHAR* Name) { return FPaths::ConvertRelativePathToFull((TestDir().IsEmpty() ? FPaths::ProjectSavedDir() : TestDir()) / Name); }
+
+TMap<FString, FString> FZvAStore::Load(const FString& File)
+{
+	TMap<FString, FString> Out;
+	TArray<FString> Lines;
+	if (!FPaths::FileExists(File) || !FFileHelper::LoadFileToStringArray(Lines, *File)) return Out;
+	for (const FString& L : Lines) { FString K, V; if (L.Split(TEXT("="), &K, &V)) Out.Add(K.TrimStartAndEnd(), V.TrimStartAndEnd()); }
+	return Out;
+}
+
+bool FZvAStore::Save(const FString& File, const TMap<FString, FString>& Values)
+{
+	FString S;
+	for (const auto& P : Values) S += P.Key + TEXT("=") + P.Value + LINE_TERMINATOR;
+	// Written beside the old file and then swapped in, so a crash half way leaves the old one.
+	const FString New = File + TEXT(".new");
+	const bool bOk = FFileHelper::SaveStringToFile(S, *New) && IFileManager::Get().Move(*File, *New);
+	if (!bOk) UE_LOG(LogZvA, Error, TEXT("Could not save %s"), *File);
+	return bOk;
+}

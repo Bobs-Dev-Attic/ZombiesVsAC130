@@ -61,6 +61,7 @@ public:
 	FString Objective, Progress, Hint, FailReason, Grade;
 	TArray<FMarker> Markers;
 	const FZvALine* Current() const { return bTalking ? &Now : nullptr; }
+	bool bVoiced = false; // the line being said has a recording
 	float PhaseTime = 0, LiveTime = 0, HoldFrac = 0;
 	int32 CivTotal = 0;
 	int32 MissingLines = 0;

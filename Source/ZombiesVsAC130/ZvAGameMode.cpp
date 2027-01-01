@@ -31,6 +31,9 @@ void AZvAPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
 	MenuTest();
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	if ((bPageHadKeys = Page.Tick(this))) return;
+	if (WasInputKeyJustPressed(EKeys::O) && G && G->bReady && !G->IsLeaving() && (IsPaused() || G->Mission->Phase == EZvAPhase::Title)) { Page.Open(); bPageHadKeys = true; return; }
 	if (WasInputKeyJustPressed(EKeys::P) || WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::Gamepad_Special_Right)) SetPause(!IsPaused());
 	else if (IsPaused() && (WasInputKeyJustPressed(EKeys::BackSpace) || WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right))) { SetPause(false); AZvAGameMode::Get(this)->Restart(-1); }
 	else if (IsPaused() && WasInputKeyJustPressed(EKeys::Q)) UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
@@ -42,10 +45,18 @@ void AZvAPlayerController::MenuTest()
 	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("ZvAMenuTest"));
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (!bOn || !G || !G->bReady || G->IsLeaving()) return;
-	struct FStep { FKey Key; int32 Mission; EZvAPhase Phase; const TCHAR* What; bool bLose; };
+	struct FStep { FKey Key; int32 Mission; EZvAPhase Phase; const TCHAR* What; bool bLose; int32 Option = -1; }; // Option: line of the options page, -1 when it is shut
 	static const FStep Steps[] = {
 		{EKeys::LeftMouseButton, -1, EZvAPhase::Title, TEXT("a click does not start a mission"), false},
 		{EKeys::Down, -1, EZvAPhase::Title, TEXT("menu moves down"), false},
+		{EKeys::O, -1, EZvAPhase::Title, TEXT("O opens the options"), false, 0},
+		{EKeys::Right, -1, EZvAPhase::Title, TEXT("right turns the aim speed up"), false, 0},
+		{EKeys::Down, -1, EZvAPhase::Title, TEXT("down moves in the options only"), false, 1},
+		{EKeys::Down, -1, EZvAPhase::Title, TEXT("down again"), false, 2},
+		{EKeys::Down, -1, EZvAPhase::Title, TEXT("down to the fire key"), false, 3},
+		{EKeys::Enter, -1, EZvAPhase::Title, TEXT("enter waits for a key and flies nothing"), false, 3},
+		{EKeys::G, -1, EZvAPhase::Title, TEXT("G is now the fire key"), false, 3},
+		{EKeys::Escape, -1, EZvAPhase::Title, TEXT("escape shuts the options without pausing"), false},
 		{EKeys::Enter, 1, EZvAPhase::Live, TEXT("enter flies the rescue"), true},
 		{EKeys::R, 1, EZvAPhase::Live, TEXT("R tries again"), true},
 		{EKeys::M, -1, EZvAPhase::Title, TEXT("M returns to the menu"), false},
@@ -53,6 +64,8 @@ void AZvAPlayerController::MenuTest()
 		{EKeys::Right, -1, EZvAPhase::Title, TEXT("right changes the aircraft"), false},
 		{EKeys::SpaceBar, 5, EZvAPhase::Live, TEXT("space flies the crash site"), false},
 		{EKeys::P, 5, EZvAPhase::Live, TEXT("P pauses"), false},
+		{EKeys::O, 5, EZvAPhase::Live, TEXT("O opens the options while paused"), false, 0},
+		{EKeys::BackSpace, 5, EZvAPhase::Live, TEXT("backspace goes back to the pause"), false},
 		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves to the menu"), false},
 		{EKeys::One, -1, EZvAPhase::Title, TEXT("1 picks training"), false},
 		{EKeys::Enter, 0, EZvAPhase::Intro, TEXT("enter flies training"), false},
@@ -68,7 +81,7 @@ void AZvAPlayerController::MenuTest()
 	const AZvAMission* Ms = G->Mission;
 	int32 Broken = 0;
 	for (const auto& B : G->WorldGen->Buildings) Broken += B.Blocks.Num() - B.Alive;
-	const bool bOk = Ms->Phase == K.Phase && (K.Mission < 0 || Ms->Index == K.Mission);
+	const bool bOk = Ms->Phase == K.Phase && (K.Mission < 0 || Ms->Index == K.Mission) && (Page.bOpen ? Page.Line : -1) == K.Option && (Step != 8 + 1 || (!IsPaused() && Ms->Choice == 1 && FZvAOptions::Get().Aim > 1.05f && FZvAOptions::Get().Fire == EKeys::G));
 	UE_LOG(LogZvA, Display, TEXT("ZVA_MENU %s: %s (mission %d, line %d, phase %d, paused %d, broken blocks %d, %s)"), bOk ? TEXT("ok") : TEXT("WRONG"), K.What, Ms->Index, Ms->Choice, (int32)Ms->Phase, IsPaused(), Broken, G->Gunship->bGhost ? TEXT("Ghostrider") : TEXT("Spooky"));
 	++Step;
 	if (K.bLose) { G->WorldGen->Undermine(G->WorldGen->Clinic, FVector::XAxisVector); G->Mission->Sites[0].Hp = 0; }
@@ -151,6 +164,7 @@ void AZvAGameMode::Boot(APlayerController* PC)
 	bDemo = FParse::Param(Cmd, TEXT("ZvADemo"));
 	ShotIn = ShotEvery;
 	Mission->Setup(StartMission, StartPhase, FParse::Param(Cmd, TEXT("ZvABot")));
+	if (const int32 V = FZvAOptions::Get().View; V > 0 && StartMission > 0) Gunship->SetSensor((EZvASensor)(V - 1));
 	UE_LOG(LogZvA, Display, TEXT("ZVA_BOOT mission %d ready in %.2f s"), StartMission, FPlatformTime::Seconds() - T0);
 }
 
@@ -195,6 +209,9 @@ void AZvAGameMode::TestHooks(float Dt)
 			Next = Clock + .5;
 		}
 	}
+	// -ZvAOptionsPage=N: opens the options at line N, for pictures.
+	static int32 PageLine = [] { int32 L = -1; FParse::Value(FCommandLine::Get(), TEXT("ZvAOptionsPage="), L); return L; }();
+	if (AZvAPlayerController* PC = PageLine >= 0 && Clock > 3 ? Cast<AZvAPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr) { PC->Page.Open(); PC->Page.Line = PageLine; PageLine = -1; }
 	// -ZvALook=1 white hot, 2 black hot, 3 both by turns: holds the thermal view for pictures.
 	static const int32 Look = [] { int32 L = 0; FParse::Value(FCommandLine::Get(), TEXT("ZvALook="), L); return L; }();
 	if (Look && (int32)Mission->Phase > 0)
