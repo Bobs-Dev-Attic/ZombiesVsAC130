@@ -81,7 +81,10 @@ void AZvAMission::Setup(int32 InMission, int32 StartPhase, bool bInBot)
 	LastPick = &Picked;
 	int32 Plane = Picked;
 	if (Plane < 0 && !FParse::Value(FCommandLine::Get(), TEXT("ZvAPlane="), Plane)) Plane = Kept.FindRef(TEXT("Ghostrider")) == TEXT("1");
-	bPickGhost = Plane > 0;
+	FZvAHangar& Hangar = FZvAHangar::Get();
+	Hangar.bGhost = bPickGhost = Plane > 0;
+	// Grades from before there was a hangar count towards it.
+	if (!Hangar.bFound && !FZvAOptions::IsTest()) { for (const FString& Was : Best) Hangar.Points += FZvAHangar::Worth(Was, TEXT("")); Hangar.bFound = true; Hangar.Save(); }
 	FString Error;
 	TArray<FZvALine> All;
 	if (!LoadSheets(All, Error)) UE_LOG(LogZvA, Error, TEXT("Voice sheets: %s"), *Error);
@@ -95,7 +98,7 @@ void AZvAMission::Setup(int32 InMission, int32 StartPhase, bool bInBot)
 
 void AZvAMission::PickAircraft(bool bGhost)
 {
-	bPickGhost = bGhost;
+	FZvAHangar::Get().bGhost = bPickGhost = bGhost;
 	*LastPick = bGhost;
 	AZvAGameMode::Get(this)->Gunship->SetAircraft(bGhost);
 	if (FZvAOptions::IsTest()) return;
@@ -188,7 +191,7 @@ void AZvAMission::Go(EZvAPhase P)
 	S->bWeaponsFree = P >= EZvAPhase::Gun25 && P <= EZvAPhase::Live && P != EZvAPhase::Transit;
 	S->SetExternal(!S->bInputOn);
 	// The lessons are about the Spooky's three guns, so training is always flown in it.
-	S->SetAircraft(bPickGhost && (P == EZvAPhase::Title || Index > 0));
+	S->SetAircraft(bPickGhost && (P == EZvAPhase::Title || Index > 0), P != EZvAPhase::Title && Index == 0);
 	S->Rearm();
 	const uint8 Unlock[] = {1, 1, 1, 1, 3, 7, 7, 7, 7, 7, 7};
 	S->Unlocked = Index > 0 ? S->LoadMask() : Unlock[(int32)P];
@@ -319,6 +322,13 @@ void AZvAMission::SaveGrade()
 	auto Rank = [](const FString& S) { int32 I = -1; FString(TEXT("CBAS")).FindChar(S.IsEmpty() ? TEXT('?') : S[0], I); return I; };
 	const bool bFun = FZvAFun::Now().bOn;
 	FString& Top = (bFun ? BestFun : Best)[Index];
+	if (!bFun)
+	{
+		const int32 Won = FZvAHangar::Worth(Grade, Top);
+		FZvAHangar::Get().Points += Won;
+		FZvAHangar::Get().Save();
+		Results.Add({TEXT("Hangar points"), FString::Printf(TEXT("+%d"), Won)});
+	}
 	if (FZvAOptions::IsTest() || Rank(Grade) <= Rank(Top)) return;
 	Top = Grade;
 	TMap<FString, FString> Kept = FZvAStore::Load(ProgressFile());
@@ -512,6 +522,7 @@ void AZvAMission::Bot(float Dt)
 		if (Phase == EZvAPhase::Live && Index != (int32)EZvAJob::Crash && S->Sensor != EZvASensor::Day && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook="))) S->SetSensor(EZvASensor::Day);
 		// Prefer zombies close to people, and lead them by the shell's flight time.
 		double Near = 1e12;
+		const EZvAWeapon Light = S->Load[0];
 		auto Close = [&](const FVector& P) { double D = FMath::Min(G->Units->NearestFriendly(P), 250.0 * M); for (const FSite& K : Sites) if (!K.bLost) D = FMath::Min(D, FMath::Max(FVector::Dist2D(P, K.P) - K.Radius, 0.0)); return D; };
 		for (const AZvAUnits::FUnit& U : G->Units->Units)
 		{
@@ -528,15 +539,16 @@ void AZvAMission::Bot(float Dt)
 			{
 				// Biggest thing the crowd is worth that is loaded and safe to drop there.
 				static const TPair<EZvAWeapon, int32> Heavy[] = {{EZvAWeapon::SmallBomb, 11}, {EZvAWeapon::Gun105, 7}, {EZvAWeapon::SmallGlide, 7}, {EZvAWeapon::Hellfire, 6}, {EZvAWeapon::Griffin, 4}};
-				W = EZvAWeapon::Gun30;
+				W = F > 16 * M && S->Load.Contains(EZvAWeapon::Gun40) ? EZvAWeapon::Gun40 : Light;
 				const bool bComing = G->Combat->InFlight(EZvAWeapon::Gun105) > 0;
 				for (const auto& C : Heavy) if (!bComing && Crowd >= C.Value && S->Ammo[(int32)C.Key] > 0 && S->Cooldown[(int32)C.Key] <= 0 && F > ZvASpec(C.Key).Danger + 8 * M) { W = C.Key; break; }
 			}
-			else if (F > 45 * M && Crowd >= 7 && S->Cooldown[2] <= 0) W = EZvAWeapon::Gun105;
-			else if (F > 16 * M) W = EZvAWeapon::Gun40;
+			else if (F > 45 * M && Crowd >= 7 && S->Cooldown[2] <= 0 && S->Ammo[2] > 0) W = EZvAWeapon::Gun105;
+			else if (F > 16 * M && S->Ammo[1] > 0) W = EZvAWeapon::Gun40;
+			else W = Light;
 		}
 		if (G->Rides->bHeld && (!bGot || Near > 30 * M))
-			for (int32 B : G->Rides->Roadblocks) if (G->Rides->Integrity(B) >= .5f) { T = G->Rides->Where(B); T.Z = 0; W = !S->bGhost ? EZvAWeapon::Gun40 : S->Ammo[(int32)EZvAWeapon::Griffin] > 0 ? EZvAWeapon::Griffin : EZvAWeapon::Gun30; bGot = true; break; }
+			for (int32 B : G->Rides->Roadblocks) if (G->Rides->Integrity(B) >= .5f) { T = G->Rides->Where(B); T.Z = 0; W = S->Load.Contains(EZvAWeapon::Gun40) ? EZvAWeapon::Gun40 : S->Ammo[(int32)EZvAWeapon::Griffin] > 0 ? EZvAWeapon::Griffin : S->bGhost ? Light : EZvAWeapon::Gun105; bGot = true; break; }
 		// Something is riding the laser: keep it where it is, with the light gun meanwhile.
 		TArray<TPair<FVector, float>> Air;
 		G->Combat->Guided(Air, true);
@@ -547,7 +559,7 @@ void AZvAMission::Bot(float Dt)
 			int32 N = 0;
 			for (const AZvAUnits::FUnit& U : G->Units->Units) if (U.IsZombie() && FVector::Dist2D(U.P, BotHold) < 15 * M) { Sum += U.P; ++N; }
 			if (N) BotHold = Sum / N;
-			T = BotHold; W = EZvAWeapon::Gun30; bGot = true; }
+			T = BotHold; W = Light; bGot = true; }
 		else BotHold = T;
 	}
 	else if (Step != 100 && Markers.Num())

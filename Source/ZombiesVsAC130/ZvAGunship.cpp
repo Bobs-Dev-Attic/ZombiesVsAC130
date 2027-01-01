@@ -33,7 +33,7 @@ AZvAGunship::AZvAGunship()
 void AZvAGunship::Setup()
 {
 	Mpc = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Materials/MPC_Sensor.MPC_Sensor"));
-	BuildHull();
+	SetAircraft(false, true);
 	Rearm();
 	Fly(0);
 	SetSensor(EZvASensor::Day);
@@ -41,12 +41,19 @@ void AZvAGunship::Setup()
 	bReady = true;
 }
 
-void AZvAGunship::SetAircraft(bool bInGhost)
+void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard)
 {
-	if (bGhost == bInGhost) return;
+	const FZvAHangar Plain, &H = bStandard ? Plain : FZvAHangar::Get();
+	Rate = H.FireRate();
+	Heating = H.Heating();
+	Spread = H.Spread();
+	TopZoom = H.Zoom();
+	const TArray<EZvAWeapon> Was = Load;
+	Rig = H.Rig[bInGhost];
+	Load = Rig.Carried(bInGhost);
+	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) Full[i] = Load.Contains((EZvAWeapon)i) ? Rig.Rounds[i] : 0;
+	if (bGhost == bInGhost && Load == Was && HullParts.Num()) return;
 	bGhost = bInGhost;
-	if (bGhost) Load = {EZvAWeapon::Gun30, EZvAWeapon::Gun105, EZvAWeapon::Griffin, EZvAWeapon::Hellfire, EZvAWeapon::SmallGlide, EZvAWeapon::SmallBomb};
-	else Load = {EZvAWeapon::Gun25, EZvAWeapon::Gun40, EZvAWeapon::Gun105};
 	Weapon = Load[0];
 	for (UStaticMeshComponent* C : HullParts) if (C) C->DestroyComponent();
 	HullParts.Reset();
@@ -57,7 +64,7 @@ void AZvAGunship::SetAircraft(bool bInGhost)
 
 void AZvAGunship::Rearm()
 {
-	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) { Ammo[i] = ZvASpec((EZvAWeapon)i).Ammo; Cooldown[i] = 0; }
+	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) { Ammo[i] = Full[i]; Cooldown[i] = 0; }
 	Heat = 0;
 	bJammedHot = false;
 	for (int32& T : AmmoType) T = 0;
@@ -118,7 +125,7 @@ void AZvAGunship::BuildHull()
 			// Outboard pylons: Hellfires on the left wing, small bombs on the right
 			S.Box(FVector(90, Y * 1350, 172), FVector(85, 8, 36), Mid);
 			S.Box(FVector(90, Y * 1350, 132), FVector(95, 34, 8), Dark);
-			for (int32 a = -1; a <= 1; a += 2) for (int32 b = 0; b < 2; ++b)
+			if (Full[(int32)(s < 0 ? EZvAWeapon::Hellfire : EZvAWeapon::SmallBomb)]) for (int32 a = -1; a <= 1; a += 2) for (int32 b = 0; b < 2; ++b)
 			{
 				const FVector At(90, Y * 1350 + a * 26, 108 - b * 34);
 				const double L = s < 0 ? 82 : 92, R = s < 0 ? 9 : 11;
@@ -148,18 +155,23 @@ void AZvAGunship::BuildHull()
 		S.Frustum(FVector(X, -200, Z), FVector(X, -200 - Len, Z - Len * .22), Rad, Rad * .8, 7, Steel);
 		S.Frustum(FVector(X, -200 - Len * .9, Z - Len * .198), FVector(X, -200 - Len * 1.03, Z - Len * .2266), Rad * 1.5, Rad * 1.5, 7, Steel);
 	};
+	// Each kind has its own barrel: length, thickness, mount.
+	auto Fit = [&](int32 Slot, double X, double Z)
+	{
+		const EZvAWeapon W = Rig.Guns[Slot];
+		if (W == EZvAWeapon::Gun25) Gun(X, Z, 130, 13, 50);
+		else if (W == EZvAWeapon::Gun30) Gun(X, Z, 190, 10, 56);
+		else if (W == EZvAWeapon::Gun40) Gun(X, Z, 230, 8, 48);
+		else Gun(X, Z, 235, 17, 66);
+	};
+	Fit(0, 760, -45);
 	if (bGhost)
 	{
-		Gun(760, -45, 190, 10, 56);
 		// Ten launch tubes in the cargo ramp
 		for (int32 i = 0; i < 10; ++i) { const FVector T(-1010 - (i / 5) * 60, -88 + (i % 5) * 44, 10 + (i / 5) * 26); S.Frustum(T, T + FVector(-70, 0, -62), 17, 17, 7, Dark); }
 	}
-	else
-	{
-		Gun(760, -45, 130, 13, 50);
-		Gun(-480, -40, 230, 8, 48);
-	}
-	Gun(-640, -10, 235, 17, 66);
+	else Fit(1, -480, -40);
+	Fit(Rig.Guns.Num() - 1, -640, -10);
 	S.Ico(FVector(1250, -70, -170), 34, 1, Steel);
 	S.Ico(FVector(560, -165, -205), 46, 1, Steel);
 	S.Box(FVector(560, -165, -165), FVector(80, 44, 30), Mid);
@@ -212,11 +224,11 @@ void AZvAGunship::Fly(float Dt)
 FVector AZvAGunship::MuzzlePos(EZvAWeapon W) const
 {
 	const double Rack = Ammo[(int32)W] % 2 ? 26 : -26;
-	if (W == EZvAWeapon::Gun30) return GetActorTransform().TransformPosition(FVector(760, -395, -88));
 	if (W == EZvAWeapon::Hellfire) return GetActorTransform().TransformPosition(FVector(170, -1350 + Rack, 80));
 	if (W == EZvAWeapon::SmallBomb) return GetActorTransform().TransformPosition(FVector(170, 1350 + Rack, 80));
 	if (W == EZvAWeapon::Griffin || W == EZvAWeapon::SmallGlide) return GetActorTransform().TransformPosition(FVector(-1110, Rack * 2, -60));
-	const FVector L = W == EZvAWeapon::Gun25 ? FVector(760, -335, -75) : W == EZvAWeapon::Gun40 ? FVector(-480, -435, -92) : FVector(-640, -440, -63);
+	const int32 Slot = Rig.Guns.Find(W);
+	const FVector L = Slot == 0 ? W == EZvAWeapon::Gun30 ? FVector(760, -395, -88) : FVector(760, -335, -75) : Slot == 1 && !bGhost ? FVector(-480, -435, -92) : FVector(-640, -440, -63);
 	return GetActorTransform().TransformPosition(L);
 }
 
@@ -228,7 +240,9 @@ float AZvAGunship::CurrentFov() const
 
 static const float ZoomSteps_[AZvAGunship::ZoomSteps] = {.6f, 1.f, 1.5f, 2.2f, 3.2f, 4.5f};
 
-float AZvAGunship::Magnification() const { return ZoomSteps_[bZoom ? ZoomSteps - 1 : ZoomLevel]; }
+float AZvAGunship::Magnification() const { const int32 L = bZoom ? ZoomSteps - 1 : ZoomLevel; return ZoomSteps_[L] * (L == ZoomSteps - 1 ? TopZoom : 1.f); }
+
+float AZvAGunship::Wait(EZvAWeapon W) const { return ZvASpec(W).Interval() / (FZvAFun::Now().FireRate() * Rate); }
 
 void AZvAGunship::ZoomBy(int32 Steps)
 {
@@ -287,16 +301,16 @@ bool AZvAGunship::TryFire()
 	G->Combat->Fire(Weapon, P, Aim, AmmoType[I]);
 	--Ammo[I];
 	const FZvAFun& Fun = FZvAFun::Now();
-	if (Fun.Has(&FZvAFun::bAmmo) && Ammo[I] <= S.Ammo - 2) Ammo[I] += 2; // down and up by one, because the racks take turns by it
+	if (Fun.Has(&FZvAFun::bAmmo) && Ammo[I] <= FMath::Max(Full[I] - 2, 0)) Ammo[I] += 2; // down and up by one, because the racks take turns by it
 	if (S.Guide != EZvAGuide::None) G->Mission->OnGuidedAway(Weapon);
 	// += keeps the true rate when a frame is longer than one shot.
-	const float Wait = S.Interval() / Fun.FireRate();
-	Cooldown[I] += Wait;
+	const float Rest = Wait(Weapon);
+	Cooldown[I] += Rest;
 	SinceShot = 0;
 	if (bExternal && S.Guide == EZvAGuide::None) G->Fx->Muzzle(P, (Aim - P).GetSafeNormal(), Weapon);
 	if (Weapon == EZvAWeapon::Gun25)
 	{
-		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0062f;
+		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0062f * Heating;
 		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
 		if (G->Audio->Has(TEXT("gun25_loop"))) G->Audio->KeepLoop(TEXT("gun25_loop"), .6f, .1f, TEXT("gun25_tail"));
 		else if (Ammo[I] % 2 == 0) G->Sound(TEXT("gun25"), .5f, FMath::FRandRange(.95f, 1.05f));
@@ -305,7 +319,7 @@ bool AZvAGunship::TryFire()
 	else if (Weapon == EZvAWeapon::Gun30) { G->Sound(TEXT("gun30"), .7f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .26); }
 	else if (S.Guide != EZvAGuide::None) { G->Sound(S.bPowered ? TEXT("missile_launch") : TEXT("bomb_release"), .9f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .35); }
 	else if (Weapon == EZvAWeapon::Gun40) { G->Sound(TEXT("gun40"), .8f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .42); }
-	else { G->Sound(TEXT("gun105"), 1.2f); G->Sound(TEXT("ready"), .8f, .7f, FMath::Max(Wait - .4f, .1f)); ShakeAmt = 1.5; }
+	else { G->Sound(TEXT("gun105"), 1.2f); G->Sound(TEXT("ready"), .8f, .7f, FMath::Max(Rest - .4f, .1f)); ShakeAmt = 1.5; }
 	return true;
 }
 

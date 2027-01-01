@@ -1,6 +1,7 @@
 #pragma once
 #include "GameFramework/Pawn.h"
 #include "ZvACommon.h"
+#include "ZvAHangar.h"
 #include "ZvAGunship.generated.h"
 
 class UCameraComponent;
@@ -20,7 +21,12 @@ public:
 	virtual void Tick(float Dt) override;
 
 	/** Swaps between the two aircraft, with their looks and weapons. */
-	void SetAircraft(bool bInGhost);
+	void SetAircraft(bool bInGhost, bool bStandard = false); // bStandard: as built, whatever the hangar says
+	FZvARig Rig;
+	int32 Full[(int32)EZvAWeapon::Count] = {}; // rounds aboard at the start
+	float Rate = 1, Heating = 1, Spread = 1, TopZoom = 1; // upgrades
+	/** Seconds between shots as the aircraft is now. */
+	float Wait(EZvAWeapon W) const;
 	bool bGhost = false;
 	/** What this aircraft carries, in the order of the number keys. */
 	TArray<EZvAWeapon> Load = {EZvAWeapon::Gun25, EZvAWeapon::Gun40, EZvAWeapon::Gun105};

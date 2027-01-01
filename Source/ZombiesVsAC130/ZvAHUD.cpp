@@ -153,7 +153,7 @@ void AZvAHUD::Weapons(AZvAGameMode* G)
 		float F = 1.f;
 		FLinearColor BC = Green;
 		if (E == EZvAWeapon::Gun25) { F = S->Heat; BC = S->bJammedHot ? Red : F > .7f ? Amber : FLinearColor(.6f, .65f, .6f); }
-		else { F = 1 - FMath::Clamp(S->Cooldown[i] / Sp.Interval(), 0.f, 1.f); if (F < 1) BC = Amber; }
+		else { F = 1 - FMath::Clamp(S->Cooldown[i] / S->Wait(E), 0.f, 1.f); if (F < 1) BC = Amber; }
 		Fill(X + 14 * K, Y + BH - 10 * K, Bar, 3 * K, FLinearColor(1, 1, 1, .15f));
 		Fill(X + 14 * K, Y + BH - 10 * K, Bar * F, 3 * K, BC);
 	}
@@ -222,6 +222,19 @@ void AZvAHUD::Radio(AZvAGameMode* G)
 	for (const FString& S : T) { Text(S, W / 2, Y, Size, White, .5f, TEXT("Regular")); Y += Row; }
 }
 
+/** One line on what the aircraft carries: 30mm, 105mm, 6 Griffin, 8 glide bombs. */
+static FString Aboard(const AZvAGunship* S)
+{
+	TArray<FString> L;
+	for (EZvAWeapon W : S->Rig.Guns) L.Add(FString(ZvASpec(W).Short).ToLower());
+	auto N = [S](EZvAWeapon W) { return S->Full[(int32)W]; };
+	auto Add = [&](int32 C, const TCHAR* Name) { if (C) L.Add(FString::Printf(TEXT("%d %s"), C, Name)); };
+	Add(N(EZvAWeapon::Griffin), TEXT("Griffin"));
+	Add(N(EZvAWeapon::Hellfire), TEXT("Hellfire"));
+	Add(N(EZvAWeapon::SmallGlide) + N(EZvAWeapon::SmallBomb), TEXT("glide bombs"));
+	return FString::Join(L, TEXT(", "));
+}
+
 void AZvAHUD::Menus(AZvAGameMode* G)
 {
 	const AZvAMission* Ms = G->Mission;
@@ -253,7 +266,8 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Text(bGh ? TEXT("<  AC-130J GHOSTRIDER  >") : TEXT("<  AC-130U SPOOKY  >"), L, Y, 17, Amber, 0, TEXT("Bold"));
 		Text(FZvAFun::Get().bOn ? TEXT("F  FUN MODE ON") : TEXT("F  fun mode"), L + 640 * K, Y, 17, FZvAFun::Get().bOn ? Amber : White, 1, TEXT("Bold"));
 		Y += 28 * K;
-		Text(Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : bGh ? TEXT("30mm, 105mm, 6 Griffin, 4 Hellfire, 8 glide bombs") : TEXT("25mm, 40mm, 105mm"), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
+		Text(FString::Printf(TEXT("H  hangar, %d points"), FZvAHangar::Get().Points), L + 640 * K, Y + 26 * K, 15, White, 1, TEXT("Bold"));
+		Text(Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : *Aboard(G->Gunship), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
 		const FZvAOptions& Opt = FZvAOptions::Get();
 		const auto Nm = &FZvAOptions::Label;
 		const FString Keys[][2] = {{TEXT("MOUSE"), TEXT("Aim")}, {Nm(Opt.Fire), TEXT("Fire")}, {TEXT("WHEEL"), TEXT("Zoom level")}, {Nm(Opt.Zoom), TEXT("Closest zoom")}, {TEXT("NUMBERS"), TEXT("Choose weapon")}, {TEXT("SAME KEY / ") + Nm(Opt.Shell), TEXT("Shell or fuze")}, {Nm(Opt.Sensor), TEXT("Day / thermal")}, {Nm(Opt.Outside), TEXT("Outside view")}};
@@ -278,8 +292,10 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		{
 			int32 Smart = 0;
 			for (EZvAWeapon E : G->Gunship->Load) if (ZvASpec(E).Guide != EZvAGuide::None) Smart += U->Kills[(int32)E];
-			if (G->Gunship->bGhost) R.Emplace(TEXT("Kills 30 / 105 / missiles, bombs"), FString::Printf(TEXT("%d / %d / %d"), U->Kills[(int32)EZvAWeapon::Gun30], U->Kills[2], Smart));
-			else R.Emplace(TEXT("Kills 25 / 40 / 105"), FString::Printf(TEXT("%d / %d / %d"), U->Kills[0], U->Kills[1], U->Kills[2]));
+			TArray<FString> Who, Num;
+			for (EZvAWeapon E : G->Gunship->Rig.Guns) { Who.Add(FString(ZvASpec(E).Short).Replace(TEXT("MM"), TEXT(""))); Num.Add(FString::FromInt(U->Kills[(int32)E])); }
+			if (G->Gunship->Load.Num() > Who.Num()) { Who.Add(TEXT("missiles, bombs")); Num.Add(FString::FromInt(Smart)); }
+			R.Emplace(TEXT("Kills ") + FString::Join(Who, TEXT(" / ")), FString::Join(Num, TEXT(" / ")));
 		}
 		R.Append({{TEXT("Crushed by wreckage"), FString::FromInt(U->Crushed)}, {TEXT("Biggest single blast"), FString::FromInt(U->BiggestBlast)}, {TEXT("People hit by your guns"), FString::FromInt(U->FriendlyFire)}});
 		float Y = H * .17f + 130 * K;
@@ -293,7 +309,17 @@ void AZvAHUD::Options(const FZvAOptionsPage& Page)
 	const TArray<FZvAOptionsPage::FRow> R = Page.Rows();
 	const float Wide = 900 * K, L = W / 2 - Wide / 2, Step = 37 * K;
 	Fill(0, 0, W, H, FLinearColor(.01f, .012f, .012f, .86f));
-	Text(Page.bFun ? TEXT("FUN MODE") : TEXT("OPTIONS"), L, H * .05f, 38, White, 0, TEXT("Black"));
+	Text(Page.bHangar ? TEXT("HANGAR") : Page.bFun ? TEXT("FUN MODE") : TEXT("OPTIONS"), L, H * .05f, 38, White, 0, TEXT("Black"));
+	if (Page.bHangar)
+	{
+		const FZvAHangar& Hg = FZvAHangar::Get();
+		const float Kg = Hg.Rig[Hg.bGhost].Weight(Hg.bGhost), Lim = Hg.Limit(Hg.bGhost);
+		auto Num = [](float V) { return FText::AsNumber(FMath::RoundToInt32(V)).ToString(); };
+		Text(FString::Printf(TEXT("%d POINTS"), Hg.Points), L + Wide - 6 * K, H * .05f, 20, Amber, 1, TEXT("Bold"));
+		Text(FString::Printf(TEXT("Ammo %s of %s kg"), *Num(Kg), *Num(Lim)), L + Wide - 6 * K, H * .05f + 32 * K, 15, White, 1, TEXT("Regular"));
+		Fill(L + Wide - 306 * K, H * .05f + 60 * K, 300 * K, 5 * K, FLinearColor(1, 1, 1, .15f));
+		Fill(L + Wide - 306 * K, H * .05f + 60 * K, 300 * K * FMath::Min(Kg / Lim, 1.f), 5 * K, Kg > Lim * .97f ? Amber : Green);
+	}
 	float Y = H * .135f;
 	FString Group;
 	for (int32 i = 0; i < R.Num(); ++i, Y += Step)

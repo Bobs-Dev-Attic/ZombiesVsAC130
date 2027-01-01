@@ -1,5 +1,6 @@
 #include "ZvAAudio.h"
 #include "ZvACommon.h"
+#include "ZvAHangar.h"
 #include "ZvAMission.h"
 #include "ZvAOptions.h"
 #include "ZvAVehicle.h"
@@ -24,6 +25,66 @@ bool FZvAWeapons::RunTest(const FString&)
 	auto N = [](EZvAWeapon W) { return ZvASpec(W).Ammo; };
 	TestEqual(TEXT("ten in the ramp tubes"), N(EZvAWeapon::Griffin) + N(EZvAWeapon::SmallGlide), 10);
 	TestEqual(TEXT("eight under the wings"), N(EZvAWeapon::Hellfire) + N(EZvAWeapon::SmallBomb), 8);
+	return true;
+}
+
+ZVA_TEST(Loadouts)
+bool FZvALoadouts::RunTest(const FString&)
+{
+	using EW = EZvAWeapon;
+	FZvAHangar H;
+	auto Fits = [&](bool g)
+	{
+		const FZvARig& R = H.Rig[g];
+		bool b = R.Weight(g) <= H.Limit(g) && (R.Guns.Contains(EW::Gun40) || R.Guns.Contains(EW::Gun105)) && R.Carried(g).Num() <= 6;
+		for (int32 i = 0; i < R.Guns.Num(); ++i) b &= R.Guns.Find(R.Guns[i]) == i;
+		if (g) b &= R.Rounds[(int32)EW::Griffin] + R.Rounds[(int32)EW::SmallGlide] <= 10 && R.Rounds[(int32)EW::Hellfire] + R.Rounds[(int32)EW::SmallBomb] <= 8;
+		return b;
+	};
+	TestTrue(TEXT("both aircraft fly as built"), Fits(false) && Fits(true));
+	TestEqual(TEXT("no upgrades change nothing"), H.FireRate() * H.Heating() * H.Spread() * H.Zoom(), 1.f);
+	// Any way of pressing the keys must end in something that flies.
+	FRandomStream Rand(7);
+	bool bAll = true, bSwapped = false;
+	for (int32 n = 0; n < 4000; ++n)
+	{
+		const bool g = Rand.RandRange(0, 1) > 0;
+		if (Rand.RandRange(0, 9) == 0) H.NextGun(g, Rand.RandRange(0, H.Rig[g].Guns.Num() - 1), Rand.RandRange(0, 1) * 2 - 1);
+		else H.AddRounds(g, (EW)Rand.RandRange(0, (int32)EW::Count - 1), Rand.RandRange(0, 3) ? 1 : -1);
+		bAll &= Fits(false) && Fits(true);
+		bSwapped |= H.Rig[0].Guns[1] == EW::Gun30;
+	}
+	TestTrue(TEXT("no loadout is too heavy or lacks a big gun"), bAll);
+	TestTrue(TEXT("the 30mm fits the Spooky's middle"), bSwapped);
+
+	FZvAHangar U;
+	TestFalse(TEXT("no points, no upgrade"), U.Buy(FZvAHangar::Aim));
+	U.Points = 20;
+	TestTrue(TEXT("three levels for 19"), U.Buy(FZvAHangar::Aim) && U.Buy(FZvAHangar::Aim) && U.Buy(FZvAHangar::Aim));
+	TestEqual(TEXT("one left"), U.Points, 1);
+	U.Points = 50;
+	TestFalse(TEXT("no fourth level"), U.Buy(FZvAHangar::Aim));
+	TestEqual(TEXT("a first S"), FZvAHangar::Worth(TEXT("S"), TEXT("")), 9);
+	TestEqual(TEXT("from B to S"), FZvAHangar::Worth(TEXT("S"), TEXT("B")), 5);
+	TestEqual(TEXT("S again"), FZvAHangar::Worth(TEXT("S"), TEXT("S")), 1);
+	TestEqual(TEXT("worse than before"), FZvAHangar::Worth(TEXT("C"), TEXT("A")), 1);
+
+	// Kept between games, and a spoilt file does no harm.
+	const FString File = FPaths::ProjectSavedDir() / TEXT("ZvAHangarTest.txt");
+	H.Points = 12; H.Level[FZvAHangar::Racks] = 2;
+	TestTrue(TEXT("saved"), H.Save(File));
+	FZvAHangar Back;
+	Back.Load(File);
+	bool bSame = Back.bFound && Back.Points == 12 && Back.Level[FZvAHangar::Racks] == 2;
+	for (int32 g = 0; g < 2; ++g) { bSame &= Back.Rig[g].Guns == H.Rig[g].Guns; for (EW W : H.Rig[g].Carried(g > 0)) bSame &= Back.Rig[g].Rounds[(int32)W] == H.Rig[g].Rounds[(int32)W]; }
+	TestTrue(TEXT("read back the same"), bSame);
+	TMap<FString, FString> Bad = FZvAStore::Load(File);
+	for (auto& P : Bad) P.Value = TEXT("99999");
+	FZvAStore::Save(File, Bad);
+	H = FZvAHangar();
+	H.Load(File);
+	TestTrue(TEXT("nonsense is brought into range"), Fits(false) && Fits(true) && H.Level[FZvAHangar::Aim] == 3);
+	IFileManager::Get().Delete(*File);
 	return true;
 }
 
