@@ -31,6 +31,9 @@ public:
 	void Begin(int32 InMission, bool bFromSpace);
 	virtual void Tick(float Dt) override;
 	void Skip();
+	/** Readies the flight's materials while the menu is up. On a first launch that takes some seconds, and the Earth would have holes in it. */
+	static void Warm(UWorld* W);
+	bool bWaiting = false;                             // holding a dark screen until the Earth can be drawn
 
 	EStage Stage = EStage::Rise;
 	float T = 0;                                       // seconds into this stage
@@ -53,6 +56,8 @@ private:
 	float CamFov = 62;
 	double Phi = 0, Rate = 0, Took = 0, Worst = 0;
 	bool bDone = false;
+	float Held = 0;
+	static constexpr float HoldMost = 12;
 
 	UStaticMeshComponent* Add(USceneComponent* To, const FZvASoup& S, UMaterialInterface* Mat);
 	UMaterialInstanceDynamic* Lit(const FVector& Sun, float Power, const FLinearColor& Shade);

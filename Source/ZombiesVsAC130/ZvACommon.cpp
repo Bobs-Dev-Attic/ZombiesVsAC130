@@ -24,12 +24,15 @@ const FZvAWeaponSpec& ZvASpec(EZvAWeapon W)
 		{ TEXT("AGM-114 HELLFIRE"), TEXT("AGM-114"), 12.f, 30000.f, 18.f, 9.f, 0.f,  1300.f, 4200.f, 12000.f, 800.f, 950.f, 800.f, 2200.f,    4, EZvAPunch::Large, .8f, 2600.f, EZvAGuide::Laser, true },
 		{ TEXT("GBU-69 SMALL GLIDE"), TEXT("GBU-69"), 15.f, 10500.f, 18.f, 9.f, 0.f, 1450.f, 4600.f, 12000.f, 800.f, 900.f, 500.f, 2200.f,    4, EZvAPunch::Large, .85f, 2800.f, EZvAGuide::Laser },
 		{ TEXT("GBU-39 SMALL DIAMETER"), TEXT("GBU-39"), 10.f, 12000.f, 24.f, 12.f, 0.f, 2100.f, 7500.f, 15000.f, 1500.f, 1700.f, 1400.f, 3000.f, 4, EZvAPunch::Large, 1.3f, 4200.f, EZvAGuide::Fixed },
+		// The first Spooky, an AC-47 of 1965: three miniguns on one trigger, and light to shoot by.
+		{ TEXT("THREE 7.62MM MINIGUNS"), TEXT("7.62MM"), 3600.f, 85000.f, 20.f, 10.f, 0.30f, 120.f, 260.f, 9000.f, 34.f, 120.f,  3.f,  420.f, 24000, EZvAPunch::Small, .7f, 350.f },
+		{ TEXT("MK 24 FLARE"), TEXT("FLARE"),     15.f,  30000.f, 30.f, 15.f, 0.f,    0.f,    1.f, 9000.f,   0.f,    0.f,   0.f,    0.f,   20, EZvAPunch::Small, 1.f, 0.f },
 	};
 	static_assert(UE_ARRAY_COUNT(S) == (int32)EZvAWeapon::Count);
 	return S[(int32)W];
 }
 
-int32 ZvAAmmoCount(EZvAWeapon W) { return W == EZvAWeapon::Gun105 ? 3 : 2; }
+int32 ZvAAmmoCount(EZvAWeapon W) { return W == EZvAWeapon::Gun105 ? 3 : W == EZvAWeapon::Flare ? 1 : 2; }
 
 const FZvAAmmoSpec& ZvAAmmo(EZvAWeapon W, int32 T)
 {
@@ -52,6 +55,9 @@ const FZvAAmmoSpec& ZvAAmmo(EZvAWeapon W, int32 T)
 		  { TEXT("IMPACT"), TEXT("Glide bomb, bursts on impact. Follows the crosshair"), .8f, 1, 1, 8 }, {} },
 		{ { TEXT("IMPACT"), TEXT("Glide bomb. Flies to the spot you mark"), 1, 1,  1,     12 },
 		  { TEXT("DELAY"), TEXT("Glide bomb to a marked spot, bursts inside"), .7f, 1.6f, 1.35f, 10, false, true }, {} },
+		{ { TEXT("FAST"),  TEXT("Full rate, 100 rounds a second from each gun"), 1, 1, 0, 0 },
+		  { TEXT("SLOW"),  TEXT("Half rate. Cooler, and the ammunition lasts"), 1, 1, 0, 0 }, {} },
+		{ { TEXT(""),      TEXT("Parachute flare. Lights the ground under the crosshair"), 1, 1, 0, 0 }, {}, {} },
 	};
 	return A[(int32)W][FMath::Clamp(T, 0, ZvAAmmoCount(W) - 1)];
 }

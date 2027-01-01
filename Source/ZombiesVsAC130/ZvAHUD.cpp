@@ -2,6 +2,7 @@
 #include "ZvAOptions.h"
 #include "ZvACombat.h"
 #include "ZvAFlight.h"
+#include "ZvAFx.h"
 #include "ZvAGameMode.h"
 #include "ZvAGunship.h"
 #include "ZvAMission.h"
@@ -89,7 +90,14 @@ void AZvAHUD::Reticle(AZvAGameMode* G)
 		}
 	};
 	const FZvAWeaponSpec& Now = ZvASpec(S->Weapon);
-	if (Now.Punch == EZvAPunch::Small)
+	if (S->Weapon == EZvAWeapon::Flare)
+	{
+		// A lamp with rays
+		Cross(20 * K, 50 * K);
+		for (int32 i = 0; i < 12; ++i) { const float A = i * UE_PI / 6; Ln(X + FMath::Cos(A) * 70 * K, Y + FMath::Sin(A) * 70 * K, X + FMath::Cos(A) * 92 * K, Y + FMath::Sin(A) * 92 * K, Ink); }
+		Text(FString::Printf(TEXT("%d BURNING"), G->Fx->LitFlares()), X + 110 * K, Y - 9 * K, 12, Ink);
+	}
+	else if (Now.Punch == EZvAPunch::Small)
 	{
 		Cross(16 * K, 74 * K);
 		for (int32 i = 0; i < 24; ++i)
@@ -153,13 +161,13 @@ void AZvAHUD::Weapons(AZvAGameMode* G)
 		const float Bar = BW - 26 * K;
 		float F = 1.f;
 		FLinearColor BC = Green;
-		if (E == EZvAWeapon::Gun25) { F = S->Heat; BC = S->bJammedHot ? Red : F > .7f ? Amber : FLinearColor(.6f, .65f, .6f); }
+		if (ZvARunsHot(E)) { F = S->Heat; BC = S->bJammedHot ? Red : F > .7f ? Amber : FLinearColor(.6f, .65f, .6f); }
 		else { F = 1 - FMath::Clamp(S->Cooldown[i] / S->Wait(E), 0.f, 1.f); if (F < 1) BC = Amber; }
 		Fill(X + 14 * K, Y + BH - 10 * K, Bar, 3 * K, FLinearColor(1, 1, 1, .15f));
 		Fill(X + 14 * K, Y + BH - 10 * K, Bar * F, 3 * K, BC);
 	}
 	Text(ZvAAmmo(S->Weapon, S->AmmoType[(int32)S->Weapon]).Name, W - 36 * K, Top - 24 * K, 12, White, 1);
-	if (S->bJammedHot && S->Weapon == EZvAWeapon::Gun25) Text(TEXT("BARRELS HOT"), W / 2, H / 2 + 88 * K, 15, Red, .5f, TEXT("Bold"));
+	if (S->bJammedHot && ZvARunsHot(S->Weapon)) Text(TEXT("BARRELS HOT"), W / 2, H / 2 + 88 * K, 15, Red, .5f, TEXT("Bold"));
 }
 
 void AZvAHUD::World(AZvAGameMode* G)
@@ -247,10 +255,10 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Fill(0, 0, 800 * K, H, FLinearColor(.01f, .012f, .012f, .70f));
 		Text(TEXT("ZOMBIES VS AC130"), L, H * .07f, 46, White, 0, TEXT("Black"));
 		float Y = H * .19f;
-		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 45 * K)
+		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 39 * K)
 		{
 			const bool bOn = i == Ms->Choice;
-			if (bOn) { Fill(L - 18 * K, Y - 8 * K, 680 * K, 41 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 8 * K, 4 * K, 41 * K, Amber); }
+			if (bOn) { Fill(L - 18 * K, Y - 6 * K, 680 * K, 37 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 6 * K, 4 * K, 37 * K, Amber); }
 			Text(FString::FromInt(i + 1), L, Y, 17, bOn ? Amber : FLinearColor(.6f, .64f, .6f));
 			Text(ZvAMissionDef(i).Name, L + 40 * K, Y, 18, bOn ? White : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
 			const bool bFun = FZvAFun::Get().bOn && i > 0;
@@ -263,12 +271,12 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Y += 32 * K;
 		for (const FString& S : Wrap(D.Brief, 17, 640 * K, TEXT("Regular"))) { Text(S, L, Y, 17, White, 0, TEXT("Regular")); Y += 28 * K; }
 		Y += 14 * K;
-		const bool bGh = G->Gunship->bGhost;
-		Text(bGh ? TEXT("<  AC-130J GHOSTRIDER  >") : TEXT("<  AC-130U SPOOKY  >"), L, Y, 17, Amber, 0, TEXT("Bold"));
+		const bool bGh = G->Gunship->bGhost, bOld = G->Gunship->bOld;
+		Text(bOld ? TEXT("AC-47 SPOOKY") : bGh ? TEXT("<  AC-130J GHOSTRIDER  >") : TEXT("<  AC-130U SPOOKY  >"), L, Y, 17, Amber, 0, TEXT("Bold"));
 		Text(FZvAFun::Get().bOn ? TEXT("F  FUN MODE ON") : TEXT("F  fun mode"), L + 640 * K, Y, 17, FZvAFun::Get().bOn ? Amber : White, 1, TEXT("Bold"));
 		Y += 28 * K;
 		Text(FString::Printf(TEXT("H  hangar, %d points"), FZvAHangar::Get().Points), L + 640 * K, Y + 26 * K, 15, White, 1, TEXT("Bold"));
-		Text(Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : *Aboard(G->Gunship), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
+		Text(bOld ? TEXT("Three 7.62mm miniguns, 20 flares") : Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : *Aboard(G->Gunship), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
 		const FZvAOptions& Opt = FZvAOptions::Get();
 		const auto Nm = &FZvAOptions::Label;
 		const FString Keys[][2] = {{TEXT("MOUSE"), TEXT("Aim")}, {Nm(Opt.Fire), TEXT("Fire")}, {TEXT("WHEEL"), TEXT("Zoom level")}, {Nm(Opt.Zoom), TEXT("Closest zoom")}, {TEXT("NUMBERS"), TEXT("Choose weapon")}, {TEXT("SAME KEY / ") + Nm(Opt.Shell), TEXT("Shell or fuze")}, {Nm(Opt.Sensor), TEXT("Day / thermal")}, {Nm(Opt.Outside), TEXT("Outside view")}};
@@ -278,7 +286,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
-		Text(TEXT("UP / DOWN or 1-7 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
+		Text(TEXT("UP / DOWN or 1-8 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
 		return;
 	}
 	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)
@@ -295,7 +303,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			for (EZvAWeapon E : G->Gunship->Load) if (ZvASpec(E).Guide != EZvAGuide::None) Smart += U->Kills[(int32)E];
 			TArray<FString> Who, Num;
 			for (EZvAWeapon E : G->Gunship->Rig.Guns) { Who.Add(FString(ZvASpec(E).Short).Replace(TEXT("MM"), TEXT(""))); Num.Add(FString::FromInt(U->Kills[(int32)E])); }
-			if (G->Gunship->Load.Num() > Who.Num()) { Who.Add(TEXT("missiles, bombs")); Num.Add(FString::FromInt(Smart)); }
+			if (G->Gunship->Load.Num() > Who.Num() && !G->Gunship->bOld) { Who.Add(TEXT("missiles, bombs")); Num.Add(FString::FromInt(Smart)); }
 			R.Emplace(TEXT("Kills ") + FString::Join(Who, TEXT(" / ")), FString::Join(Num, TEXT(" / ")));
 		}
 		R.Append({{TEXT("Killed by wreckage / ground forces"), FString::Printf(TEXT("%d / %d"), U->Crushed, U->TheirKills)}, {TEXT("Biggest single blast"), FString::FromInt(U->BiggestBlast)}, {TEXT("People hit by your guns"), FString::FromInt(U->FriendlyFire)}});
@@ -408,7 +416,7 @@ void AZvAHUD::DrawHUD()
 		if (!S->bExternal) Reticle(G);
 		Weapons(G);
 		const float L = 36 * K;
-		const TCHAR* Sens[] = {TEXT("DAY TV"), TEXT("IR WHITE HOT"), TEXT("IR BLACK HOT")};
+		const TCHAR* Sens[] = {S->bOld ? TEXT("GUNSIGHT") : TEXT("DAY TV"), TEXT("IR WHITE HOT"), TEXT("IR BLACK HOT")};
 		Fill(L - 12 * K, 28 * K, FMath::Max(520 * K, (float)FMath::Max(Measure(Ms->Progress, 13, TEXT("Mono")).X, Measure(Ms->Objective, 17, TEXT("Bold")).X) + 26 * K), 104 * K, Shade);
 		Text(TEXT("OBJECTIVE"), L, 36 * K, 11, Amber, 0, TEXT("Bold"));
 		Text(Ms->Objective, L, 56 * K, 17, White, 0, TEXT("Bold"));
@@ -425,6 +433,7 @@ void AZvAHUD::DrawHUD()
 	if (Mine && Mine->Page.bOpen) { Options(Mine->Page); return; }
 	if (!G->Flight) Radio(G);
 	if (G->Flight) Opening(G); else Menus(G);
+	if (G->Flight && G->Flight->bWaiting && !G->IsLeaving()) Text(TEXT("GETTING READY"), W / 2, H * .9f, 15, Amber, .5f, TEXT("Bold"));
 	if (G->IsLeaving() && G->Flight) { Fill(0, 0, W, H, FLinearColor::Black); Text(TEXT("LOADING"), W / 2, H * .9f, 15, Amber, .5f, TEXT("Bold")); }
 	else if (G->IsLeaving()) { Fill(0, 0, W, H, FLinearColor(0, 0, 0, .85f)); Text(TEXT("LOADING"), W / 2, H * .47f, 26, Amber, .5f, TEXT("Bold")); }
 	if (GetOwningPlayerController()->IsPaused())

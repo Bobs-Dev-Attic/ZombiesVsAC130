@@ -263,6 +263,69 @@ void AZvAWorld::BuildPass()
 	}
 }
 
+void AZvAWorld::Gable(int32 Id, const FLinearColor& Col)
+{
+	FBuilding& B = Buildings[Id];
+	FIntVector Top(0, 0, 0);
+	for (const FBlock& K : B.Blocks) Top = FIntVector(FMath::Max(Top.X, K.Cell.X), FMath::Max(Top.Y, K.Cell.Y), FMath::Max(Top.Z, K.Cell.Z));
+	const bool bLong = Top.X >= Top.Y; // the ridge runs along X
+	const double Lean = FMath::DegreesToRadians(29), C = FMath::Cos(Lean), Si = FMath::Sin(Lean);
+	for (FBlock& K : B.Blocks)
+	{
+		if (!K.bRoof) continue;
+		const double Side = (bLong ? K.Cell.Y : K.Cell.X) ? -1 : 1; // which way is up
+		const FQuat Q = bLong ? FRotationMatrix::MakeFromXY(FVector::XAxisVector, FVector(0, Side * C, Si)).ToQuat() : FRotationMatrix::MakeFromXY(FVector(Side * C, 0, Si), FVector::YAxisVector).ToQuat();
+		const FVector Out = (bLong ? FVector(0, -Side, 0) : FVector(-Side, 0, 0)) * 28 + FVector(0, 0, K.Size.Z / 2 + 108);
+		K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot * Q, K.P + B.Rot.RotateVector(Out), bLong ? FVector(4.5, 5.1, .22) : FVector(5.1, 4.5, .22)), Col * Rng.FRandRange(.88f, 1.1f), .17f));
+	}
+}
+
+/** Flat rice country by a brown river: a three-sided earth fort, and a hamlet at the other end of a causeway. */
+void AZvAWorld::BuildDelta()
+{
+	const FLinearColor Thatch(.33f, .25f, .13f), Tin(.24f, .245f, .24f), Mat(.30f, .23f, .14f), Olive(.17f, .18f, .11f);
+	auto At = [](double X, double Y) { return FVector2D(X, Y) * M; };
+	Fields[0].P = FVector::ZeroVector;
+	Bunker = AddBuilding(At(10, 0), 0, FIntVector(3, 3, 1), FLinearColor(.30f, .29f, .25f), 0, EZvAMat::Concrete);
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		const int32 Hut = AddBuilding(At(-15, s * 25), 90, FIntVector(5, 2, 1), Olive * 1.5f, 0, EZvAMat::Plywood);
+		Gable(Hut, Tin);
+	}
+	AddBuilding(At(33, 0), 0, FIntVector(1, 1, 3), FLinearColor(.25f, .18f, .10f), 0, EZvAMat::Plywood);
+	AddRadioMast(At(17, -17), 25 * M);
+	// The hamlet: thatched houses on both sides of the road, and a small pagoda
+	const double Home[][3] = {{-168, 17, 4}, {-170, -18, -6}, {-188, 20, 92}, {-191, -19, 84}, {-210, 16, -3}, {-214, -17, 5}, {-182, 39, 15}, {-205, 38, 80}, {-176, -40, -12}, {-228, 22, 96}};
+	for (const double (&H)[3] : Home) Gable(AddBuilding(At(H[0], H[1]), H[2], FIntVector(2, 2, 1), Mat * Rng.FRandRange(.8f, 1.15f), 0, EZvAMat::Plywood), Thatch);
+	Gable(AddBuilding(At(-203, -41), 0, FIntVector(3, 2, 1), FLinearColor(.50f, .42f, .24f), 0, EZvAMat::Brick), FLinearColor(.34f, .07f, .04f));
+	// Ruts on the causeway
+	for (double X = -226; X < 20; X += 4) for (int32 s = -1; s <= 1; s += 2) Terrain->PaintMark(FVector(X * M, s * 95, 1), FVector(390, 42, 8), 0, FLinearColor(.10f, .07f, .045f) * Rng.FRandRange(.85f, 1.15f));
+	// Sampans pulled up on the river and the canal
+	const double Boat[][3] = {{157, 30, 80}, {159, 38, 97}, {149, -52, 70}, {-247, 12, 88}, {-249, -22, 95}, {-246, 52, 84}};
+	for (const double (&B)[3] : Boat)
+	{
+		const FRotator R(0, B[2], 0);
+		const FVector C(B[0] * M, B[1] * M, Terrain->WaterAt(B[0] * M, B[1] * M));
+		if (C.Z <= AZvATerrain::NoWater) continue;
+		const FLinearColor Wood(.13f, .085f, .05f);
+		Fixed(C + FVector(0, 0, 12), FVector(520, 120, 46), R, Wood);
+		for (int32 s = -1; s <= 1; s += 2) Fixed(C + R.RotateVector(FVector(s * 330, 0, 32)), FVector(190, 84, 34), FRotator(s * 14, B[2], 0), Wood * .9f);
+		Fixed(C + R.RotateVector(FVector(-50, 0, 112)), FVector(210, 130, 22), R, Thatch * .9f);
+	}
+	Parked.Add({EZvARide::ArmyTruck, At(-4, 16), 95, FLinearColor(.12f, .13f, .085f)});
+	Parked.Add({EZvARide::ArmyTruck, At(-96, 3.2), 172, FLinearColor(.09f, .08f, .065f)});
+	for (int32 n = 0; n < 7200; ++n)
+	{
+		const FVector2D P(Rng.FRandRange(-610.f, 610.f) * M, Rng.FRandRange(-610.f, 610.f) * M);
+		const double E = AZvATerrain::CampEdge(P.X, P.Y), River = Terrain->StreamDistance(P.X, P.Y);
+		const bool bField = P.X > -330 * M && P.X < 128 * M && FMath::Abs(P.Y) < 330 * M, bHome = FVector2D::Distance(P, FVector2D(HamletAt())) < 56 * M;
+		if (E < 44 * M || (P.X < 0 && P.X > -236 * M && FMath::Abs(P.Y) < 9 * M) || IsBlocked(FVector(P, 0))) continue;
+		if (bField && !bHome && Rng.FRand() < .88f) continue;
+		const float Pick = Rng.FRand();
+		Terrain->Plant(bHome ? (Pick < .5f ? 0 : 3) : River < 34 * M ? (Pick < .25f ? 0 : 3) : bField ? (Pick < .55f ? 0 : 3) : Pick < .3f ? 0 : Pick < .8f ? 1 : 3, P, Rng.FRandRange(.8f, 1.6f));
+	}
+}
+
 /** -ZvATour: photographs the landmarks of a place, then shells them. Use with -ZvAPlace=1. */
 void AZvAGameMode::Tour()
 {
@@ -275,7 +338,9 @@ void AZvAGameMode::Tour()
 		{TEXT("plane"), FVector(244, -34, 14), FVector(218, -44, 3)}, {TEXT("semi"), FVector(116, 78, 8), FVector(104, 62, 2)},
 		{TEXT("after"), FVector(262, -100, 36), FVector(184, -50, 6)}, {TEXT("afterbridge"), FVector(75, 62, 24), FVector(0, 0, 4)}};
 	static const FView Over[] = {{TEXT("pass"), FVector(20, 330, 170), FVector(0, 0, 0)}, {TEXT("relay"), FVector(38, 52, 32), FVector(-12, 0, 3)}, {TEXT("stream"), FVector(14, 170, 20), FVector(44, 105, 0)}, {TEXT("walls"), FVector(-10, -330, 60), FVector(0, -60, 20)}};
-	const bool bPass = ZvAPlace() == EZvAPlace::Pass;
+	static const FView Low[] = {{TEXT("pass"), FVector(-120, 190, 120), FVector(-50, 0, 0)}, {TEXT("relay"), FVector(-70, 62, 34), FVector(4, 0, 2)}, {TEXT("stream"), FVector(-140, 46, 18), FVector(-200, -4, 2)}, {TEXT("walls"), FVector(110, 110, 34), FVector(160, 20, 0)}};
+	static_assert(UE_ARRAY_COUNT(Low) == UE_ARRAY_COUNT(Over));
+	const bool bPass = ZvAPlace() != EZvAPlace::Valley; // no shelling there
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (!Cam)
 	{
@@ -310,7 +375,7 @@ void AZvAGameMode::Tour()
 	if (bPass && K >= UE_ARRAY_COUNT(Over)) return;
 	const int32 I = K < Before ? K : Now > Before * 2 + 6 ? FMath::FloorToInt32((Now - Before * 2 - 6) / 2) + Before : -1;
 	if (I < 0 || I >= Count) { static bool bSaid = false; if (I >= Count && !bSaid) { bSaid = true; Say(TEXT("after")); } return; }
-	const FView& V = bPass ? Over[I] : Views[I];
+	const FView& V = ZvAPlace() == EZvAPlace::Delta ? Low[I] : bPass ? Over[I] : Views[I];
 	auto Up = [&](const FVector& P) { return FVector(P.X * M, P.Y * M, WorldGen->HeightAt(P.X * M, P.Y * M) * .5 + P.Z * M); };
 	FVector Eye = Up(V.Eye);
 	Eye.Z = FMath::Max(Eye.Z, WorldGen->HeightAt(Eye.X, Eye.Y) + 4 * M);

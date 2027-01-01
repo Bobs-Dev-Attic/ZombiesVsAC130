@@ -41,8 +41,9 @@ void AZvAGunship::Setup()
 	bReady = true;
 }
 
-void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard)
+void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard, bool bInOld)
 {
+	bInGhost &= !bInOld;
 	const FZvAHangar Plain, &H = bStandard ? Plain : FZvAHangar::Get();
 	Rate = H.FireRate();
 	Heating = H.Heating();
@@ -51,14 +52,21 @@ void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard)
 	const TArray<EZvAWeapon> Was = Load;
 	Rig = H.Rig[bInGhost];
 	Load = Rig.Carried(bInGhost);
+	if (bInOld)
+	{
+		Rig = FZvARig::Standard(false);
+		Rig.Guns = {EZvAWeapon::Mini};
+		Load = {EZvAWeapon::Mini, EZvAWeapon::Flare};
+	}
 	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) Full[i] = Load.Contains((EZvAWeapon)i) ? Rig.Rounds[i] : 0;
-	if (bGhost == bInGhost && Load == Was && HullParts.Num()) return;
+	if (bGhost == bInGhost && bOld == bInOld && Load == Was && HullParts.Num()) return;
 	bGhost = bInGhost;
+	bOld = bInOld;
 	Weapon = Load[0];
 	for (UStaticMeshComponent* C : HullParts) if (C) C->DestroyComponent();
 	HullParts.Reset();
 	Props.Reset();
-	BuildHull();
+	if (bOld) BuildOldHull(); else BuildHull();
 	Hull->SetVisibility(bExternal, true);
 }
 
@@ -191,6 +199,80 @@ void AZvAGunship::BuildHull()
 	for (double Y : {-1010.0, -500.0, 500.0, 1010.0}) Props.Add(AddPart(Prop, FVector(470, Y, 176)));
 }
 
+/** AC-47: a twin-engine transport of the 1930s, 19.4 m long with a 29 m span, three miniguns in the left side. */
+void AZvAGunship::BuildOldHull()
+{
+	UMaterialInterface* Mat = ZvAMaterial(TEXT("M_Vert"));
+	auto AddPart = [&](UStaticMesh* Mesh, const FVector& At) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetupAttachment(Hull);
+		C->SetStaticMesh(Mesh);
+		C->SetRelativeLocation(At);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->RegisterComponent();
+		HullParts.Add(C);
+		return C;
+	};
+	const FLinearColor Skin(.40f, .41f, .41f), Mid(.31f, .32f, .33f), Dark(.11f, .115f, .12f), Glass(.05f, .07f, .10f), Steel(.07f, .07f, .08f), Rubber(.03f, .03f, .03f);
+	FZvASoup S;
+	S.Loft({{785, 0, -22, 14, 14}, {755, 0, -20, 48, 46}, {680, 0, -12, 84, 84}, {600, 0, 0, 106, 116}}, 12, Skin);
+	S.Loft({{600, 0, 0, 106, 116}, {520, 0, 12, 120, 142}, {400, 0, 12, 125, 146}, {-320, 0, 12, 125, 146}, {-650, 0, 34, 98, 112}, {-950, 0, 66, 50, 62}, {-1150, 0, 92, 12, 20}}, 12, Skin);
+	S.Box(FVector(664, 0, 74), FVector(44, 50, 4), Dark, FRotator(-16, 0, 0)); // no glare off the nose
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		const double Y = s;
+		S.Box(FVector(596, Y * 34, 112), FVector(8, 31, 22), Glass, FRotator(-34, Y * 12, 0));
+		S.Box(FVector(560, Y * 92, 104), FVector(34, 8, 22), Glass, FRotator(0, Y * -12, Y * -22));
+		for (int32 i = 0; i < 6; ++i) S.Box(FVector(330 - i * 105, Y * 122, 46), FVector(20, 6, 17), Glass);
+		auto Wing = [&](double X0, double X1, double X2, double X3, double Y0, double Y1, double Z0, double T0, double Z1, double T1, const FLinearColor& C)
+		{
+			const FVector P[8] = {{X0, Y * Y0, Z0}, {X1, Y * Y0, Z0 + T0 * .35}, {X3, Y * Y1, Z1 + T1 * .35}, {X2, Y * Y1, Z1},
+				{X0 - 30, Y * Y0, Z0 + T0}, {X1, Y * Y0, Z0 + T0 * .5}, {X3, Y * Y1, Z1 + T1 * .5}, {X2 - 20, Y * Y1, Z1 + T1}};
+			S.Hex(P, C);
+		};
+		// Low wing: flat between the engines, then swept back at the front only and rising
+		Wing(250, -215, 250, -215, 0, 390, -122, 62, -122, 58, Skin);
+		Wing(250, -215, 5, -165, 390, 1400, -122, 58, 4, 20, Skin);
+		Wing(5, -165, -85, -150, 1400, 1450, 4, 20, 10, 10, Skin);
+		Wing(-145, -222, -110, -172, 420, 1360, -98, 10, 6, 7, Mid);
+		// Round engines, with the wheels showing underneath
+		S.Loft({{-190, Y * 285, -92, 12, 12}, {-20, Y * 285, -84, 52, 50}, {270, Y * 285, -74, 64, 66}, {405, Y * 285, -72, 66, 68}, {425, Y * 285, -72, 52, 54}}, 10, Mid);
+		S.Frustum(FVector(424, Y * 285, -72), FVector(428, Y * 285, -72), 50, 46, 10, Dark);
+		S.Frustum(FVector(425, Y * 285, -72), FVector(468, Y * 285, -72), 15, 6, 8, Steel);
+		S.Frustum(FVector(245, Y * 285 - 14, -142), FVector(245, Y * 285 + 14, -142), 44, 44, 10, Rubber);
+		Wing(-905, -1120, -1010, -1105, 0, 405, 78, 24, 88, 9, Skin);
+	}
+	const FVector Fin[8] = {{-760, -12, 128}, {-1120, -8, 110}, {-1120, 8, 110}, {-760, 12, 128}, {-1040, -5, 430}, {-1150, -4, 410}, {-1150, 4, 410}, {-1040, 5, 430}};
+	S.Hex(Fin, Skin);
+	S.Box(FVector(-1150, 0, 262), FVector(34, 5, 150), Mid);
+	S.Frustum(FVector(-1040, -6, 2), FVector(-1040, 6, 2), 20, 20, 8, Rubber);
+	// The cargo door is off, with a gun in it and one in each of the two windows ahead of it
+	S.Box(FVector(-395, -112, 8), FVector(92, 16, 84), Dark);
+	for (const FVector& At : {FVector(15, -112, 40), FVector(-195, -112, 40), FVector(-395, -112, 6)})
+	{
+		S.Ico(At, 26, 1, Dark);
+		for (int32 b = 0; b < 6; ++b)
+		{
+			const double A = b * UE_DOUBLE_PI / 3;
+			const FVector O(FMath::Cos(A) * 7, 0, FMath::Sin(A) * 7);
+			S.Frustum(At + O, At + O + FVector(0, -92, -22), 2.6, 2.6, 4, Steel);
+		}
+		S.Frustum(At + FVector(0, -58, -14), At + FVector(0, -64, -15.5), 11, 11, 8, Steel);
+	}
+	AddPart(S.Build(this, Mat), FVector::ZeroVector);
+
+	FZvASoup P;
+	for (int32 b = 0; b < 3; ++b)
+	{
+		const FRotator R(0, 0, b * 120);
+		P.Box(R.RotateVector(FVector(0, 0, 92)), FVector(4, 12, 80), Dark, FRotator(0, 24, b * 120));
+		P.Box(R.RotateVector(FVector(0, 0, 168)), FVector(4.4, 11, 5), FLinearColor(.62f, .52f, .18f), FRotator(0, 24, b * 120));
+	}
+	UStaticMesh* Prop = P.Build(this, Mat);
+	for (double Y : {-285.0, 285.0}) Props.Add(AddPart(Prop, FVector(448, Y, -72)));
+}
+
 FVector AZvAGunship::ClampAim(const FVector& P) const
 {
 	FVector D = P - OrbitGoal;
@@ -245,6 +327,12 @@ FVector AZvAGunship::MuzzlePos(EZvAWeapon W) const
 	if (W == EZvAWeapon::Hellfire) return GetActorTransform().TransformPosition(FVector(170, -1350 + Rack, 80));
 	if (W == EZvAWeapon::SmallBomb) return GetActorTransform().TransformPosition(FVector(170, 1350 + Rack, 80));
 	if (W == EZvAWeapon::Griffin || W == EZvAWeapon::SmallGlide) return GetActorTransform().TransformPosition(FVector(-1110, Rack * 2, -60));
+	if (W == EZvAWeapon::Flare) return GetActorTransform().TransformPosition(FVector(-420, -180, -40));
+	if (W == EZvAWeapon::Mini)
+	{
+		static const FVector Guns[] = {FVector(15, -210, 16), FVector(-195, -210, 16), FVector(-395, -210, -18)}; // in turn
+		return GetActorTransform().TransformPosition(Guns[Ammo[(int32)W] / ZvARoundsPer(W) % 3]);
+	}
 	const int32 Slot = Rig.Guns.Find(W);
 	const FVector L = Slot == 0 ? W == EZvAWeapon::Gun30 ? FVector(760, -395, -88) : FVector(760, -335, -75) : Slot == 1 && !bGhost ? FVector(-480, -435, -92) : FVector(-640, -440, -63);
 	return GetActorTransform().TransformPosition(L);
@@ -260,7 +348,7 @@ static const float ZoomSteps_[AZvAGunship::ZoomSteps] = {.6f, 1.f, 1.5f, 2.2f, 3
 
 float AZvAGunship::Magnification() const { const int32 L = bZoom ? ZoomSteps - 1 : ZoomLevel; return ZoomSteps_[L] * (L == ZoomSteps - 1 ? TopZoom : 1.f); }
 
-float AZvAGunship::Wait(EZvAWeapon W) const { return ZvASpec(W).Interval() / (FZvAFun::Now().FireRate() * Rate); }
+float AZvAGunship::Wait(EZvAWeapon W) const { return ZvASpec(W).Interval() * (W == EZvAWeapon::Mini && AmmoType[(int32)W] == 1 ? 2 : 1) / (FZvAFun::Now().FireRate() * Rate); }
 
 void AZvAGunship::ZoomBy(int32 Steps)
 {
@@ -272,6 +360,7 @@ void AZvAGunship::ZoomBy(int32 Steps)
 void AZvAGunship::CycleAmmo()
 {
 	int32& T = AmmoType[(int32)Weapon];
+	if (ZvAAmmoCount(Weapon) < 2) return;
 	T = (T + 1) % ZvAAmmoCount(Weapon);
 	AZvAGameMode::Get(this)->Sound(TEXT("click"), .6f, .7f);
 }
@@ -292,6 +381,7 @@ void AZvAGunship::SetExternal(bool bOn)
 
 void AZvAGunship::SetSensor(EZvASensor S)
 {
+	if (bOld) S = EZvASensor::Day; // nothing else aboard
 	Sensor = S;
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	const bool bTh = S != EZvASensor::Day;
@@ -312,21 +402,35 @@ void AZvAGunship::Shake(float Amount, float Delay)
 bool AZvAGunship::TryFire()
 {
 	const int32 I = (int32)Weapon;
-	if (!bWeaponsFree || Cooldown[I] > 0 || Ammo[I] <= 0 || (Weapon == EZvAWeapon::Gun25 && bJammedHot)) return false;
+	if (!bWeaponsFree || Cooldown[I] > 0 || Ammo[I] <= 0 || (ZvARunsHot(Weapon) && bJammedHot)) return false;
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	const FZvAWeaponSpec& S = ZvASpec(Weapon);
 	const FVector P = MuzzlePos(Weapon);
-	G->Combat->Fire(Weapon, P, Aim, AmmoType[I]);
-	--Ammo[I];
+	const int32 Per = ZvARoundsPer(Weapon);
+	if (Weapon == EZvAWeapon::Flare) G->Fx->AddFlare(P, Aim); else G->Combat->Fire(Weapon, P, Aim, AmmoType[I]);
+	Ammo[I] = FMath::Max(Ammo[I] - Per, 0);
 	const FZvAFun& Fun = FZvAFun::Now();
-	if (Fun.Has(&FZvAFun::bAmmo) && Ammo[I] <= FMath::Max(Full[I] - 2, 0)) Ammo[I] += 2; // down and up by one, because the racks take turns by it
+	if (Fun.Has(&FZvAFun::bAmmo) && Ammo[I] <= FMath::Max(Full[I] - 2 * Per, 0)) Ammo[I] += 2 * Per; // down and up by one, because the racks take turns by it
 	if (S.Guide != EZvAGuide::None) G->Mission->OnGuidedAway(Weapon);
 	// += keeps the true rate when a frame is longer than one shot.
 	const float Rest = Wait(Weapon);
 	Cooldown[I] += Rest;
 	SinceShot = 0;
-	if (bExternal && S.Guide == EZvAGuide::None) G->Fx->Muzzle(P, (Aim - P).GetSafeNormal(), Weapon);
-	if (Weapon == EZvAWeapon::Gun25)
+	if (bExternal && S.Guide == EZvAGuide::None && Weapon != EZvAWeapon::Flare) G->Fx->Muzzle(P, (Aim - P).GetSafeNormal(), Weapon);
+	if (Weapon == EZvAWeapon::Flare)
+	{
+		G->Sound(TEXT("bomb_release"), .6f, 1.3f);
+		G->Mission->OnFlare();
+	}
+	else if (Weapon == EZvAWeapon::Mini)
+	{
+		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0024f * Heating;
+		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
+		if (G->Audio->Has(TEXT("minigun_loop"))) G->Audio->KeepLoop(TEXT("minigun_loop"), .6f, .1f, TEXT("minigun_tail"));
+		else if (Ammo[I] / Per % 3 == 0) G->Sound(TEXT("gun25"), .4f, FMath::FRandRange(1.5f, 1.6f));
+		ShakeAmt = FMath::Max(ShakeAmt, .07);
+	}
+	else if (Weapon == EZvAWeapon::Gun25)
 	{
 		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0062f * Heating;
 		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
@@ -362,6 +466,7 @@ void AZvAGunship::ReadInput(float Dt)
 	if (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Down)) ZoomBy(-1);
 	if (PC->WasInputKeyJustPressed(Opt.Sensor) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))
 	{
+		if (bOld) AZvAGameMode::Get(this)->Mission->OnNoSensor(); else
 		SetSensor((EZvASensor)(((int32)Sensor + 1) % 3));
 		AZvAGameMode::Get(this)->Sound(TEXT("click"), .6f, .8f);
 	}

@@ -44,6 +44,12 @@ public:
 	void Rumble(const FVector& P, float Size, const FLinearColor& Col);
 	/** A patch of hot air that bends what is behind it. */
 	void Haze(const FVector& P, const FVector& V, float S0, float S1, float Life, float Strength);
+	/** A parachute flare: falls from From, lights up high over At and burns while it drifts down. */
+	void AddFlare(const FVector& From, const FVector& At);
+	/** Flares burning now. */
+	int32 LitFlares() const { int32 K = 0; for (const FFlare& F : Flares) K += F.IsLit(); return K; }
+	bool IsLit(const FVector& P) const { return Flares.ContainsByPredicate([&](const FFlare& F) { return F.IsLit() && FVector::Dist2D(F.P, P) < 130 * M; }); }
+	static constexpr float FlareFor = 48;
 	int32 LiveFires() const { return Fires.Num(); }
 	int32 LiveSmolders() const { return Smolders.Num(); }
 	int32 LiveParticles() const { return Parts.Num(); }
@@ -74,6 +80,12 @@ private:
 	struct FFireSpot { FVector P; float Size, Left, Total, Next, Bite, Seed; int32 B, I; };
 	struct FSmolder { FVector P; float Size, Left, Total, Next, Seed; };
 	struct FHaze { FVector P, V; float S0, S1, Age, Life, Strength; };
+	struct FFlare { FVector P, From, Top; float Age = 0, Next = 0; bool IsLit() const { return Age > FallFor && Age < FallFor + FlareFor; } };
+	static constexpr float FallFor = 2.2f;
+	static constexpr int32 MaxFlares = 5;
+	TArray<FFlare> Flares;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> FlareLights;
+	void TickFlares(float Dt);
 	TArray<FPart> Parts;
 	TArray<FRing> Rings;
 	TArray<FLine> Lines;

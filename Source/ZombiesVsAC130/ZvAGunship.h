@@ -10,7 +10,7 @@ class UMaterialParameterCollection;
 
 enum class EZvASensor : uint8 { Day, WhiteHot, BlackHot };
 
-/** The aircraft, AC-130U Spooky or AC-130J Ghostrider: flies a left-hand pylon turn and carries the weapons and their cameras. */
+/** The aircraft, AC-130U Spooky, AC-130J Ghostrider or, for one mission, the AC-47: flies a left-hand pylon turn and carries the weapons and their cameras. */
 UCLASS()
 class AZvAGunship : public APawn
 {
@@ -21,7 +21,8 @@ public:
 	virtual void Tick(float Dt) override;
 
 	/** Swaps between the two aircraft, with their looks and weapons. */
-	void SetAircraft(bool bInGhost, bool bStandard = false); // bStandard: as built, whatever the hangar says
+	void SetAircraft(bool bInGhost, bool bStandard = false, bool bInOld = false); // bStandard: as built, whatever the hangar says. bInOld: the AC-47
+	bool bOld = false; // the AC-47 of 1965: miniguns and flares, and no camera for the dark
 	FZvARig Rig;
 	int32 Full[(int32)EZvAWeapon::Count] = {}; // rounds aboard at the start
 	float Rate = 1, Heating = 1, Spread = 1, TopZoom = 1; // upgrades
@@ -30,7 +31,7 @@ public:
 	bool bGhost = false;
 	/** What this aircraft carries, in the order of the number keys. */
 	TArray<EZvAWeapon> Load = {EZvAWeapon::Gun25, EZvAWeapon::Gun40, EZvAWeapon::Gun105};
-	uint8 LoadMask() const { uint8 B = 0; for (EZvAWeapon W : Load) B |= 1 << (int32)W; return B; }
+	int32 LoadMask() const { int32 B = 0; for (EZvAWeapon W : Load) B |= 1 << (int32)W; return B; }
 
 	double Climb = 0, Tuck = 0; // flies this much higher and closer in, to see down between mountains
 	void SetOrbit(const FVector& Centre, bool bSnap);
@@ -59,7 +60,7 @@ public:
 	EZvASensor Sensor = EZvASensor::Day;
 	bool bExternal = false, bZoom = false, // bZoom: right mouse held for the closest view
 		 bInputOn = false, bWeaponsFree = false;
-	uint8 Unlocked = 1;
+	int32 Unlocked = 1;
 	FVector Aim = FVector::ZeroVector;
 	float Cooldown[(int32)EZvAWeapon::Count] = {};
 	int32 Ammo[(int32)EZvAWeapon::Count] = {};
@@ -91,5 +92,6 @@ private:
 	void ReadInput(float Dt);
 	void PlaceCamera(float Dt);
 	void BuildHull();
+	void BuildOldHull();
 	bool bReady = false;
 };

@@ -120,7 +120,8 @@ void AZvACombat::Detonate(const FVector& P, EZvAWeapon W, int32 Type)
 	const float Lag = FMath::Clamp((float)FVector::Dist(P, G->Gunship->GetActorLocation()) / 34300.f, 0.f, 3.f) * .45f;
 	if (bGround && Surf == EZvASurf::Water && !bSmall) G->Sound(TEXT("splash"), bLarge ? 1.1f : .6f, 1.f, Lag);
 	const bool bWet = Surf == EZvASurf::Water;
-	if (W == EZvAWeapon::Gun25) { if (Detonations % 3 == 0) G->Sound(TEXT("hit25"), .35f, FMath::FRandRange(.85f, 1.15f), Lag); }
+	if (W == EZvAWeapon::Mini) { if (Detonations % 6 == 0) G->Sound(TEXT("hit25"), .22f, FMath::FRandRange(1.3f, 1.6f), Lag); }
+	else if (W == EZvAWeapon::Gun25) { if (Detonations % 3 == 0) G->Sound(TEXT("hit25"), .35f, FMath::FRandRange(.85f, 1.15f), Lag); }
 	else if (bSmall) G->Sound(TEXT("hit25"), .55f, FMath::FRandRange(.68f, .82f), Lag);
 	else if (S.Punch == EZvAPunch::Medium)
 	{
@@ -174,9 +175,9 @@ void AZvACombat::Tick(float Dt)
 			G->Fx->Streak(B - Dir * 260, B, 26, FLinearColor(.75f, .77f, .8f), .6f);
 			if (Sp.bPowered && S.Age > .2f) G->Fx->Exhaust(B - Dir * 280, Dir, A);
 		}
-		const float Len = S.W == EZvAWeapon::Gun105 ? 900.f : 1500.f, Wd = S.W == EZvAWeapon::Gun25 ? 16.f : S.W == EZvAWeapon::Gun30 ? 24.f : S.W == EZvAWeapon::Gun40 ? 34.f : 60.f;
+		const float Len = S.W == EZvAWeapon::Gun105 ? 900.f : 1500.f, Wd = S.W == EZvAWeapon::Gun25 ? 16.f : S.W == EZvAWeapon::Mini ? 11.f : S.W == EZvAWeapon::Gun30 ? 24.f : S.W == EZvAWeapon::Gun40 ? 34.f : 60.f;
 		// Only some 25 mm rounds carry tracer.
-		if (!bGuided && S.Age > .03f && (S.W != EZvAWeapon::Gun25 || ((int32)(S.Eta * 1e5f) % 2) == 0)) G->Fx->Streak(B - Dir * Len, B, Wd, FLinearColor(1.f, .42f, .12f), 12);
+		if (!bGuided && S.Age > .03f && (S.W != EZvAWeapon::Gun25 || ((int32)(S.Eta * 1e5f) % 2) == 0)) G->Fx->Streak(B - Dir * Len, B, Wd, S.W == EZvAWeapon::Mini ? FLinearColor(1.f, .09f, .035f) : FLinearColor(1.f, .42f, .12f), S.W == EZvAWeapon::Mini ? 5 : 12);
 		const FZvAAmmoSpec& Am = ZvAAmmo(S.W, S.Type);
 		if (Am.bAirburst && Dir.Z < 0 && !bHit)
 		{

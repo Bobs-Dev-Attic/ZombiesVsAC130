@@ -20,12 +20,50 @@ static double Smooth(double A, double B, double V) { return FMath::SmoothStep(A,
 static bool InValley() { return ZvAPlace() == EZvAPlace::Valley; }
 /** How much wider than the town's stream the water is. */
 static bool InPass() { return ZvAPlace() == EZvAPlace::Pass; }
+static bool InDelta() { return ZvAPlace() == EZvAPlace::Delta; }
+static bool Jungle() { return InPass() || InDelta(); }
 static constexpr double Spring = 70 * M; // the stream in the pass starts here and runs south
-static double Broad() { return InValley() ? 3.5 : InPass() ? .55 : 1; }
+static double Broad() { return InValley() ? 3.5 : InPass() ? .55 : InDelta() ? 1.3 : 1; }
 
 struct FLake { double X, Y, R; };
 static const FLake TownLakes[] = {{-345 * M, -300 * M, 92 * M}, {150 * M, 415 * M, 46 * M}, {330 * M, -230 * M, 58 * M}};
-static TArrayView<const FLake> Lakes() { return InValley() || InPass() ? TArrayView<const FLake>() : MakeArrayView(TownLakes); }
+static TArrayView<const FLake> Lakes() { return InValley() || Jungle() ? TArrayView<const FLake>() : MakeArrayView(TownLakes); }
+
+/** The Mekong Delta: rice paddies behind low dikes, canals, a hamlet on a road, and a three-sided earth fort inside a ditch. */
+struct FWetland { double H, Water = AZvATerrain::NoWater; };
+static FWetland Delta(double X, double Y)
+{
+	FWetland L{(.35 + Noise(X + 7000, Y - 3000, 120) * .5) * M};
+	const double E = AZvATerrain::CampEdge(X, Y), Ay = FMath::Abs(Y);
+	const double Road = X < 0 && X > -232 * M ? Smooth(4 * M, 9 * M, Ay) : 1; // 0 on the causeway
+	const double Canal = FMath::Min(FMath::Abs(X + 248 * M), FMath::Abs(Y - 196 * M));
+	if (E < 50 * M)
+	{
+		// Wall, then a ditch with water in it, then open ground
+		L.H *= Smooth(20 * M, 50 * M, E);
+		L.H += 2.5 * M * Road * (1 - Smooth(1.5 * M, 6 * M, FMath::Abs(E)));
+		const double In = FMath::Abs(E - 15 * M);
+		L.H -= 1.6 * M * Road * (1 - Smooth(1.5 * M, 6 * M, In));
+		if (In < 7 * M && Road > .4) L.Water = -.45 * M;
+		if (Road < 1) L.H = FMath::Lerp(.5 * M * Smooth(0, 10 * M, E), L.H, Road);
+		return L;
+	}
+	if (Canal < 14 * M && (X > -260 * M && X < 150 * M))
+	{
+		L.H = FMath::Lerp(-1.7 * M, .6 * M, Smooth(4 * M, 11 * M, Canal));
+		if (Canal < 11 * M) L.Water = -.5 * M;
+		return L;
+	}
+	const bool bHamlet = FVector2D(X + 196 * M, Y).Size() < 50 * M;
+	if (bHamlet || Road < 1 || X > 118 * M || X < -330 * M || Ay > 330 * M) { if (Road < 1) L.H = FMath::Lerp(.75 * M, L.H, Road); return L; }
+	constexpr double Cw = 60 * M, Ch = 40 * M;
+	const int32 Row = FMath::FloorToInt32(Y / Ch), Col = FMath::FloorToInt32((X + (Row & 1) * Cw / 2) / Cw);
+	const double Fx = X + (Row & 1) * Cw / 2 - Col * Cw, Fy = Y - Row * Ch, Edge = FMath::Min(FMath::Min(Fx, Cw - Fx), FMath::Min(Fy, Ch - Fy));
+	const bool bFlooded = FMath::Frac(FMath::Abs(FMath::Sin(Col * 12.9898 + Row * 78.233)) * 43758.547) < .62;
+	L.H = FMath::Lerp(.6 * M, bFlooded ? -.22 * M : .1 * M, Smooth(2 * M, 5 * M, Edge));
+	if (bFlooded && Edge > 2 * M) L.Water = .06 * M;
+	return L;
+}
 
 AZvATerrain::AZvATerrain()
 {
@@ -52,6 +90,7 @@ AZvATerrain::FCraterSpec AZvATerrain::CraterFor(EZvASurf S, EZvAWeapon W)
 /** Land before water is cut into it. Flat at the shelter and range, gentle in town, broken country outside. */
 double AZvATerrain::Raw(double X, double Y) const
 {
+	if (InDelta()) return Delta(X, Y).H;
 	if (InPass())
 	{
 		// A road through a gap: it climbs to the middle from both ends, between walls with limestone towers on them.
@@ -88,6 +127,7 @@ double AZvATerrain::PassX(double Y) { return 32 * M * FMath::Sin(Y / (105 * M));
 double AZvATerrain::StreamX(double Y) const
 {
 	if (InPass()) return PassX(Y) + 23 * M;
+	if (InDelta()) return 172 * M + 20 * M * FMath::Sin(Y / (120 * M));
 	if (InValley()) return 24 * M * FMath::Sin(Y / (105 * M));
 	return -160 * M + 11 * M * FMath::Sin(Y / (46 * M)) + Smooth(230 * M, 420 * M, FMath::Abs(Y)) * 46 * M * FMath::Sin(Y / (95 * M));
 }
@@ -185,6 +225,7 @@ void AZvATerrain::Generate()
 	{
 		const double Y = -Half + (j + .5) * Cell;
 		if (InPass() && Y < Spring) { StreamLvl[j] = 0; continue; }
+		if (InDelta()) { StreamLvl[j] = -.9 * M; continue; }
 		StreamLvl[j] = Lvl = FMath::Min(Lvl, FMath::FloorToDouble((Raw(StreamX(Y), Y) - 2.0 * M) / (1.2 * M)) * 1.2 * M);
 	}
 	Base.SetNum((N + 1) * (N + 1));
@@ -201,14 +242,17 @@ void AZvATerrain::Generate()
 			double L = NoWater;
 			if (StreamDistance(X, Y) < 15 * M * Broad()) L = StreamLvl[j];
 			for (const FLake& K : Lakes()) if (FVector2D(X - K.X, Y - K.Y).Size() < K.R * 1.25) L = Raw(K.X, K.Y) - 1.5 * M;
+			const bool bRiver = L > NoWater;
+			if (InDelta() && !bRiver) L = Delta(X, Y).Water;
 			WaterLvl[j * N + i] = L;
 			const double Slope = FVector2D(CoarseAt(X + Cell, Y) - CoarseAt(X - Cell, Y), CoarseAt(X, Y + Cell) - CoarseAt(X, Y - Cell)).Size() / (2 * Cell);
 			EZvASurf S = Noise(X, Y, 60) + Noise(X, Y, 19) * .4 > .02 ? EZvASurf::Grass : EZvASurf::Dirt;
 			if (InPass()) S = FMath::Abs(X - PassX(Y)) < 5 * M ? EZvASurf::Dirt : Noise(X, Y, 40) > .32 ? EZvASurf::Dirt : EZvASurf::Grass;
+			else if (InDelta()) S = L > NoWater || CampEdge(X, Y) < 9 * M || (X < 0 && X > -236 * M && FMath::Abs(Y) < 5 * M) || Noise(X, Y, 34) > .3 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InValley() ? H > 104 * M + Noise(X, Y, 50) * 30 * M : Y < -165 * M + Noise(X, Y, 90) * 60 * M) S = EZvASurf::Snow;
-			if (!InValley() && !InPass() && FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
-			if (L > NoWater && H < L + 1.0 * M) S = EZvASurf::Sand;
-			if (Slope > (InValley() ? .58 : InPass() ? 1.05 : .72)) S = EZvASurf::Rock;
+			if (!InValley() && !Jungle() && FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
+			if (L > NoWater && H < L + 1.0 * M && (bRiver || !InDelta())) S = EZvASurf::Sand;
+			if (Slope > (InValley() ? .58 : Jungle() ? 1.05 : .72)) S = EZvASurf::Rock;
 			CellSurf[j * N + i] = (uint8)S;
 		}
 
@@ -243,12 +287,13 @@ FLinearColor AZvATerrain::SurfColor(EZvASurf S, int32 X, int32 Y) const
 	const float J = .9f + .2f * FMath::Frac(FMath::Sin(X * 12.9898f + Y * 78.233f) * 43758.547f);
 	switch (S)
 	{
-	case EZvASurf::Grass: if (InPass()) return FLinearColor(.062f, .100f, .040f) * J;
+	case EZvASurf::Grass: if (InDelta()) return FLinearColor(.085f, .135f, .045f) * J;
+		if (InPass()) return FLinearColor(.062f, .100f, .040f) * J;
 		return FLinearColor(.165f, .19f, .095f) * J;
 	case EZvASurf::Sand: return FLinearColor(.40f, .33f, .22f) * J;
 	case EZvASurf::Rock: return FLinearColor(.215f, .20f, .185f) * J;
 	case EZvASurf::Snow: return FLinearColor(.62f, .66f, .72f) * (.95f + .05f * J);
-	default: return (InPass() ? FLinearColor(.205f, .108f, .062f) : FLinearColor(.24f, .185f, .125f)) * J;
+	default: return (InDelta() ? FLinearColor(.155f, .105f, .062f) : InPass() ? FLinearColor(.205f, .108f, .062f) : FLinearColor(.24f, .185f, .125f)) * J;
 	}
 }
 
@@ -310,13 +355,13 @@ void AZvATerrain::BuildFar()
 	{
 		const double X = O + i * Step, Y = O + j * Step;
 		// Tucked under the detailed ground where the two overlap.
-		return FVector(X, Y, Raw(X, Y) - (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) < Half ? 60 * M : 0));
+		return FVector(X, Y, Raw(X, Y) - (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) < Half ? (InDelta() ? 7 : 60) * M : 0));
 	};
 	for (int32 i = 0; i < K; ++i)
 		for (int32 j = 0; j < K; ++j)
 		{
 			const FVector A = P(i, j), B = P(i + 1, j), C = P(i + 1, j + 1), D = P(i, j + 1);
-			const EZvASurf Sf = (InPass() ? false : InValley() ? A.Z > 112 * M : A.Y < -170 * M || A.Z > 62 * M) ? EZvASurf::Snow : Noise(A.X, A.Y, 200) > 0 ? EZvASurf::Grass : EZvASurf::Dirt;
+			const EZvASurf Sf = (Jungle() ? false : InValley() ? A.Z > 112 * M : A.Y < -170 * M || A.Z > 62 * M) ? EZvASurf::Snow : Noise(A.X, A.Y, 200) > 0 ? EZvASurf::Grass : EZvASurf::Dirt;
 			S.Tri(A, B, C, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2, j));
 			S.Tri(A, C, D, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2 + 1, j));
 		}
@@ -344,7 +389,7 @@ void AZvATerrain::BuildWater()
 			if (!Wet(i, j)) continue;
 			const double L = Lv(i, j), X = -Half + i * Cell, Y = -Half + j * Cell;
 			const float Deep = FMath::Clamp((float)((L - CoarseAt(X + Cell / 2, Y + Cell / 2)) / (4 * M)), 0.f, 1.f);
-			const FLinearColor Col = FMath::Lerp(FLinearColor(.12f, .25f, .24f), FLinearColor(.025f, .085f, .12f), Deep) * Rng.FRandRange(.92f, 1.1f);
+			const FLinearColor Col = FMath::Lerp(InDelta() ? FLinearColor(.075f, .115f, .085f) : FLinearColor(.12f, .25f, .24f), FLinearColor(.025f, .085f, .12f), Deep) * Rng.FRandRange(.92f, 1.1f);
 			FLinearColor C0 = Col, C1 = Col * 1.05f;
 			C0.A = C1.A = StreamDistance(X + Cell / 2, Y + Cell / 2) < 15 * M * Broad() ? 1 : 0; // rivers flow, lakes do not
 			const FVector A(X, Y, L), B(X + Cell, Y, L), C(X + Cell, Y + Cell, L), D(X, Y + Cell, L), In(X, Y, L - 1e5);
@@ -472,7 +517,7 @@ void AZvATerrain::BuildPlants()
 	UMaterialInterface* Inst = ZvAMaterial(TEXT("M_Inst"));
 	const FLinearColor W = FLinearColor::White;
 	FZvASoup S[4];
-	if (InPass())
+	if (Jungle())
 	{
 		// Jungle instead: a palm, and a tall tree with a spreading crown.
 		S[DeadTree].Frustum(FVector(0, 0, -50), FVector(70, 0, 620), 20, 12, 5, W);
@@ -512,7 +557,7 @@ void AZvATerrain::Plant(int32 Kind, const FVector2D& P, double Scale)
 	T.Kind = Kind; T.Scale = Scale; T.Yaw = Rng.FRandRange(0.f, 360.f); T.State = 0; T.T = T.Delay = 0; T.Dir = FVector::ForwardVector;
 	T.Hp = Kind == Bush ? 8 : Kind == Boulder ? 220 : 55 * Scale;
 	T.Col = Kind == DeadTree ? FLinearColor(.17f, .125f, .095f) : Kind == Pine ? FLinearColor(.075f, .125f, .06f) : Kind == Boulder ? FLinearColor(.24f, .225f, .21f) : FLinearColor(.125f, .165f, .06f);
-	if (InPass()) T.Col = Kind == DeadTree ? FLinearColor(.10f, .17f, .05f) : Kind == Pine ? FLinearColor(.045f, .115f, .035f) : Kind == Bush ? FLinearColor(.07f, .15f, .035f) : T.Col;
+	if (Jungle()) T.Col = Kind == DeadTree ? FLinearColor(.10f, .17f, .05f) : Kind == Pine ? FLinearColor(.045f, .115f, .035f) : Kind == Bush ? FLinearColor(.07f, .15f, .035f) : T.Col;
 	if (S == EZvASurf::Snow && Kind != DeadTree) T.Col = FMath::Lerp(T.Col, FLinearColor(.55f, .6f, .66f), .45f);
 	T.Col *= Rng.FRandRange(.8f, 1.2f);
 	T.Inst = AddInst(PlantIsm[Kind], FTransform(FRotator(0, T.Yaw, 0), T.P, FVector(T.Scale)), T.Col, .2f);
