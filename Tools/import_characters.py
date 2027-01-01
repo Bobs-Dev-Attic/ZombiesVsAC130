@@ -1,5 +1,6 @@
 """Imports Art/Clips/<name>.fbx and <name>_<clip>.fbx with Art/Source/<name>*BaseColor.png into /Game/Imported.
-Run through UnrealEditor-Cmd -run=pythonscript, after build_assets.py."""
+Run through UnrealEditor-Cmd -run=pythonscript, after build_assets.py. Characters already imported are left alone
+unless ZVA_REIMPORT is set."""
 import unreal as u, glob, os
 ROOT = u.Paths.convert_relative_path_to_full(u.Paths.project_dir())
 A = u.EditorAssetLibrary
@@ -35,16 +36,20 @@ def clip(file, dest, name, skeleton):
     assert isinstance(a, u.AnimSequence), name
     u.log(f'ZVA_CLIP {name} {a.get_play_length():.2f}s on {a.get_editor_property("skeleton").get_name()}')
 
+AGAIN = bool(os.environ.get('ZVA_REIMPORT'))
+
 # Runs for the zombie packs, whose models are already Unreal assets.
 for c in sorted(glob.glob(ROOT + 'Art/Clips/Zombie*_*.fbx')):
     cn = os.path.splitext(os.path.basename(c))[0]
     z = cn.split('_')[0]
+    if not AGAIN and A.does_asset_exist(f'/Game/Imported/{z}/{cn}'): continue
     clip(c, f'/Game/Imported/{z}', cn, A.load_asset(f'/Game/Characters/{z}/{z}').get_editor_property('skeleton'))
 
-for f in sorted(glob.glob(ROOT + 'Art/Clips/Civilian_*.fbx')):
+for f in sorted(g for k in ('Civilian', 'Soldier', 'Dummy') for g in glob.glob(ROOT + f'Art/Clips/{k}_*.fbx')):
     name = os.path.splitext(os.path.basename(f))[0]
     if name.count('_') > 1: continue
     d = f'/Game/Imported/{name}'
+    if not AGAIN and A.does_asset_exist(f'{d}/{name}'): continue
     run(f, d, name, options(False))
     mesh = first(d, u.SkeletalMesh)
     assert mesh, name

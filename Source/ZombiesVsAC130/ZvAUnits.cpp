@@ -39,7 +39,7 @@ void AZvAUnits::Setup()
 	Corpses = FZvAInstances::MakeComponent(this, ZvACube(), Inst, true, false);
 	// Load art up front so nothing hitches when the horde arrives.
 	auto Keep = [this](UObject* O) { if (O) ArtRefs.AddUnique(O); };
-	for (EZvAUnit T : {EZvAUnit::Zombie, EZvAUnit::Runner, EZvAUnit::Brute, EZvAUnit::Civilian, EZvAUnit::Soldier})
+	for (EZvAUnit T : {EZvAUnit::Zombie, EZvAUnit::Runner, EZvAUnit::Brute, EZvAUnit::Civilian, EZvAUnit::Soldier, EZvAUnit::Dummy})
 		if (const TArray<FZvACharacterArt>* List = ArtFor(T))
 			for (const FZvACharacterArt& A : *List)
 			{
@@ -70,6 +70,7 @@ const TArray<FZvACharacterArt>* AZvAUnits::ArtFor(EZvAUnit T) const
 	case EZvAUnit::Brute: A = S->Brutes.Num() ? &S->Brutes : &S->Zombies; break;
 	case EZvAUnit::Civilian: A = &S->Civilians; break;
 	case EZvAUnit::Soldier: A = &S->Soldiers; break;
+	case EZvAUnit::Dummy: A = &S->Dummies; break;
 	default: return nullptr;
 	}
 	return A->Num() ? A : nullptr;
@@ -83,7 +84,7 @@ const FZvACharacterArt* AZvAUnits::ArtOf(const FUnit& U) const
 
 void AZvAUnits::AttachArt(FUnit& U)
 {
-	U.Look = (uint8)FMath::RandRange(0, 251);
+	U.Look = NextLook >= 0 ? (uint8)(FirstLook + NextLook) : (uint8)FMath::RandRange(0, 251);
 	U.Gait = (uint8)FMath::RandRange(0, 251);
 	const FZvACharacterArt* A = ArtOf(U);
 	USkeletalMesh* Mesh = A ? A->Mesh.LoadSynchronous() : nullptr; // missing files fall back to the blocky figure
@@ -409,8 +410,7 @@ void AZvAUnits::Sever(FUnit& U, int32 Part, const FVector& Vel)
 		U.Gone |= 1 << p;
 		G->Fx->Limb(Parts[p].T, Parts[p].T.GetScale3D() * 100, Vel * Rnd(.6f, 1.1f) + FVector(0, 0, 250), Col);
 	}
-	G->Fx->Gore(Parts[Part].Joint, Vel * .5, 3, 7);
-	++Severed;
+	if (U.Type != EZvAUnit::Dummy) { G->Fx->Gore(Parts[Part].Joint, Vel * .5, 3, 7); ++Severed; }
 	if (Part >= ThighL && !U.bCrawl) { U.bCrawl = true; U.Speed = FMath::Max(U.Speed * .34f, 60.f); ++Crawlers; }
 	Lose(U, Part);
 }
@@ -847,7 +847,19 @@ void AZvAUnits::Tick(float Dt)
 	Bodies.Begin();
 	auto Draw = [&](const FUnit& U)
 	{
-		if (U.Skel) return;
+		if (U.Skel)
+		{
+			if (U.Type != EZvAUnit::Soldier) return;
+			// The clips hold the hands where a rifle would be: trigger hand, then the one under the barrel.
+			static const FName Trigger(TEXT("hand_r")), Barrel(TEXT("hand_l"));
+			const FVector At = U.Skel->GetBoneLocation(Trigger), To = U.Skel->GetBoneLocation(Barrel), Dir = (To - At).GetSafeNormal();
+			if (Dir.IsZero()) return;
+			const double Sc = U.Skel->GetComponentScale().X;
+			const FQuat Q = FRotationMatrix::MakeFromXZ(Dir, FVector::UpVector).ToQuat();
+			Bodies.Add(FTransform(Q, At + (Dir * 18 + Q.GetUpVector() * 5) * Sc, FVector(.85, .05, .085) * Sc), FLinearColor(.04f, .04f, .045f), .3f, 0);
+			Bodies.Add(FTransform(Q, At + (Dir * 12 - Q.GetUpVector() * 6) * Sc, FVector(.07, .035, .17) * Sc), FLinearColor(.04f, .04f, .045f), .3f, 0);
+			return;
+		}
 		FPart Parts[NumParts];
 		Pose(U, Parts);
 		const FLinearColor* Cols[NumParts] = {&U.Pants, &U.Shirt, &U.Skin, &U.Hair, &U.Skin, &U.Skin, &U.Pants, &U.Pants, &U.Pants, &U.Pants};
@@ -859,7 +871,7 @@ void AZvAUnits::Tick(float Dt)
 			Bodies.Add(FTransform(FQuat::Identity, FVector(62, 0, 128), FVector(.85, .06, .1)) * R, FLinearColor(.04f, .04f, .045f), .3f, 0);
 		}
 	};
-	for (FUnit& U : Units) { Draw(U); PlayArt(U); }
+	for (FUnit& U : Units) { PlayArt(U); Draw(U); }
 	for (const FPendingDeath& D : Dying) Draw(D.U);
 	// The box ragdolls share this buffer for hair, which has no body of its own.
 	for (const FZvARagdoll& R : Ragdolls)
