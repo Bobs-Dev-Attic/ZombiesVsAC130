@@ -8,6 +8,7 @@
 #include "ZvAGunship.h"
 #include "ZvARides.h"
 #include "ZvATerrain.h"
+#include "ZvATransport.h"
 #include "ZvAWorks.h"
 #include "ZvAWorld.h"
 #include "Algo/Reverse.h"
@@ -34,12 +35,15 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 		{TEXT("Over the top"), TEXT("Ho Chi Minh Trail, Laos, 1970, night"), TEXT("The dead own the Trail, and one mountain pass is the only way out for five trucks. Clear the road, then keep it clear while they drive over."),
 			TEXT("Clear the pass, then get the trucks over it"), TEXT("The crowds stand still until they are shot at. The relay at the top must not fall. T changes the camera"), TEXT("PASS OPEN"), TEXT("The trucks are down in the valley"), EZvALook::Moon, EZvAPlace::Pass},
 		{TEXT("Until first light"), TEXT("Mekong Delta, South Vietnam, 1965, night"), TEXT("A small camp is surrounded in the dark. Fly the first Spooky, an AC-47 with three miniguns. It has no night camera, so you bring the light."),
-			TEXT("Hold the camp until first light"), TEXT("2 drops a flare where you aim. The camp's guns need the light as much as you do"), TEXT("THE CAMP HELD"), TEXT("The sun is up over the delta"), EZvALook::Night, EZvAPlace::Delta},
+			TEXT("Hold the camp until first light"), TEXT("2 drops a flare where you aim. The camp's guns need the light as much as you do"), TEXT("THE CAMP HELD"), TEXT("The sun is up over the delta"), EZvALook::Night, EZvAPlace::Delta, EZvAPlane::AC47},
+		{TEXT("Morning at Salines"), TEXT("Point Salines, Grenada, 1983, dawn"), TEXT("Trucks are parked across the only runway. Cover the Rangers in an AC-130H Spectre while they move them, then bring in the transport for the students."),
+			TEXT("Cover the Rangers while they clear the runway"), TEXT("The 20mm will not harm the runway. The 40 and the 105 leave holes in it, and a transport cannot land on holes"), TEXT("RUNWAY OPEN"), TEXT("The transport is away over the sea"), EZvALook::Dawn, EZvAPlace::Island, EZvAPlane::AC130H},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
 }
 
 static const FVector BridgeC(-160 * M, 0, 0), Block(-116 * M, 0, 0), CrashC(40 * M, -290 * M, 0), CrashPad(66 * M, -276 * M, 0);
+static constexpr double FieldBlock[] = {-150, 10, 165}; // where the runway is blocked, in metres
 static constexpr int32 RescueMaxLost = 14, BridgeMaxLost = 15, TownMaxLost = 16, CrashMinAlive = 5, ConvoyMinLeft = 3;
 
 void AZvAMission::TickMenu()
@@ -52,8 +56,8 @@ void AZvAMission::TickMenu()
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
 	if (Pressed({EKeys::Down, EKeys::S, EKeys::MouseScrollDown, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down})) Choice = (Choice + 1) % NumMissions;
 	if (Pressed({EKeys::Up, EKeys::W, EKeys::MouseScrollUp, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up})) Choice = (Choice + NumMissions - 1) % NumMissions;
-	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { if (IsOld(Choice)) G->Sound(TEXT("warn"), .25f); else { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); } }
-	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); if (IsOld(Choice) != G->Gunship->bOld) Dress(); }
+	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { if (PlaneOf(Choice) != EZvAPlane::Pick) G->Sound(TEXT("warn"), .25f); else { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); } }
+	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); if (PlaneOf(Choice) != G->Gunship->Era) Dress(); }
 	// Not the mouse button: the click that gives the editor's game window focus would start training.
 	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
 	Depart();
@@ -89,6 +93,7 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::Crash: return CrashC;
 	case EZvAJob::Pass: return FVector(AZvATerrain::PassX(0), 0, 0);
 	case EZvAJob::Delta: return FVector(-20, 0, 0) * M;
+	case EZvAJob::Field: return FVector(0, -20, 0) * M;
 	default: return FVector::ZeroVector;
 	}
 }
@@ -99,7 +104,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1};
 	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
@@ -492,12 +497,47 @@ void AZvAMission::StartSortie()
 		Say({TEXT("DLT_001"), TEXT("DLT_002"), TEXT("DLT_003"), TEXT("DLT_004"), TEXT("DLT_005"), TEXT("DLT_006")});
 		break;
 	}
+	case EZvAJob::Field:
+	{
+		World->SetGoal(2, AZvATransport::Ramp(), 4 * M);
+		World->SetGoal(1, FVector(FieldBlock[0], 0, 0) * M, 9 * M);
+		U->bOpen[2] = false;
+		U->TurnGoal = 1;
+		Orbit = FVector(0, -20, 0) * M;
+		Transport = nullptr;
+		Cleared = 0;
+		Work = Waited = 0;
+		Holed = 0;
+		AddSquad(TEXT("HAMMER"), FVector(-236, 4, 0) * M, FVector(FieldBlock[0] - 15, 0, 0) * M, 1, 12);
+		const FLinearColor Yellow(.50f, .33f, .035f), Dull(.22f, .20f, .17f), Blue_(.09f, .15f, .22f);
+		for (TArray<int32>& B : Blocks) B.Reset();
+		const EZvARide Kinds[3][3] = {{EZvARide::ArmyTruck, EZvARide::BoxTruck, EZvARide::ArmyTruck}, {EZvARide::Semi, EZvARide::ArmyTruck, EZvARide::BoxTruck}, {EZvARide::ArmyTruck, EZvARide::Semi, EZvARide::ArmyTruck}};
+		for (int32 b = 0; b < 3; ++b)
+		{
+			Rd->Clear(FVector(FieldBlock[b], 0, 0) * M, 20 * M);
+			for (int32 n = 0; n < 3; ++n) Blocks[b].Add(Rd->Park(Kinds[b][n], FVector2D(FieldBlock[b] + (n - 1) * 4.5, (n - 1) * 10.5) * M, 90 + (n - 1) * 14 + b * 5, n == 1 ? Yellow : b & 1 ? Blue_ : Dull, .14f));
+		}
+		// Crowds stand about on the runway until the Rangers come near or somebody shoots at them.
+		for (int32 b = 0; b < 3; ++b) for (int32 i = 0; i < 12 + b * 6; ++i) U->Spawn(EZvAUnit::Zombie, World->FindOpen(FVector(FieldBlock[b] + 16, 0, 0) * M, 0, 15 * M), 30 + b, true, 1);
+		// The students wait behind the school with a few Rangers.
+		const FVector Campus = AZvAWorld::CampusAt();
+		Guard(Campus, 13 * M, 5);
+		Wk->AddNest(Campus + FVector(-14, 12, 0) * M, 135);
+		Wk->Line(EZvAWork::Bags, Campus + FVector(-8, 13, 0) * M, Campus + FVector(14, 13, 0) * M);
+		for (int32 i = 0; i < 16; ++i) if (U->Spawn(EZvAUnit::Civilian, World->FindOpen(Campus, 0, 7 * M), 11, true, 2)) ++CivTotal;
+		G->Gunship->SetSensor(EZvASensor::Day);
+		Say({TEXT("GRN_001"), TEXT("GRN_002"), TEXT("GRN_003"), TEXT("GRN_004"), TEXT("GRN_005"), TEXT("GRN_006")});
+		break;
+	}
 	default: break;
 	}
 	G->Gunship->SetOrbit(Orbit, true);
 	// Then ask for permission to fire, and read the answer back. The convoy is under attack too soon for that.
 	if (Index == (int32)EZvAJob::Convoy) return;
-	if (G->Gunship->bGhost) Talk({TEXT("GST_001"), TEXT("GST_002"), TEXT("GST_003")}, 29);
+	// Each year has its own way of saying who is friendly.
+	if (Index == (int32)EZvAJob::Delta) Talk({TEXT("DLT_050"), TEXT("DLT_051"), TEXT("DLT_052")}, 29);
+	else if (Index == (int32)EZvAJob::Field) Talk({TEXT("GRN_050"), TEXT("GRN_051"), TEXT("GRN_052")}, 29);
+	else if (G->Gunship->bGhost) Talk({TEXT("GST_001"), TEXT("GST_002"), TEXT("GST_003")}, 29);
 	else if (Index % 2) Talk({TEXT("CTK_001"), TEXT("CTK_002"), TEXT("CTK_003")}, 29);
 	else Talk({TEXT("CTK_004"), TEXT("CTK_005"), TEXT("CTK_006")}, 29);
 }
@@ -542,6 +582,7 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::Convoy: TickConvoy(Dt); break;
 	case EZvAJob::Pass: TickPass(Dt); break;
 	case EZvAJob::Delta: TickDelta(Dt); break;
+	case EZvAJob::Field: TickField(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -995,5 +1036,145 @@ void AZvAMission::TickDelta(float Dt)
 		Go(EZvAPhase::Debrief);
 		G->WorldGen->SetLook(EZvALook::Dawn);
 		Say({Casualties() < 6 ? TEXT("DLT_090") : TEXT("DLT_091"), TEXT("DLT_092")});
+	}
+}
+
+float AZvAMission::RunwayLeft() const { return FMath::Max(0.f, 100 - Holed); }
+
+void AZvAMission::OnBlast(const FVector& P, EZvAWeapon W)
+{
+	if (Phase != EZvAPhase::Live || Index != (int32)EZvAJob::Field || ZvASpec(W).Punch == EZvAPunch::Small) return;
+	if (FMath::Abs(P.Y) < 17 * M && FMath::Abs(P.X) < 272 * M)
+	{
+		Holed += ZvASpec(W).Punch == EZvAPunch::Large ? 20 : 2.5f;
+		Bark(TEXT("GRN_040"), 20);
+	}
+	if (Transport && Transport->OnGround() && Sites.Num() && FVector::Dist2D(P, Transport->GetActorLocation()) < 20 * M) { Sites[0].Hp -= ZvASpec(W).Punch == EZvAPunch::Large ? 60 : 15; Bark(TEXT("MIS_082"), 10); }
+}
+
+/** The airfield: three blocks of parked trucks to be moved by hand, then a transport to cover while it is on the ground. */
+void AZvAMission::TickField(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvARides* Rd = G->Rides;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	using EStep = AZvATransport::EStep;
+	constexpr int32 MaxLost = 16; if (G->Audio && G->Audio->Has(TEXT("surf"))) G->Audio->KeepLoop(TEXT("surf"), .08f, 1.f);
+	const FEvent Events[] = {
+		{4,   [&] { Wave(Z, 12, -150, -150, 18, 1); }},
+		{20,  [&] { Say({TEXT("GRN_021")}); Wave(Z, 12, -110, 100, 20, 1); }},
+		{36,  [&] { Wave(Rn, 6, -40, -180, 14, 1); }},
+		{52,  [&] { Say({TEXT("GRN_020")}); Wave(Z, 18, 30, -190, 24, 1); }},
+		{72,  [&] { Wave(Z, 14, 90, 100, 22, 1); }},
+		{90,  [&] { Wave(Br, 2, 40, -185, 10, 1); Wave(Z, 10, -60, -170, 18, 1); }},
+		{108, [&] { Wave(Z, 20, 120, -200, 26, 1); }},
+		{126, [&] { Say({TEXT("GRN_021")}); Wave(Rn, 8, 190, 100, 14, 1); Wave(Z, 10, 60, 100, 18, 1); }},
+		{146, [&] { Wave(Z, 20, 50, -205, 26, 1); Wave(Br, 2, 90, -190, 10, 1); }},
+		{168, [&] { Wave(Z, 18, 130, 102, 26, 1); }},
+		{188, [&] { Wave(Z, 20, 20, -200, 26, 1); Wave(Rn, 8, 220, -190, 14, 1); }},
+		{212, [&] { Wave(Z, 22, 100, -210, 26, 1); Wave(Br, 2, 60, -200, 10, 1); }},
+		{236, [&] { Wave(Z, 20, 160, 102, 24, 1); }},
+	};
+	if (!Transport || Transport->Step < EStep::Turning) Run(Events);
+
+	FSquad* Hammer = Squads.Num() ? &Squads[0] : nullptr;
+	for (int32 b = 0; b < 3; ++b)
+	{
+		const int32 N = U->CountGroup(30 + b);
+		if (N && (N < 12 + b * 6 || (b == Cleared && Hammer && Hammer->P.X > (FieldBlock[b] - 60) * M))) Wake(30 + b);
+	}
+	const int32 Rangers = Hammer ? Hammer->Left : 0;
+	if (Cleared < 3)
+	{
+		const FVector B = FVector(FieldBlock[Cleared], 0, 0) * M;
+		int32 Close = 0, Hands = 0, Wrecks = 0;
+		for (const AZvAUnits::FUnit& X : U->Units)
+		{
+			const double D = FVector::Dist2D(X.P, B);
+			Close += X.IsZombie() && D < 24 * M;
+			Hands += Hammer && X.Group == Hammer->Group && D < 24 * M;
+		}
+		for (int32 Id : Blocks[Cleared]) Wrecks += Rd->Integrity(Id) < .3f;
+		const float Need = 11 + Wrecks * 6;
+		if (Hands >= 2 && Work == 0) { Bark(Wrecks ? TEXT("GRN_014") : TEXT("GRN_010"), 30); Work = .01f; }
+		if (Hands >= 2 && Close < 4) Work += Dt;
+		else if (Hands >= 2) Bark(TEXT("GRN_013"), 25);
+		if (Work >= Need)
+		{
+			for (int32 n = 0; n < 3; ++n) Rd->DriveOff(Blocks[Cleared][n], FVector2D(FieldBlock[Cleared] - 12 + n * 12, 27 + (n & 1) * 3) * M);
+			G->Sound(TEXT("truck_engine"), .4f);
+			Work = 0;
+			if (++Cleared < 3)
+			{
+				Say({TEXT("GRN_011")});
+				const FVector Next = FVector(FieldBlock[Cleared], 0, 0) * M;
+				U->Order(Hammer->Group, Next - FVector(15 * M, 0, 0), 1);
+				G->WorldGen->SetGoal(1, Next, 9 * M, false);
+			}
+			else
+			{
+				Say({TEXT("GRN_012"), TEXT("GRN_030")});
+				U->Order(Hammer->Group, FVector(AZvATransport::StopX + 4 * M, -27 * M, 0), 1);
+				G->WorldGen->SetGoal(1, FVector(AZvATransport::StopX, 0, 0), 9 * M, false);
+				LandIn = 11;
+			}
+		}
+		Progress = FString::Printf(TEXT("ROADBLOCK %d/3   %s   RUNWAY %.0f%%   STUDENTS %d   LOST %d/%d"), Cleared + 1, Work <= 0 ? TEXT("RANGERS MOVING UP") : Close >= 4 ? TEXT("TOO MANY DEAD NEARBY") : *FString::Printf(TEXT("MOVING TRUCKS %.0f%%"), FMath::Min(100.f, 100 * Work / Need)), RunwayLeft(), CivTotal - U->CiviliansLost, Casualties(), MaxLost);
+	}
+	else if (!Transport)
+	{
+		int32 On = 0;
+		for (const AZvAUnits::FUnit& X : U->Units) On += X.IsZombie() && FMath::Abs(X.P.Y) < 19 * M && FMath::Abs(X.P.X) < 250 * M;
+		LandIn -= Dt;
+		if (LandIn <= 0 && On > 8 && (Waited += Dt) < 40) Bark(TEXT("GRN_031"), 30);
+		else if (LandIn <= 0)
+		{
+			Transport = GetWorld()->SpawnActor<AZvATransport>();
+			Transport->Setup();
+		}
+		Progress = FString::Printf(TEXT("%s   RUNWAY %.0f%%   STUDENTS %d   LOST %d/%d"), LandIn > 0 ? *FString::Printf(TEXT("TRANSPORT ON FINAL IN %.0f"), LandIn) : *FString::Printf(TEXT("CLEAR THE RUNWAY: %d LEFT"), On), RunwayLeft(), CivTotal - U->CiviliansLost, Casualties(), MaxLost);
+	}
+	else
+	{
+		const FVector P = Transport->GetActorLocation();
+		if (Transport->Step == EStep::Waiting && Called == 0)
+		{
+			Called = 1;
+			Waited = 0;
+			FSite& S = Sites.AddDefaulted_GetRef();
+			S.Name = TEXT("TRANSPORT");
+			S.P = FVector(P.X, P.Y, 0);
+			S.Field = 1;
+			S.Radius = 14 * M;
+			U->Gnaw[1] = 0;
+			U->bOpen[2] = true;
+			for (AZvAUnits::FUnit& X : U->Units) if (X.Type == EZvAUnit::Civilian) { X.Goal = 2; X.bRun = true; X.State = AZvAUnits::EState::Move; }
+			Say({TEXT("GRN_032")});
+		}
+		const int32 Waiting = U->CountType(EZvAUnit::Civilian);
+		if (Transport->Step == EStep::Waiting && ((Waited += Dt) > 75 || Waiting == 0))
+		{
+			U->bOpen[2] = false;
+			Sites[0].Field = 3; // out of their reach from here on
+			Say({TEXT("GRN_034")});
+			Transport->Depart();
+		}
+		if (Sites.Num() && Sites[0].Hp < 65) Bark(TEXT("GRN_033"), 40);
+		Progress = FString::Printf(TEXT("%s   ABOARD %d/%d   TRANSPORT %.0f%%   LOST %d/%d"), Transport->Step < EStep::Waiting ? TEXT("TRANSPORT LANDING") : Transport->Step == EStep::Waiting ? TEXT("BOARDING") : TEXT("TRANSPORT LEAVING"), U->CiviliansSaved, CivTotal, Sites.Num() ? FMath::Max(Sites[0].Hp, 0.f) : 100.f, Casualties(), MaxLost);
+		if (Transport->Step != EStep::Gone) Markers.Add({P + FVector(0, 0, 900), TEXT("TRANSPORT"), Sites.Num() && Sites[0].Hp < 40 ? Red : Green});
+	}
+	if (Cleared < 3) Markers.Add({FVector(FieldBlock[Cleared] * M, 0, 700), FString::Printf(TEXT("ROADBLOCK %d"), Cleared + 1), Amber});
+	if (!Called) Markers.Add({AZvAWorld::CampusAt() + FVector(0, 0, 900), TEXT("STUDENTS"), Green});
+	Results = {{TEXT("Students aboard"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("Runway"), FString::Printf(TEXT("%.0f%%"), RunwayLeft())}};
+	if (RunwayLeft() <= 0 && (!Transport || Transport->Step == EStep::Final)) Fail(TEXT("The runway has too many holes in it"));
+	if (Hammer && LiveTime > 2 && Rangers == 0 && Cleared < 3) Fail(TEXT("The Rangers were overrun"));
+	if (Casualties() >= MaxLost) Fail(TEXT("Too many people were lost"));
+	if (Sites.Num() && Sites[0].Hp <= 0) Fail(TEXT("The transport was destroyed on the ground"));
+	if (FailReason.IsEmpty() && Transport && Transport->Step == EStep::Gone)
+	{
+		Finish(CivTotal ? (float)U->CiviliansSaved / CivTotal : 0, FMath::Min(RunwayLeft(), Sites[0].Hp));
+		Go(EZvAPhase::Debrief);
+		Say({U->CiviliansSaved == CivTotal ? TEXT("GRN_090") : TEXT("GRN_091"), TEXT("GRN_092")});
 	}
 }

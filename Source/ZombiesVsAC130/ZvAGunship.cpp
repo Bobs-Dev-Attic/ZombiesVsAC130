@@ -41,9 +41,10 @@ void AZvAGunship::Setup()
 	bReady = true;
 }
 
-void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard, bool bInOld)
+void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard, EZvAPlane InEra)
 {
-	bInGhost &= !bInOld;
+	const bool bInOld = InEra == EZvAPlane::AC47;
+	bInGhost &= InEra == EZvAPlane::Pick;
 	const FZvAHangar Plain, &H = bStandard ? Plain : FZvAHangar::Get();
 	Rate = H.FireRate();
 	Heating = H.Heating();
@@ -58,9 +59,15 @@ void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard, bool bInOld)
 		Rig.Guns = {EZvAWeapon::Mini};
 		Load = {EZvAWeapon::Mini, EZvAWeapon::Flare};
 	}
+	else if (InEra == EZvAPlane::AC130H)
+	{
+		Rig = FZvARig::Standard(false);
+		Rig.Guns = Load = {EZvAWeapon::Gun20, EZvAWeapon::Gun40, EZvAWeapon::Gun105};
+	}
 	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) Full[i] = Load.Contains((EZvAWeapon)i) ? Rig.Rounds[i] : 0;
-	if (bGhost == bInGhost && bOld == bInOld && Load == Was && HullParts.Num()) return;
+	if (bGhost == bInGhost && Era == InEra && Load == Was && HullParts.Num()) return;
 	bGhost = bInGhost;
+	Era = InEra;
 	bOld = bInOld;
 	Weapon = Load[0];
 	for (UStaticMeshComponent* C : HullParts) if (C) C->DestroyComponent();
@@ -167,6 +174,8 @@ void AZvAGunship::BuildHull()
 	auto Fit = [&](int32 Slot, double X, double Z)
 	{
 		const EZvAWeapon W = Rig.Guns[Slot];
+		if (bUnarmed) return;
+		if (W == EZvAWeapon::Gun20) { Gun(X + 40, Z, 110, 11, 44); Gun(X - 130, Z, 110, 11, 44); return; }
 		if (W == EZvAWeapon::Gun25) Gun(X, Z, 130, 13, 50);
 		else if (W == EZvAWeapon::Gun30) Gun(X, Z, 190, 10, 56);
 		else if (W == EZvAWeapon::Gun40) Gun(X, Z, 230, 8, 48);
@@ -197,6 +206,29 @@ void AZvAGunship::BuildHull()
 	}
 	UStaticMesh* Prop = P.Build(this, Mat);
 	for (double Y : {-1010.0, -500.0, 500.0, 1010.0}) Props.Add(AddPart(Prop, FVector(470, Y, 176)));
+}
+
+void AZvAGunship::MakeTransport(AActor* For, TArray<UStaticMeshComponent*>& Spinning)
+{
+	TArray<TObjectPtr<UStaticMeshComponent>> Mine = MoveTemp(HullParts), MyProps = MoveTemp(Props);
+	HullParts.Reset();
+	Props.Reset();
+	TGuardValue<bool> Plain(bUnarmed, true), NotGhost(bGhost, false);
+	BuildHull();
+	for (UStaticMeshComponent* C : HullParts)
+	{
+		UStaticMeshComponent* To = NewObject<UStaticMeshComponent>(For);
+		To->SetMobility(EComponentMobility::Movable);
+		To->SetupAttachment(For->GetRootComponent());
+		To->SetStaticMesh(C->GetStaticMesh());
+		To->SetRelativeLocation(C->GetRelativeLocation());
+		To->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		To->RegisterComponent();
+		if (Props.Contains(C)) Spinning.Add(To);
+		C->DestroyComponent();
+	}
+	HullParts = MoveTemp(Mine);
+	Props = MoveTemp(MyProps);
 }
 
 /** AC-47: a twin-engine transport of the 1930s, 19.4 m long with a 29 m span, three miniguns in the left side. */
@@ -430,7 +462,7 @@ bool AZvAGunship::TryFire()
 		else if (Ammo[I] / Per % 3 == 0) G->Sound(TEXT("gun25"), .4f, FMath::FRandRange(1.5f, 1.6f));
 		ShakeAmt = FMath::Max(ShakeAmt, .07);
 	}
-	else if (Weapon == EZvAWeapon::Gun25)
+	else if (Weapon == EZvAWeapon::Gun25 || Weapon == EZvAWeapon::Gun20)
 	{
 		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0062f * Heating;
 		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
@@ -534,12 +566,17 @@ void AZvAGunship::PlaceCamera(float Dt)
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	PP.bOverride_ColorSaturation = true;
 	PP.ColorSaturation = bTh ? FVector4(0, 0, 0, 1) : FVector4(1.08, 1.08, 1.08, 1);
+	// A green tube in 1983: no colour, plenty of grain, and bright things smear.
+	const bool bTube = Era == EZvAPlane::AC130H && !bExternal;
+	if (bTube) PP.ColorSaturation = FVector4(0, 0, 0, 1);
+	PP.bOverride_ColorGain = true;
+	PP.ColorGain = bTube ? bTh ? FVector4(.86, 1.04, .88, 1) : FVector4(.66, 1.12, .70, 1) : FVector4(1, 1, 1, 1);
 	PP.bOverride_FilmGrainIntensity = true;
-	PP.FilmGrainIntensity = bExternal ? 0.f : bTh ? .45f : .12f;
+	PP.FilmGrainIntensity = bExternal ? 0.f : bTube ? .8f : bTh ? .45f : .12f;
 	PP.bOverride_VignetteIntensity = true;
 	PP.VignetteIntensity = bExternal ? .3f : .75f;
 	PP.bOverride_BloomIntensity = true;
-	PP.BloomIntensity = bTh ? .5f : .8f;
+	PP.BloomIntensity = bTube ? 1.5f : bTh ? .5f : .8f;
 	PP.bOverride_SceneFringeIntensity = true;
 	PP.SceneFringeIntensity = bExternal ? 0.f : FMath::Min(4.f, .4f + (float)Jolt * 3);
 	Camera->PostProcessBlendWeight = 1;

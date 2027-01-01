@@ -11,6 +11,16 @@
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/Actor.h"
 
+const FZvAPlaneSpec& ZvAPlane(EZvAPlane P)
+{
+	static const FZvAPlaneSpec S[] = {
+		{TEXT(""), TEXT(""), {TEXT("DAY TV"), TEXT("IR WHITE HOT"), TEXT("IR BLACK HOT")}},
+		{TEXT("AC-47 SPOOKY, 1965"), TEXT("Three 7.62mm miniguns, 20 flares"), {TEXT("GUNSIGHT"), TEXT("GUNSIGHT"), TEXT("GUNSIGHT")}},
+		{TEXT("AC-130H SPECTRE, 1983"), TEXT("Twin 20mm, 40mm, 105mm"), {TEXT("LOW LIGHT TV"), TEXT("INFRARED WHITE"), TEXT("INFRARED BLACK")}},
+	};
+	return S[(int32)P];
+}
+
 const FZvAWeaponSpec& ZvASpec(EZvAWeapon W)
 {
 	static const FZvAWeaponSpec S[] = {
@@ -27,6 +37,8 @@ const FZvAWeaponSpec& ZvASpec(EZvAWeapon W)
 		// The first Spooky, an AC-47 of 1965: three miniguns on one trigger, and light to shoot by.
 		{ TEXT("THREE 7.62MM MINIGUNS"), TEXT("7.62MM"), 3600.f, 85000.f, 20.f, 10.f, 0.30f, 120.f, 260.f, 9000.f, 34.f, 120.f,  3.f,  420.f, 24000, EZvAPunch::Small, .7f, 350.f },
 		{ TEXT("MK 24 FLARE"), TEXT("FLARE"),     15.f,  30000.f, 30.f, 15.f, 0.f,    0.f,    1.f, 9000.f,   0.f,    0.f,   0.f,    0.f,   20, EZvAPunch::Small, 1.f, 0.f },
+		// The Spectre of 1983 had a pair of these where the later Spooky has its 25 mm.
+		{ TEXT("TWIN 20MM VULCANS"), TEXT("20MM"), 2400.f, 100000.f, 13.f, 6.5f, 0.22f, 150.f, 360.f, 9000.f, 48.f, 190.f, 6.f, 560.f, 6000, EZvAPunch::Small, .85f, 380.f },
 	};
 	static_assert(UE_ARRAY_COUNT(S) == (int32)EZvAWeapon::Count);
 	return S[(int32)W];
@@ -58,6 +70,8 @@ const FZvAAmmoSpec& ZvAAmmo(EZvAWeapon W, int32 T)
 		{ { TEXT("FAST"),  TEXT("Full rate, 100 rounds a second from each gun"), 1, 1, 0, 0 },
 		  { TEXT("SLOW"),  TEXT("Half rate. Cooler, and the ammunition lasts"), 1, 1, 0, 0 }, {} },
 		{ { TEXT(""),      TEXT("Parachute flare. Lights the ground under the crosshair"), 1, 1, 0, 0 }, {}, {} },
+		{ { TEXT("HEI"),   TEXT("High explosive incendiary"), 1,     1,     1,     0 },
+		  { TEXT("API"),   TEXT("Armour piercing incendiary"), .3f,  .3f,   1,     0,   true },  {} },
 	};
 	return A[(int32)W][FMath::Clamp(T, 0, ZvAAmmoCount(W) - 1)];
 }

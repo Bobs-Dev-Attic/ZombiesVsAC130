@@ -86,6 +86,15 @@ float AZvARides::Integrity(int32 Id) const
 	return R ? FMath::Clamp(R->Hp / R->MaxHp, 0.f, 1.f) : 0.f;
 }
 
+void AZvARides::DriveOff(int32 Id, const FVector2D& To)
+{
+	FRide* R = Hulks.FindByPredicate([Id](const FRide& X) { return X.Id == Id; });
+	if (!R) return;
+	Mark(*R, false);
+	R->bDriven = true;
+	R->To = To;
+}
+
 FVector AZvARides::Where(int32 Id) const
 {
 	const FRide* R = Hulks.FindByPredicate([Id](const FRide& X) { return X.Id == Id; });
@@ -328,6 +337,19 @@ void AZvARides::OnHullHit(UPrimitiveComponent* Me, AActor* Other, UPrimitiveComp
 void AZvARides::TickHulks(float Dt)
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
+	for (FRide& R : Hulks)
+	{
+		if (!R.bDriven || R.bLoose) continue;
+		const FVector2D D = R.To - FVector2D(R.P);
+		const double Step = (R.bBurnt || !R.Has(EZvARole::Wheel) ? 2.2 : 6.5) * M * Dt, L = D.Size();
+		R.bDriven = L > Step;
+		const FVector2D At = R.bDriven ? FVector2D(R.P) + D / L * Step : R.To;
+		R.P = FVector(At, G->WorldGen->StandAt(At.X, At.Y) + 4);
+		if (R.bDriven) R.R = FRotator(0, FMath::FixedTurn(R.R.Yaw, FVector(D, 0).Rotation().Yaw, 70. * Dt), 0);
+		R.Body->SetWorldTransform(FTransform(R.R, R.Middle(), R.Kit().HullH / 50), false, nullptr, ETeleportType::TeleportPhysics);
+		if (!R.bDriven) Mark(R, true);
+		bStale = true;
+	}
 	const TArray<FBump> Now = MoveTemp(Bumps);
 	Bumps.Reset();
 	for (const FBump& B : Now)

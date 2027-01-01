@@ -271,12 +271,12 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Y += 32 * K;
 		for (const FString& S : Wrap(D.Brief, 17, 640 * K, TEXT("Regular"))) { Text(S, L, Y, 17, White, 0, TEXT("Regular")); Y += 28 * K; }
 		Y += 14 * K;
-		const bool bGh = G->Gunship->bGhost, bOld = G->Gunship->bOld;
-		Text(bOld ? TEXT("AC-47 SPOOKY") : bGh ? TEXT("<  AC-130J GHOSTRIDER  >") : TEXT("<  AC-130U SPOOKY  >"), L, Y, 17, Amber, 0, TEXT("Bold"));
+		const bool bGh = G->Gunship->bGhost, bOld = G->Gunship->Era != EZvAPlane::Pick;
+		Text(bOld ? ZvAPlane(G->Gunship->Era).Name : bGh ? TEXT("<  AC-130J GHOSTRIDER  >") : TEXT("<  AC-130U SPOOKY  >"), L, Y, 17, Amber, 0, TEXT("Bold"));
 		Text(FZvAFun::Get().bOn ? TEXT("F  FUN MODE ON") : TEXT("F  fun mode"), L + 640 * K, Y, 17, FZvAFun::Get().bOn ? Amber : White, 1, TEXT("Bold"));
 		Y += 28 * K;
 		Text(FString::Printf(TEXT("H  hangar, %d points"), FZvAHangar::Get().Points), L + 640 * K, Y + 26 * K, 15, White, 1, TEXT("Bold"));
-		Text(bOld ? TEXT("Three 7.62mm miniguns, 20 flares") : Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : *Aboard(G->Gunship), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
+		Text(bOld ? ZvAPlane(G->Gunship->Era).Guns : Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : *Aboard(G->Gunship), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
 		const FZvAOptions& Opt = FZvAOptions::Get();
 		const auto Nm = &FZvAOptions::Label;
 		const FString Keys[][2] = {{TEXT("MOUSE"), TEXT("Aim")}, {Nm(Opt.Fire), TEXT("Fire")}, {TEXT("WHEEL"), TEXT("Zoom level")}, {Nm(Opt.Zoom), TEXT("Closest zoom")}, {TEXT("NUMBERS"), TEXT("Choose weapon")}, {TEXT("SAME KEY / ") + Nm(Opt.Shell), TEXT("Shell or fuze")}, {Nm(Opt.Sensor), TEXT("Day / thermal")}, {Nm(Opt.Outside), TEXT("Outside view")}};
@@ -286,7 +286,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
-		Text(TEXT("UP / DOWN or 1-8 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
+		Text(TEXT("UP / DOWN or 1-9 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
 		return;
 	}
 	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)
@@ -303,7 +303,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			for (EZvAWeapon E : G->Gunship->Load) if (ZvASpec(E).Guide != EZvAGuide::None) Smart += U->Kills[(int32)E];
 			TArray<FString> Who, Num;
 			for (EZvAWeapon E : G->Gunship->Rig.Guns) { Who.Add(FString(ZvASpec(E).Short).Replace(TEXT("MM"), TEXT(""))); Num.Add(FString::FromInt(U->Kills[(int32)E])); }
-			if (G->Gunship->Load.Num() > Who.Num() && !G->Gunship->bOld) { Who.Add(TEXT("missiles, bombs")); Num.Add(FString::FromInt(Smart)); }
+			if (G->Gunship->Load.Num() > Who.Num() && G->Gunship->Era == EZvAPlane::Pick) { Who.Add(TEXT("missiles, bombs")); Num.Add(FString::FromInt(Smart)); }
 			R.Emplace(TEXT("Kills ") + FString::Join(Who, TEXT(" / ")), FString::Join(Num, TEXT(" / ")));
 		}
 		R.Append({{TEXT("Killed by wreckage / ground forces"), FString::Printf(TEXT("%d / %d"), U->Crushed, U->TheirKills)}, {TEXT("Biggest single blast"), FString::FromInt(U->BiggestBlast)}, {TEXT("People hit by your guns"), FString::FromInt(U->FriendlyFire)}});
@@ -412,17 +412,18 @@ void AZvAHUD::DrawHUD()
 	Ink = S->Sensor == EZvASensor::BlackHot ? FLinearColor(.08f, .1f, .08f) : White;
 	if (S->bInputOn)
 	{
+		// The lines of a 1983 picture tube
+		if (S->Era == EZvAPlane::AC130H && !S->bExternal) for (float Y = 0; Y < H; Y += 5 * K) Fill(0, Y, W, 1.6f * K, FLinearColor(0, .02f, 0, .22f));
 		World(G);
 		if (!S->bExternal) Reticle(G);
 		Weapons(G);
 		const float L = 36 * K;
-		const TCHAR* Sens[] = {S->bOld ? TEXT("GUNSIGHT") : TEXT("DAY TV"), TEXT("IR WHITE HOT"), TEXT("IR BLACK HOT")};
 		Fill(L - 12 * K, 28 * K, FMath::Max(520 * K, (float)FMath::Max(Measure(Ms->Progress, 13, TEXT("Mono")).X, Measure(Ms->Objective, 17, TEXT("Bold")).X) + 26 * K), 104 * K, Shade);
 		Text(TEXT("OBJECTIVE"), L, 36 * K, 11, Amber, 0, TEXT("Bold"));
 		Text(Ms->Objective, L, 56 * K, 17, White, 0, TEXT("Bold"));
 		Text(Ms->Progress, L, 94 * K, 13, White);
 		const float R = W - 36 * K;
-		Text(FString::Printf(TEXT("%s   %.1fX"), Sens[(int32)S->Sensor], S->Magnification()), R, 36 * K, 13, White, 1);
+		Text(FString::Printf(TEXT("%s   %.1fX"), ZvAPlane(S->Era).Sensors[(int32)S->Sensor], S->Magnification()), R, 36 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("ALT %5.0f FT"), S->GetActorLocation().Z / 30.48), R, 58 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("SLANT %4.0f M"), S->SlantRange() / 100), R, 80 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("HDG %03d"), ZvAHeading(S->GetActorRotation().Yaw)), R, 102 * K, 13, White, 1);

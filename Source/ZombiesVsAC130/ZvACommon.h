@@ -13,7 +13,7 @@ constexpr double M = 100.0;
 /** Compass heading for a yaw. On this map +X is east and -Y is north. */
 inline int32 ZvAHeading(double Yaw) { return ((FMath::RoundToInt32(Yaw) + 90) % 360 + 360) % 360; }
 
-enum class EZvAWeapon : uint8 { Gun25, Gun40, Gun105, Gun30, Griffin, Hellfire, SmallGlide, SmallBomb, Mini, Flare, Count };
+enum class EZvAWeapon : uint8 { Gun25, Gun40, Gun105, Gun30, Griffin, Hellfire, SmallGlide, SmallBomb, Mini, Flare, Gun20, Count };
 
 /** How big a bang it makes: this picks the kind of explosion, crater and injuries. */
 enum class EZvAPunch : uint8 { Small, Medium, Large };
@@ -46,9 +46,9 @@ struct FZvAWeaponSpec
 
 const FZvAWeaponSpec& ZvASpec(EZvAWeapon W);
 /** Guns whose barrels have to rest. */
-inline bool ZvARunsHot(EZvAWeapon W) { return W == EZvAWeapon::Gun25 || W == EZvAWeapon::Mini; }
+inline bool ZvARunsHot(EZvAWeapon W) { return W == EZvAWeapon::Gun25 || W == EZvAWeapon::Gun20 || W == EZvAWeapon::Mini; }
 /** Rounds that leave with each shell that is worked out. The three miniguns fire far too many to follow every one. */
-inline int32 ZvARoundsPer(EZvAWeapon W) { return W == EZvAWeapon::Mini ? 5 : 1; }
+inline int32 ZvARoundsPer(EZvAWeapon W) { return W == EZvAWeapon::Mini ? 5 : W == EZvAWeapon::Gun20 ? 2 : 1; }
 
 /** What a round does compared with the gun's standard shell. */
 struct FZvAAmmoSpec
@@ -78,7 +78,11 @@ bool ZvASoftBodies();
 
 /** Bag of flat-shaded triangles that becomes a static mesh. Winding is fixed up automatically. */
 /** Landscapes. A mission names the one it is flown over. */
-enum class EZvAPlace : uint8 { Town, Valley, Pass, Delta, Count };
+enum class EZvAPlace : uint8 { Town, Valley, Pass, Delta, Island, Count };
+/** Missions set in a real year are flown in that year's gunship. Pick: the player's choice from the hangar. See Design/ERAS.md. */
+enum class EZvAPlane : uint8 { Pick, AC47, AC130H };
+struct FZvAPlaneSpec { const TCHAR *Name, *Guns; const TCHAR* Sensors[3]; };
+const FZvAPlaneSpec& ZvAPlane(EZvAPlane P);
 /** The one that is loaded. Set before the world is made. */
 EZvAPlace& ZvAPlace();
 

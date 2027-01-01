@@ -155,6 +155,7 @@ public:
 	void DropSpans(int32 B, const FVector& From);
 	void AddRadioMast(const FVector2D& At, double High);
 	int32 Bunker = -1; // the command bunker in the delta camp
+	static FVector CampusAt() { return FVector(196, -66, 0) * M; }
 	static FVector HamletAt() { return FVector(-196, 0, 0) * M; }
 	int32 Relay = -1; // the building at the top of the pass
 	static constexpr double PassEnd = 300 * 100.;
@@ -280,6 +281,7 @@ private:
 	void BuildValley();
 	void BuildPass();
 	void BuildDelta();
+	void BuildIsland();
 	/** A pitched roof in two slabs over a building two rooms wide. It goes with the rooms under it. */
 	void Gable(int32 B, const FLinearColor& Col);
 	/** Something too solid to break. */

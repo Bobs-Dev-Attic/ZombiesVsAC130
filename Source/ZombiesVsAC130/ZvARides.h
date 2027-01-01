@@ -46,6 +46,7 @@ public:
 		TArray<FVector2D> Way;
 		double Turret = 0;               // degrees from straight ahead
 		float Reload = 4, LookIn = 0;
+		bool bDriven = false; FVector2D To = FVector2D::ZeroVector; // see DriveOff
 		double RestGap = 0;              // air under it when it came to rest, if it lies on something odd
 		const FZvAKit& Kit() const { return ZvAKit(Type); }
 		FVector Middle() const { return P + R.RotateVector(Kit().HullC); }
@@ -85,6 +86,8 @@ public:
 	void Clear(const FVector& P, double Radius);
 	/** 1 as parked, 0 for a burnt-out wreck. */
 	float Integrity(int32 Hulk) const;
+	/** Somebody has got in and moves it to a new place. A wreck is pushed there, slowly. */
+	void DriveOff(int32 Hulk, const FVector2D& To);
 	FVector Where(int32 Hulk) const;
 	/** Explosion among the parked and wrecked ones: tears parts off, throws them about, sets fuel off. */
 	void BlastHulks(const FVector& P, double Radius, float Dmg, float Throw, bool bTheirs = false);

@@ -326,6 +326,45 @@ void AZvAWorld::BuildDelta()
 	}
 }
 
+/** An airfield on a point of land by the sea, not quite finished: runway, apron, a terminal still going up, a workers' camp, and a school at the east end. */
+void AZvAWorld::BuildIsland()
+{
+	auto At = [](double X, double Y) { return FVector2D(X, Y) * M; };
+	const FLinearColor White_(.52f, .50f, .45f), Tin(.30f, .30f, .29f), Yellow(.46f, .30f, .035f), Rust(.24f, .11f, .06f);
+	Fields[0].P = FVector::ZeroVector;
+	Terrain->Pave(At(-272, 0), At(272, 0), 32 * M, 8 * M, Asphalt * .9f);
+	Terrain->Pave(At(-20, -48), At(140, -48), 48 * M, 10 * M, Conc);
+	Terrain->Pave(At(60, -24), At(60, -16), 24 * M, 8 * M, Conc);
+	for (int32 d = -12; d <= 12; ++d) Terrain->PaintMark(FVector(d * 20 * M, 0, 17), FVector(1100, 70, 8), 0, Lines * 1.2f);
+	for (int32 e = -1; e <= 1; e += 2) for (int32 k = -4; k <= 4; ++k) if (k) Terrain->PaintMark(FVector(e * 258 * M, k * 3 * M, 17), FVector(1600, 130, 8), 0, Lines * 1.2f);
+	// Terminal: a concrete frame, its upper floor only begun
+	Terminal = AddShape(At(74, -92), 0, FIntVector(20, 5, 3), FLinearColor(.43f, .42f, .39f), EZvAMat::Concrete, [](int32 x, int32 y, int32 z) { return z == 0 || (z == 1 && x < 14) || (z == 2 && x < 5); }, .5f);
+	Tower = AddControlTower(At(6, -86));
+	for (int32 r = 0; r < 2; ++r) for (int32 n = 0; n < 4; ++n) Gable(AddBuilding(At(-208 + n * 32, -74 - r * 22), 0, FIntVector(6, 2, 1), White_ * Rng.FRandRange(.8f, 1.05f), 0, EZvAMat::Plywood), Tin);
+	// The school
+	const FVector2D C(CampusAt());
+	AddBuilding(C + At(0, -24), 0, FIntVector(7, 3, 2), White_, 0, EZvAMat::Concrete);
+	Gable(AddBuilding(C + At(31, -2), 90, FIntVector(5, 2, 1), FLinearColor(.50f, .36f, .25f), 0, EZvAMat::Brick), FLinearColor(.36f, .10f, .06f));
+	Gable(AddBuilding(C + At(-27, -20), 90, FIntVector(4, 2, 1), FLinearColor(.28f, .42f, .42f), 0, EZvAMat::Plywood), Tin);
+	AddRadioMast(At(-60, -96), 30 * M);
+	auto Leave = [&](EZvARide T, double X, double Y, double Yaw, const FLinearColor& Col) { Parked.Add({T, FVector2D(X, Y) * M, Yaw, Col}); };
+	for (int32 n = 0; n < 4; ++n) Leave(n & 1 ? EZvARide::ArmyTruck : EZvARide::BoxTruck, -70 + n * 7, -52, 88 + n * 3, n & 1 ? Yellow : White_);
+	Leave(EZvARide::Semi, -96, -46, 12, Yellow);
+	Leave(EZvARide::Fuel, 132, -62, 90, Rust);
+	Leave(EZvARide::Bus, C.X / M + 8, C.Y / M + 7, 4, FLinearColor(.50f, .46f, .36f));
+	Leave(EZvARide::Pickup, C.X / M - 12, C.Y / M + 6, 30, FLinearColor(.12f, .24f, .30f));
+	for (int32 n = 0; n < 5200; ++n)
+	{
+		const FVector2D P(Rng.FRandRange(-610.f, 610.f) * M, Rng.FRandRange(-610.f, 610.f) * M);
+		const double In = AZvATerrain::Inland(P.X, P.Y);
+		if (In < 20 * M || IsBlocked(FVector(P, 0)) || (FMath::Abs(P.X) < 292 * M && P.Y > -66 * M && P.Y < 34 * M)) continue;
+		const bool bFlat = P.Y > -130 * M && P.X < 300 * M;
+		if (bFlat && Rng.FRand() < .72f) continue;
+		const float Pick = Rng.FRand();
+		Terrain->Plant(In < 52 * M ? (Pick < .6f ? 0 : 3) : bFlat ? (Pick < .2f ? 0 : 3) : Pick < .12f ? 0 : Pick < .5f ? 1 : 3, P, Rng.FRandRange(.7f, 1.4f));
+	}
+}
+
 /** -ZvATour: photographs the landmarks of a place, then shells them. Use with -ZvAPlace=1. */
 void AZvAGameMode::Tour()
 {
@@ -339,7 +378,8 @@ void AZvAGameMode::Tour()
 		{TEXT("after"), FVector(262, -100, 36), FVector(184, -50, 6)}, {TEXT("afterbridge"), FVector(75, 62, 24), FVector(0, 0, 4)}};
 	static const FView Over[] = {{TEXT("pass"), FVector(20, 330, 170), FVector(0, 0, 0)}, {TEXT("relay"), FVector(38, 52, 32), FVector(-12, 0, 3)}, {TEXT("stream"), FVector(14, 170, 20), FVector(44, 105, 0)}, {TEXT("walls"), FVector(-10, -330, 60), FVector(0, -60, 20)}};
 	static const FView Low[] = {{TEXT("pass"), FVector(-120, 190, 120), FVector(-50, 0, 0)}, {TEXT("relay"), FVector(-70, 62, 34), FVector(4, 0, 2)}, {TEXT("stream"), FVector(-140, 46, 18), FVector(-200, -4, 2)}, {TEXT("walls"), FVector(110, 110, 34), FVector(160, 20, 0)}};
-	static_assert(UE_ARRAY_COUNT(Low) == UE_ARRAY_COUNT(Over));
+	static const FView Sea[] = {{TEXT("pass"), FVector(-330, 260, 150), FVector(0, -40, 0)}, {TEXT("relay"), FVector(20, 40, 40), FVector(70, -80, 2)}, {TEXT("stream"), FVector(150, 0, 30), FVector(200, -75, 2)}, {TEXT("walls"), FVector(-90, -40, 22), FVector(-170, -84, 0)}};
+	static_assert(UE_ARRAY_COUNT(Low) == UE_ARRAY_COUNT(Over) && UE_ARRAY_COUNT(Sea) == UE_ARRAY_COUNT(Over));
 	const bool bPass = ZvAPlace() != EZvAPlace::Valley; // no shelling there
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (!Cam)
@@ -375,7 +415,7 @@ void AZvAGameMode::Tour()
 	if (bPass && K >= UE_ARRAY_COUNT(Over)) return;
 	const int32 I = K < Before ? K : Now > Before * 2 + 6 ? FMath::FloorToInt32((Now - Before * 2 - 6) / 2) + Before : -1;
 	if (I < 0 || I >= Count) { static bool bSaid = false; if (I >= Count && !bSaid) { bSaid = true; Say(TEXT("after")); } return; }
-	const FView& V = ZvAPlace() == EZvAPlace::Delta ? Low[I] : bPass ? Over[I] : Views[I];
+	const FView& V = ZvAPlace() == EZvAPlace::Delta ? Low[I] : ZvAPlace() == EZvAPlace::Island ? Sea[I] : bPass ? Over[I] : Views[I];
 	auto Up = [&](const FVector& P) { return FVector(P.X * M, P.Y * M, WorldGen->HeightAt(P.X * M, P.Y * M) * .5 + P.Z * M); };
 	FVector Eye = Up(V.Eye);
 	Eye.Z = FMath::Max(Eye.Z, WorldGen->HeightAt(Eye.X, Eye.Y) + 4 * M);

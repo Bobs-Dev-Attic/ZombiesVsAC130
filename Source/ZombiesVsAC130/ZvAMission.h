@@ -15,7 +15,7 @@ struct FZvALine
 
 enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
 
-enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Count };
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, Count };
 
 /** What the menu, the briefing and the results say about a mission. */
 struct FZvAMissionDef
@@ -23,6 +23,7 @@ struct FZvAMissionDef
 	const TCHAR *Name, *Place, *Brief, *Objective, *Hint, *Win, *WinSub;
 	EZvALook Look;
 	EZvAPlace Land = EZvAPlace::Town;
+	EZvAPlane Plane = EZvAPlane::Pick; // the gunship of that year
 };
 const FZvAMissionDef& ZvAMissionDef(int32 Index);
 
@@ -43,8 +44,10 @@ public:
 	void OnFlare();
 	/** The player asked for a night camera that this aircraft does not have. */
 	void OnNoSensor() { Bark(TEXT("DLT_024"), 12); }
-	/** Missions set before there was an AC-130 are flown in the AC-47. */
-	static bool IsOld(int32 I) { return I == (int32)EZvAJob::Delta; }
+	/** The gunship of the mission's year, or Pick when the choice is the player's. */
+	static EZvAPlane PlaneOf(int32 I) { return ZvAMissionDef(I).Plane; }
+	/** A shell of the player's burst here. */
+	void OnBlast(const FVector& P, EZvAWeapon W);
 	/** Puts up the aircraft for the mission picked in the menu. */
 	void Dress();
 	void OnAllyHurt(int32 Id, bool bTank, float Was, float Now, bool bYou);
@@ -163,6 +166,12 @@ private:
 	void TickCrash(float Dt);
 	void TickPass(float Dt);
 	void TickDelta(float Dt);
+	void TickField(float Dt);
+	UPROPERTY() TObjectPtr<class AZvATransport> Transport;
+	TArray<int32> Blocks[3];                // vehicles left across the runway
+	int32 Cleared = 0;
+	float Work = 0, LandIn = 0, Waited = 0, Holed = 0; // Holed: what big shells have taken off the runway, 0-100
+	float RunwayLeft() const;               // 0-100
 	float DarkFor = 0;
 	void Wake(int32 Group);
 	float RolledAt = -1; // when the trucks set off over the pass
