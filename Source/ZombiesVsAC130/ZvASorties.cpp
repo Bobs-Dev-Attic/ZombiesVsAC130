@@ -2,6 +2,7 @@
 #include "ZvAMission.h"
 #include "ZvAOptions.h"
 #include "ZvAAudio.h"
+#include "ZvABoat.h"
 #include "ZvACombat.h"
 #include "ZvAFx.h"
 #include "ZvAGameMode.h"
@@ -43,6 +44,8 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Help Hammer bring in three of the four supply drops"), TEXT("The dead come out of three big buildings in the north. Bring those down with the 105, and keep big shells off the crates"), TEXT("TOWN HELD"), TEXT("The south half has food and ammunition"), EZvALook::Moon, EZvAPlace::AnLoc, EZvAPlane::AC130E},
 		{TEXT("The Pacora Crossing"), TEXT("Pacora River, Panama, 1989, night"), TEXT("A garrison has turned and its trucks are rolling for the city. One small team holds the only bridge. Stop the column from an AC-130H Spectre."),
 			TEXT("Stop the trucks. If three get through, the city is lost"), TEXT("Trucks drive round wrecks on the road, but not on the bridge. They unload where they stop. Use the 105 on the road and the 40 on the bridge, which has to be standing at dawn"), TEXT("BRIDGE HELD"), TEXT("The relief column has the bridge"), EZvALook::Moon, EZvAPlace::Panama, EZvAPlane::AC130H},
+		{TEXT("Falling Down"), TEXT("Tower Bridge, London, night, fog"), TEXT("The last boats out of London are loading on the north bank, and the roadway of Tower Bridge is jammed down. Bring everyone across, then drop it before the horde follows."),
+			TEXT("Cover the crossing, then drop the roadway"), TEXT("T changes to thermal, which sees through fog. Wait for the order, then put the 105 on the middle of the span. Both towers must stand"), TEXT("THE BOATS ARE AWAY"), TEXT("Nothing followed them over the river"), EZvALook::Mist, EZvAPlace::London},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
 }
@@ -55,7 +58,7 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f || G->Flight) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals};
 	static_assert(UE_ARRAY_COUNT(Keys) >= NumMissions);
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
@@ -101,6 +104,7 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::Field: return FVector(0, -20, 0) * M;
 	case EZvAJob::AnLoc: return FVector(0, 15, 0) * M;
 	case EZvAJob::Pacora: return FVector(0, 0, 0);
+	case EZvAJob::London: return FVector(5, 0, 0) * M;
 	default: return FVector::ZeroVector;
 	}
 }
@@ -111,7 +115,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f, 2.1f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f, 2.1f, 2.1f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1};
 	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
@@ -597,6 +601,44 @@ void AZvAMission::StartSortie()
 		Say({TEXT("PAN_001"), TEXT("PAN_002"), TEXT("PAN_005"), TEXT("PAN_006"), TEXT("PAN_003"), TEXT("PAN_004")});
 		break;
 	}
+	case EZvAJob::London:
+	{
+		const FVector Quay = AZvAWorld::QuayAt();
+		Sites.Add({TEXT("QUAY"), Quay, 100, -1, 1, 8 * M});
+		for (int32 b : {World->TowerN, World->TowerS})
+		{
+			World->Fortify(b, 5);
+			Sites.Add({b == World->TowerN ? TEXT("NORTH TOWER") : TEXT("SOUTH TOWER"), World->Buildings[b].Centre, 100, b, 3, World->Buildings[b].Radius});
+		}
+		World->SetGoal(1, Quay, 8 * M);
+		World->SetGoal(2, FVector(0, 70, 0) * M, 6 * M);
+		U->TurnGoal = 1;
+		Orbit = FVector(5, 0, 0) * M;
+		RoadStep = ESpan::Crossing;
+		SpanAt = 0;
+		BusesIn = BusesLost = Pushes = 0;
+		CutY = 0;
+		// Hammer holds the south end. Gun crews and sandbags cover the quay.
+		AddSquad(TEXT("HAMMER"), FVector(8, 66, 0) * M, FVector(-9, 72, 0) * M, 2, 10);
+		for (int32 s = -1; s <= 1; s += 2) Wk->Line(EZvAWork::Bags, FVector(s * 7, 79, 0) * M, FVector(s * 17, 79, 0) * M);
+		Guard(Quay, 9 * M, 9);
+		Wk->AddNest(FVector(38, -84, 0) * M, 200);
+		Wk->AddNest(FVector(104, -84, 0) * M, -75);
+		Wk->Line(EZvAWork::Bags, FVector(44, -88, 0) * M, FVector(62, -88, 0) * M);
+		// Two groups of three buses, on the left side of the road
+		Rd->StartConvoy({Spot(-2.5, 345), Spot(-2.5, -72.5), Spot(74, -72.5)}, {EZvARide::Decker, EZvARide::Decker, EZvARide::Decker}, 130 * M);
+		Boats.Reset();
+		for (int32 k = 0; k < 2; ++k)
+		{
+			const FVector At(62 * M + k * 38 * M, -30 * M, World->Terrain->WaterAt((62 + k * 38) * M, -20 * M) + 60);
+			AZvABoat* B = GetWorld()->SpawnActor<AZvABoat>();
+			B->Setup(At, k ? FLinearColor(.05f, .13f, .20f) : FLinearColor(.30f, .05f, .04f));
+			Boats.Add(B);
+		}
+		CivTotal = 48;
+		Say({TEXT("LON_001"), TEXT("LON_002"), TEXT("LON_003"), TEXT("LON_004"), TEXT("LON_005")});
+		break;
+	}
 	default: break;
 	}
 	G->Gunship->SetOrbit(Orbit, true);
@@ -656,6 +698,7 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::Field: TickField(Dt); break;
 	case EZvAJob::AnLoc: TickAnLoc(Dt); break;
 	case EZvAJob::Pacora: TickPacora(Dt); break;
+	case EZvAJob::London: TickLondon(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -1564,5 +1607,137 @@ void AZvAMission::TickPacora(float Dt)
 		Finish(1 - (float)GotBy / MaxThrough, FMath::Min(Post.Hp, Deck));
 		Go(EZvAPhase::Debrief);
 		Say({GotBy ? TEXT("PAN_091") : TEXT("PAN_090"), TEXT("PAN_092")});
+	}
+}
+
+/** Tower Bridge: the road has to last until everyone is over, and not a minute longer. */
+void AZvAMission::TickLondon(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvAWorld* World = G->WorldGen;
+	AZvARides* Rd = G->Rides;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	constexpr int32 MaxLost = 30, PerBus = 8, AllBuses = 6;
+	const double BankS = 54 * M;
+	const int32 Id = World->Bridges[1];
+	auto Walkers = [&](int32 N, double X, double Y) { const FVector C = World->FindOpen(FVector(X, Y, 0) * M, 0, 6 * M); for (int32 i = 0; i < N; ++i) if (U->Spawn(EZvAUnit::Civilian, World->FindOpen(C, 0, 5 * M), 11, false, 1)) ++CivTotal; };
+	// They come out of the side streets, close enough to reach the road while people are still on it.
+	const FEvent Events[] = {
+		{2,   [&] { Walkers(8, 7, 106); Wave(Z, 10, 76, 172, 14, 1); Wave(Z, 7, -105, 125, 12, 1); }},
+		{14,  [&] { Wave(Rn, 5, -135, 188, 14, 1); Wave(Z, 8, 110, 190, 14, 1); }},
+		{28,  [&] { Say({TEXT("LON_010")}); Walkers(8, -8, 118); Wave(Z, 12, -72, 215, 18, 1); Wave(Br, 1, 40, 225, 6, 1); }},
+		{42,  [&] { Say({TEXT("LON_012")}); Wave(Z, 12, -120, -168, 16, 1); Wave(Rn, 3, 135, 112, 10, 1); }},
+		{54,  [&] { Say({TEXT("LON_011")}); Rd->StartConvoy({FVector2D(-2.5, 345) * M, FVector2D(-2.5, -72.5) * M, FVector2D(74, -72.5) * M}, {EZvARide::Decker, EZvARide::Decker, EZvARide::Decker}, 48 * M, true); }},
+		{60,  [&] { Wave(Z, 14, 84, 190, 16, 1); Wave(Rn, 5, 55, 264, 14, 1); }},
+		{80,  [&] { Walkers(8, 9, 112); Wave(Z, 14, -84, 188, 16, 1); Wave(Rn, 5, 120, 188, 12, 1); }},
+		{96,  [&] { Wave(Z, 12, 130, -168, 16, 1); Wave(Br, 2, -35, 190, 8, 1); Wave(Z, 12, 60, 112, 14, 1); }},
+		{108, [&] { Say({TEXT("LON_013")}); Wave(Z, 40, 0, 255, 34, 1); Wave(Br, 2, 0, 230, 10, 1); }},
+	};
+	Run(Events);
+
+	// Whoever was on the road when it went is in the river now.
+	TArray<FVector> Under;
+	for (const AZvAUnits::FUnit& X : U->Units) if (const double W = World->Terrain->WaterAt(X.P.X, X.P.Y); W > X.P.Z + 2 * M) Under.Add(X.P);
+	for (const FVector& P : Under) { G->Fx->Splash(FVector(P.X, P.Y, World->Terrain->WaterAt(P.X, P.Y)), .7f); U->CrushAt(P, 20, FVector(0, 0, -200)); }
+	Rd->Sink();
+
+	// Buses that got there, and buses that did not
+	if (Rd->Arrived > BusesIn) { U->CiviliansSaved += (Rd->Arrived - BusesIn) * PerBus; BusesIn = Rd->Arrived; }
+	if (Rd->Lost > BusesLost) { U->CiviliansLost += (Rd->Lost - BusesLost) * PerBus; BusesLost = Rd->Lost; Say({TEXT("LON_033")}); }
+
+	const AZvAWorld::FBuilding& Road = World->Buildings[Id];
+	FVector Hole;
+	const bool bGap = World->FindGap(Id, Hole);
+	const double Line = bGap ? Hole.Y : BankS; // anyone south of this has not crossed
+	int32 South = 0, North = 0, OnRoad = 0, Over = 0;
+	for (const AZvAUnits::FUnit& X : U->Units)
+	{
+		if (X.Type == EZvAUnit::Civilian) ++(X.P.Y > (bGap ? Line : -BankS) ? South : North);
+		if (X.IsZombie()) { OnRoad += FMath::Abs(X.P.Y) < BankS && FMath::Abs(X.P.X) < 7 * M; Over += X.P.Y < -BankS && FVector::Dist2D(X.P, Sites[0].P) < 40 * M; }
+	}
+	int32 BusSouth = 0, BusAll = 0;
+	for (const AZvARides::FRide& R : Rd->Rides)
+	{
+		if (!R.InConvoy()) continue;
+		++BusAll;
+		BusSouth += R.P.Y > (bGap ? Line : -BankS);
+		Markers.Add({R.P + FVector(0, 0, 620), TEXT("BUS"), Blue});
+	}
+	const bool bHammer = Squads.Num() && Squads[0].Left > 0;
+	auto Step_ = [&](ESpan S) { RoadStep = S; SpanAt = LiveTime; };
+	const float In = LiveTime - SpanAt;
+	FString Doing;
+	switch (RoadStep)
+	{
+	case ESpan::Crossing:
+		Doing = TEXT("CROSSING: KEEP THE ROAD OPEN");
+		if (LiveTime > 112 && BusesIn + BusesLost + BusAll >= AllBuses && ((BusSouth == 0 && South == 0) || LiveTime > 172))
+		{
+			Step_(ESpan::PullBack);
+			if (bHammer) { Say({TEXT("LON_020")}); World->SetGoal(2, FVector(14, -72, 0) * M, 7 * M, false); U->Order(Squads[0].Group, FVector(20, -76, 0) * M, 2); }
+		}
+		break;
+	case ESpan::PullBack:
+	{
+		Doing = TEXT("HAMMER IS CROSSING: WAIT");
+		bool bBehind = false;
+		if (bHammer) for (const AZvAUnits::FUnit& X : U->Units) bBehind |= X.Group == Squads[0].Group && X.P.Y > -34 * M;
+		if (In > 2 && (!bBehind || In > 60)) { Step_(ESpan::Drop); if (bHammer) Say({TEXT("LON_021"), TEXT("LON_022")}); else Say({TEXT("LON_031"), TEXT("LON_022")}); }
+		break;
+	}
+	case ESpan::Drop:
+		Doing = TEXT("DROP THE ROADWAY NOW");
+		Markers.Add({FVector(0, 0, Road.Centre.Z + 150), TEXT("DROP IT HERE"), Amber});
+		if (In > 15) Bark(TEXT("LON_031"), 22);
+		break;
+	case ESpan::Cut:
+		Doing = FString::Printf(TEXT("HOLD THE QUAY: %d s"), FMath::Max(0, FMath::CeilToInt32(40 - In)));
+		break;
+	}
+	// The dead do not stop coming while there is a way over.
+	if (!bGap && LiveTime > 128 + Pushes * 14 && Pushes < 12) { ++Pushes; Wave(Z, 16 + Pushes * 2, Pushes & 1 ? 25 : -25, 215, 24, 1); if (Pushes % 2) Wave(Rn, 6, 0, 240, 14, 1); if (Pushes % 3 == 0) Wave(Br, 2, 0, 280, 8, 1); }
+
+	if (bGap && RoadStep != ESpan::Cut)
+	{
+		const bool bSoon = RoadStep != ESpan::Drop;
+		UE_LOG(LogZvA, Display, TEXT("ZVA_SPAN road cut at %.0f m, %.0f s, %d people and %d buses left behind"), Hole.Y / M, LiveTime, South, BusSouth);
+		Step_(ESpan::Cut);
+		CutY = Hole.Y;
+		Rd->StopAt = FMath::Max(345 * M - (Hole.Y + 9 * M), 0.0);
+		G->Sound(TEXT("collapse"), 1.f);
+		if (bSoon && South + BusSouth > 0) Say({TEXT("LON_032")}); else Say({TEXT("LON_023"), TEXT("LON_024")});
+		// What is already on the north side makes for the noise.
+		Wave(Z, 16, -95, -168, 18, 1);
+		Wave(Rn, 7, 25, -215, 14, 1);
+	}
+	if (RoadStep == ESpan::Cut)
+	{
+		if (Told == 0 && In > 14) { Told = 1; Wave(Z, 14, 130, -168, 18, 1); Wave(Br, 1, 60, -200, 8, 1); Wave(Rn, 4, -60, -168, 12, 1); }
+		if (Told == 1 && In > 40 && North == 0) { Told = 2; Say({TEXT("LON_040")}); Boats[1]->Leave(); }
+	}
+	// The first boat goes as soon as it is full.
+	if (Boats.Num() == 2 && !Boats[0]->IsLeaving() && U->CiviliansSaved >= 32) Boats[0]->Leave();
+
+	FSite& Quay = Sites[0];
+	const float Deck = World->BridgeHealth(Id) * 100, Worst = FMath::Min(Sites[1].Hp, Sites[2].Hp);
+	if (Over > 7) Bark(TEXT("LON_034"), 35);
+	if (Worst < 75) Bark(TEXT("LON_030"), 30);
+	const int32 Dead = Casualties();
+	Progress = FString::Printf(TEXT("%s   SAFE %d/%d   LOST %d/%d   ROADWAY %.0f%%   TOWERS %.0f%% %.0f%%   QUAY %.0f%%"), *Doing, U->CiviliansSaved, CivTotal, Dead, MaxLost, Deck, Sites[1].Hp, Sites[2].Hp, Quay.Hp);
+	for (int32 i : {1, 2}) Markers.Add({Sites[i].P + FVector(0, 0, 22 * M), FString::Printf(TEXT("%s %.0f%%"), *Sites[i].Name, Sites[i].Hp), Sites[i].Hp < 50 ? Red : Green});
+	Markers.Add({Quay.P + FVector(0, 0, 300), FString::Printf(TEXT("QUAY %.0f%%"), Quay.Hp), Quay.Hp < 40 ? Red : Green});
+	Results = {{TEXT("People on the boats"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("Buses across"), FString::Printf(TEXT("%d of %d"), BusesIn, AllBuses)}, {TEXT("Towers"), FString::Printf(TEXT("%.0f%% / %.0f%%"), Sites[1].Hp, Sites[2].Hp)}, {TEXT("Quay"), FString::Printf(TEXT("%.0f%%"), Quay.Hp)}};
+	if (Worst <= 0) Fail(TEXT("A tower fell"));
+	if (Quay.Hp <= 0) Fail(TEXT("The quay was overrun"));
+	if (Dead >= MaxLost) Fail(TEXT("Too many people were lost"));
+	if (FailReason.IsEmpty() && Told == 2 && Boats[1]->IsAway())
+	{
+		// Anyone still on the far side has been left there.
+		const int32 Left = South + BusSouth * PerBus;
+		U->CiviliansLost += Left;
+		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), (Quay.Hp + Worst) / 2);
+		Go(EZvAPhase::Debrief);
+		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("LON_090") : TEXT("LON_091"), TEXT("LON_092")});
 	}
 }

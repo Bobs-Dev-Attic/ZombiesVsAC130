@@ -168,7 +168,7 @@ void AZvAWorld::Generate()
 	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
-	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else BuildTown();
+	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else BuildTown();
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
 		UPhysicalMaterial* Pm = NewObject<UPhysicalMaterial>(this);
@@ -249,12 +249,14 @@ void AZvAWorld::SetLook(EZvALook L)
 		/* Noon     */ {FRotator(-62, 150, 0), 3.0f, {1.f, .95f, .86f}, .004f, {.45f, .47f, .48f}, {.74f, .74f, .68f}, {.22f, .38f, .60f}, .8f},
 		/* Night    */ {FRotator(-42, -120, 0), .28f, {.55f, .70f, 1.f}, .006f, {.018f, .026f, .045f}, {.045f, .06f, .10f}, {.008f, .013f, .03f}, .9f},
 		/* Moon     */ {FRotator(-58, -140, 0), .95f, {.58f, .72f, 1.f}, .005f, {.03f, .045f, .075f}, {.08f, .11f, .18f}, {.018f, .03f, .065f}, 2.6f},
+		/* Mist     */ {FRotator(-58, -140, 0), .85f, {.66f, .76f, .95f}, .040f, {.115f, .130f, .145f}, {.13f, .145f, .16f}, {.03f, .04f, .06f}, 2.9f},
 	};
 	const FLook& K = Looks[(int32)L];
 	Sun->SetWorldRotation(K.Sun);
 	Sun->SetIntensity(K.Power);
 	Sun->SetLightColor(K.SunCol);
 	Fog->SetFogDensity(K.Fog);
+	Fog->SetStartDistance(L == EZvALook::Mist ? 12000.f : 30000.f); // fog between the aircraft and the ground, not only on the horizon
 	Fog->SetFogInscatteringColor(K.FogCol);
 	FZvASoup Sky;
 	Sky.Ico(FVector::ZeroVector, 9000 * M, 3, FLinearColor::White);
@@ -313,7 +315,7 @@ int32 AZvAWorld::AddBuilding(const FVector2D& At, double Yaw, FIntVector Dim, co
 	return AddShape(At, Yaw, Dim, Col, Skin, [&](int32 x, int32 y, int32 z) { return z < Heights[x * Dim.Y + y]; });
 }
 
-int32 AZvAWorld::AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> In, float Glassy)
+int32 AZvAWorld::AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> In, float Glassy, double Floor)
 {
 	auto Has = [&](int32 x, int32 y, int32 z) { return x >= 0 && y >= 0 && x < Dim.X && y < Dim.Y && z < Dim.Z && In(x, y, z); };
 	const int32 Id = Buildings.AddDefaulted();
@@ -329,6 +331,7 @@ int32 AZvAWorld::AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const
 			const double H = HeightAt(G.X, G.Y);
 			Lo = FMath::Min(Lo, H); Hi = FMath::Max(Hi, H);
 		}
+	if (Floor < 1e8) Lo = Hi = Floor;
 	const FVector Base(At, Hi + 18);
 	AddInst(BaseIsm, FTransform(B.Rot, FVector(At, (Lo + Hi) / 2 - 40), FVector(Dim.X * S.X + 50, Dim.Y * S.Y + 50, Hi - Lo + 112) / 100.0), FLinearColor(.25f, .24f, .225f), .17f, 3);
 
@@ -1132,7 +1135,7 @@ void AZvAWorld::Break(int32 BI, int32 I, const FVector& From, float Push)
 	for (FPiece& Pc : K.Pieces) DropPiece(B, K, Pc, From, Push);
 	if (K.Cell.Z == 0 && !B.bBridge && !B.bFalling) MarkSolid(K, B.Rot, -1);
 	if (B.bBridge) TerrainChanged(K.P, K.Size.X);
-	if (B.Piers) DropSpans(BI, From);
+	if (B.Piers || B.Feet.Num()) DropSpans(BI, From);
 	// A storey coming down flattens whatever is under it when it lands.
 	const double Drop = FMath::Max(K.P.Z - HeightAt(K.P.X, K.P.Y), 0.0);
 	if (K.Skin != EZvAMat::Metal) Crushes.Add({FVector(K.P.X, K.P.Y, HeightAt(K.P.X, K.P.Y)), 270, (float)FMath::Sqrt(2 * Drop / 980) + .05f});

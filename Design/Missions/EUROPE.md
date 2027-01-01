@@ -2,7 +2,7 @@
 
 Eight mission ideas in famous cities, each built round one landmark that changes how you shoot.
 
-**Status: ideas, not built.** Nothing here has been tried in the game, and the sizes, times and counts are first guesses.
+**Status: London is built, as mission 12, "Falling Down".** The others are ideas. They have not been tried in the game, and their sizes, times and counts are first guesses.
 
 ## What ties them together
 
@@ -18,7 +18,9 @@ Landmarks are built smaller than life and low-poly. Each map holds the landmark 
 
 ## The missions
 
-### 1. London: "Raise the Bridge"
+### 1. London: "Raise the Bridge" (built as "Falling Down")
+In the game: six buses, people on foot and then Hammer cross from the south, the word comes to drop the roadway, and the quay has to hold for 40 seconds more while the boats leave. It is lost if a tower falls, the quay is overrun, 30 people die, or six are hit by your own guns. If you never drop the road, the horde keeps coming until the quay falls. Anyone still on the south side when it drops is left behind.
+
 - **The place:** Tower Bridge at night in fog. The Thames has come over its banks and the Tower of London stands in water. One half of the roadway is jammed down.
 - **The job:** boats are loading survivors on the north bank. Hold the south approach while the last buses cross, then drop the roadway with the 105 before the horde gets over.
 - **The twist:** the two towers must stand, because the survivors' signal team is in one of them. Hit the roadway, not the towers.
@@ -77,7 +79,7 @@ Landmarks are built smaller than life and low-poly. Each map holds the landmark 
 
 ## Suggested order
 
-1. **London**, because most of it can grow out of the bridge missions.
+1. **London**, because most of it can grow out of the bridge missions. Done.
 2. **Moscow**, which reuses the convoy and gives the strongest change of look.
 3. **Paris**, once zombies can climb. Climbing would help other missions too.
 4. **Frankfurt**, after testing how the laptop copes with a tower coming down.

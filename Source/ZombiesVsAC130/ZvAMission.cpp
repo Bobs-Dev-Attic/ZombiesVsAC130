@@ -315,6 +315,7 @@ void AZvAMission::Go(EZvAPhase P)
 			case EZvAJob::Field: if (RunwayLeft() <= 0) Say({TEXT("GRN_095")}); break;
 			case EZvAJob::AnLoc: if (Sites[0].Hp <= 0) Say({TEXT("ANL_095")}); break;
 			case EZvAJob::Pacora: Say({AZvAGameMode::Get(this)->WorldGen->BridgeHealth(AZvAGameMode::Get(this)->WorldGen->Bridges[1]) <= 0 ? TEXT("PAN_096") : TEXT("PAN_095")}); break;
+			case EZvAJob::London: if (Sites[1].Hp <= 0 || Sites[2].Hp <= 0) Say({TEXT("LON_095")}); else if (Sites[0].Hp <= 0) Say({TEXT("LON_096")}); break;
 			default: break;
 			}
 			Say({TEXT("MIS_095"), TEXT("CTK_108")});
@@ -600,12 +601,27 @@ void AZvAMission::Bot(float Dt)
 					W = F > 45 * M && FMath::Abs(P.X) > DeckEnd && S->Cooldown[2] <= 0 && S->Ammo[2] > 0 ? EZvAWeapon::Gun105 : F > 14 * M && S->Ammo[1] > 0 ? EZvAWeapon::Gun40 : Light;
 				}
 		}
+		if (Index == (int32)EZvAJob::London)
+		{
+			// Nothing heavy on the bridge until the word is given, and then only on the middle of it.
+			const bool bNear = FMath::Abs(T.Y) < 62 * M && FMath::Abs(T.X) < 30 * M;
+			if (bGot && bNear && ZvASpec(W).Punch != EZvAPunch::Small) W = Light;
+			const bool bHeavy = S->Load.Contains(EZvAWeapon::Gun105) && S->Ammo[(int32)EZvAWeapon::Gun105] > 0;
+			if (RoadStep == ESpan::Drop && (!bGot || Near > 12 * M)) { T = FVector(0, 0, 0); W = bHeavy ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }
+		}
 		// A person is never dead on, and drifts round the target.
 		if (bGot && BotSlop() > 0) { const double Sw = LiveTime * 1.3; T += FVector(FMath::Sin(Sw) + .5 * FMath::Sin(Sw * 2.7), FMath::Cos(Sw * .8) + .5 * FMath::Cos(Sw * 2.1), 0) * BotSlop() * M; }
 		// -ZvAHoles: a careless gunner, to check that a wrecked runway loses the mission
 		static const bool bHoles = FParse::Param(FCommandLine::Get(), TEXT("ZvAHoles"));
 		if (bHoles && Index == (int32)EZvAJob::Field) { T = FVector(60 * M, 0, 0); W = S->Cooldown[2] <= 0 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }
 		if (bHoles && Index == (int32)EZvAJob::Pacora) { T = FVector(4 * M, 0, 0); W = S->Cooldown[2] <= 0 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }
+		if (Index == (int32)EZvAJob::London)
+		{
+			// -ZvAHoles shells a tower, -ZvAEarly drops the road at once, -ZvANever does not drop it at all
+			static const bool bEarly = FParse::Param(FCommandLine::Get(), TEXT("ZvAEarly")), bNever = FParse::Param(FCommandLine::Get(), TEXT("ZvANever"));
+			if (bHoles || (bEarly && RoadStep != ESpan::Cut)) { T = FVector(0, bHoles ? -22 * M : 0, 0); W = S->Cooldown[2] <= 0 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }
+			if (bNever && FMath::Abs(T.Y) < 62 * M && FMath::Abs(T.X) < 30 * M) { if (RoadStep == ESpan::Drop && T.IsNearlyZero()) bGot = false; W = Light; }
+		}
 		if (G->Rides->bHeld && (!bGot || Near > 30 * M))
 			for (int32 B : G->Rides->Roadblocks) if (G->Rides->Integrity(B) >= .5f) { T = G->Rides->Where(B); T.Z = 0; W = S->bOld ? Light : S->Load.Contains(EZvAWeapon::Gun40) ? EZvAWeapon::Gun40 : S->Ammo[(int32)EZvAWeapon::Griffin] > 0 ? EZvAWeapon::Griffin : S->bGhost ? Light : EZvAWeapon::Gun105; bGot = true; break; }
 		// With nothing close, go by the truck finder.

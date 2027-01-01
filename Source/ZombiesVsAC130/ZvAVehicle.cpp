@@ -121,8 +121,11 @@ const FZvAKit& Make(EZvARide R)
 		return B.Done();
 	}
 	case EZvARide::Bus:
+	case EZvARide::Decker:
 	{
-		FBuild& B = New(TEXT("BUS"), 9500, 120, FLinearColor(.62f, .38f, .05f));
+		const bool bTall = R == EZvARide::Decker;
+		const double Up = bTall ? 185 : 0; // a second deck under the roof
+		FBuild& B = bTall ? New(TEXT("BUS"), 11500, 140, FLinearColor(.48f, .028f, .022f)) : New(TEXT("BUS"), 9500, 120, FLinearColor(.62f, .38f, .05f));
 		B.Frame({0, 0, 84}, {850, 200, 34});
 		B.Wheels({270, -230}, 108, 52);
 		B.Engine({448, 0, 128}, {84, 130, 70});
@@ -131,8 +134,17 @@ const FZvAKit& Make(EZvARide R)
 		B.Trim({510, 0, 108}, {14, 230, 60}, Steel, .7f);
 		B.Frame({-10, 0, 138}, {760, 150, 60}, Seat, .8f); // people inside
 		B.Both([&](double s) { for (int32 n = 0; n < 5; ++n) { const double x = 316 - n * 164.; B.Panel({x, s * 119, 138}, {161, 10, 92}, n & 1 ? .96f : 1.f, .45f); B.Glass({x, s * 117, 218}, {146, 6, 64}, 0, .75f); } });
-		for (int32 n = 0; n < 5; ++n) { FZvAPart& P = B.Panel({316 - n * 164., 0, 294}, {161, 238, 12}, 1, .25f); P.C = White; P.bPaint = false; }
+		for (int32 n = 0; n < 5; ++n) { FZvAPart& P = B.Panel({316 - n * 164., 0, 294 + Up}, {161, 238, 12}, 1, .25f); P.C = White; P.bPaint = false; }
 		B.Both([&](double s) { B.Panel({-12, s * 117, 268}, {822, 9, 40}, .97f, .4f, 90); });
+		if (bTall)
+		{
+			B.Frame({-10, 0, 300}, {790, 210, 10}, Seat, .5f);
+			B.Frame({-10, 0, 345}, {760, 150, 60}, Seat, .8f);
+			B.Both([&](double s) { for (int32 n = 0; n < 5; ++n) { const double x = 316 - n * 164.; B.Panel({x, s * 119, 322}, {161, 10, 68}, n & 1 ? .96f : 1.f, .45f); B.Glass({x, s * 117, 402}, {146, 6, 80}, 0, .75f); } B.Panel({-12, s * 117, 460}, {822, 9, 34}, .97f, .4f, 90); });
+			B.Panel({400, 0, 322}, {8, 236, 68}, 1, .4f);
+			B.Glass({400, 0, 402}, {7, 220, 84}, 0, .6f);
+			B.Panel({-422, 0, 375}, {10, 236, 180}, .94f, .4f);
+		}
 		B.Glass({400, 0, 225}, {7, 220, 84}, 0, .6f);
 		B.Panel({-422, 0, 185}, {10, 236, 200}, .94f, .4f);
 		B.Fuel({-90, 92, 78}, {120, 40, 44});

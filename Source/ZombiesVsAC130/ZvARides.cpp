@@ -472,12 +472,12 @@ FVector AZvARides::PathAt(const TArray<FVector2D>& Road, double S)
 	return FVector::ZeroVector;
 }
 
-void AZvARides::StartConvoy(const TArray<FVector2D>& InRoad, const TArray<EZvARide>& Order, double Lead)
+void AZvARides::StartConvoy(const TArray<FVector2D>& InRoad, const TArray<EZvARide>& Order, double Lead, bool bMore)
 {
 	Road = InRoad;
 	Length = 0;
 	for (int32 i = 0; i + 1 < Road.Num(); ++i) Length += FVector2D::Distance(Road[i], Road[i + 1]);
-	Lost = LostToYou = Arrived = 0;
+	if (!bMore) { Lost = LostToYou = Arrived = 0; StopAt = 1e12; }
 	for (int32 i = 0; i < Order.Num(); ++i)
 	{
 		FRide& R = Rides.AddDefaulted_GetRef();
@@ -528,6 +528,13 @@ double AZvARides::LeadAlong() const
 }
 
 int32 AZvARides::Trucks() const { int32 N = 0; for (const FRide& R : Rides) N += R.InConvoy(); return N; }
+
+void AZvARides::Sink()
+{
+	const AZvAWorld* World = AZvAGameMode::Get(this)->WorldGen;
+	for (int32 i = Rides.Num() - 1; i >= 0; --i)
+		if (Rides[i].Type != EZvARide::Helo && World->Terrain->WaterAt(Rides[i].P.X, Rides[i].P.Y) > World->StandAt(Rides[i].P.X, Rides[i].P.Y) + 1.2 * M) Hurt(Rides[i].Id, 1e6, EBy::You);
+}
 
 FVector AZvARides::ConvoyCentre() const
 {
@@ -668,6 +675,7 @@ void AZvARides::Drive(FRide& R, FRide* Ahead, float Dt)
 			if (D < 30 * M && InRoad(At, 7.5 * M) && ((At - R.P) | R.R.Vector()) > 0) { bHeld = true; Want = FMath::Min(Want, FMath::Max(0.0, (D - 20 * M) * .8)); }
 		}
 	}
+	if (R.Along < StopAt) Want = FMath::Min(Want, FMath::Max(0.0, (StopAt - R.Along - 9 * M) * .8));
 	const double Now = R.V.Size2D();
 	const double Speed = FMath::FInterpConstantTo(Now, Want, Dt, Want < Now ? 700. : 220.);
 	R.Along += Speed * Dt;
