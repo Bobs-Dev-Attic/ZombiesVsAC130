@@ -168,7 +168,7 @@ void AZvAWorld::Generate()
 	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
-	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else BuildTown();
+	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else BuildTown();
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
 		UPhysicalMaterial* Pm = NewObject<UPhysicalMaterial>(this);
@@ -1638,7 +1638,7 @@ int32 AZvAWorld::Hurt(const FVector& P, double Radius, float Dmg, float Push, bo
 			const FVector L = B.Rot.UnrotateVector(P - K.P), H = K.Size / 2;
 			const double D = FVector(FMath::Max(FMath::Abs(L.X) - H.X, 0.0), FMath::Max(FMath::Abs(L.Y) - H.Y, 0.0), FMath::Max(FMath::Abs(L.Z) - H.Z, 0.0)).Size();
 			if (D > Radius) continue;
-			const float F = Dmg * FMath::Pow(1 - D / Radius, 1.5);
+			const float F = Dmg * FMath::Pow(1 - D / Radius, 1.5) / B.Thick;
 			if (K.Skin == EZvAMat::Metal || K.Size.Z < 100) // vehicles and bridge decks go as a unit
 			{
 				K.Hp -= F;
@@ -1659,7 +1659,7 @@ int32 AZvAWorld::Hurt(const FVector& P, double Radius, float Dmg, float Push, bo
 				// Distance to the piece, not its middle, so long studs are hit along their length.
 				const FVector Q = L - Pc.L, Hs = Pc.Size / 2;
 				const double Dp = FVector(FMath::Max(FMath::Abs(Q.X) - Hs.X, 0.0), FMath::Max(FMath::Abs(Q.Y) - Hs.Y, 0.0), FMath::Max(FMath::Abs(Q.Z) - Hs.Z, 0.0)).Size();
-				if (Dp < Radius) Pc.Hp -= Dmg * FMath::Pow(1 - Dp / Radius, 1.5);
+				if (Dp < Radius) Pc.Hp -= Dmg * FMath::Pow(1 - Dp / Radius, 1.5) / B.Thick;
 				if (Pc.Hp <= 0) DropPiece(B, K, Pc, P, Push);
 				else if (bScorch && Dp < Radius)
 				{

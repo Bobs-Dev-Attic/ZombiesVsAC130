@@ -6,6 +6,7 @@
 #include "ZvAGameMode.h"
 #include "ZvAGunship.h"
 #include "ZvARides.h"
+#include "ZvASupply.h"
 #include "ZvAWorld.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/CommandLine.h"
@@ -312,6 +313,7 @@ void AZvAMission::Go(EZvAPhase P)
 			case EZvAJob::Pass: if (Sites[0].Hp <= 0) Say({TEXT("LAO_095")}); break;
 			case EZvAJob::Delta: if (Sites[0].Hp <= 0) Say({TEXT("DLT_095")}); break;
 			case EZvAJob::Field: if (RunwayLeft() <= 0) Say({TEXT("GRN_095")}); break;
+			case EZvAJob::AnLoc: if (Sites[0].Hp <= 0) Say({TEXT("ANL_095")}); break;
 			default: break;
 			}
 			Say({TEXT("MIS_095"), TEXT("CTK_108")});
@@ -361,6 +363,7 @@ void AZvAMission::OnUnitDied(EZvAUnit T, int32 Group, int32 Weapon)
 {
 	if (Weapon >= 0 && T <= EZvAUnit::Brute) ++ShotHits;
 	if (Phase != EZvAPhase::Live && Phase != EZvAPhase::Thermal) return;
+	if (Weapon >= 0 && (T == EZvAUnit::Civilian || T == EZvAUnit::Soldier)) UE_LOG(LogZvA, Display, TEXT("ZVA_FRIENDLY group %d hit by weapon %d at %.0f s"), Group, Weapon, LiveTime);
 	if (Weapon >= 0 && (T == EZvAUnit::Civilian || T == EZvAUnit::Soldier)) Bark(Index ? TEXT("MIS_082") : TEXT("TRN_082"), 8);
 	else if (T == EZvAUnit::Civilian) Bark(TEXT("TRN_083"), 20);
 	if (T == EZvAUnit::Brute && Weapon >= 0) Bark(TEXT("TRN_085"), 15);
@@ -564,6 +567,13 @@ void AZvAMission::Bot(float Dt)
 		}
 		// Nothing that leaves a hole may land on the runway.
 		if (Index == (int32)EZvAJob::Field && FMath::Abs(T.Y) < 27 * M) W = Light;
+		if (Index == (int32)EZvAJob::AnLoc)
+		{
+			if (bGot && CrateNear(T, 15 * M)) W = Light;
+			// The howitzer goes on the strongpoints whenever nothing is close to our people.
+			if (S->Cooldown[2] <= 1.5f && S->Ammo[2] > 0 && Near > 22 * M)
+				for (int32 h = 0; h < 3; ++h) if (bHiveUp[h]) { T = G->WorldGen->Buildings[G->WorldGen->Hives[h]].Centre; T.Z = 0; W = EZvAWeapon::Gun105; bGot = true; break; }
+		}
 		// -ZvAHoles: a careless gunner, to check that a wrecked runway loses the mission
 		static const bool bHoles = FParse::Param(FCommandLine::Get(), TEXT("ZvAHoles"));
 		if (bHoles && Index == (int32)EZvAJob::Field) { T = FVector(60 * M, 0, 0); W = S->Cooldown[2] <= 0 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }

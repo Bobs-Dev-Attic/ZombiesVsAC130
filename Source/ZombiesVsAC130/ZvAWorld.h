@@ -77,6 +77,7 @@ public:
 		double Radius = 0;
 		int32 Alive = 0;
 		bool bIndestructible = false, bBridge = false;
+		float Thick = 1; // divides the damage it takes
 		int32 Piers = 0; // a long bridge stands on a pier under every this many lengths
 		// Coming down as one piece: tips over an edge or drops, breaking up from the first contact.
 		bool bFalling = false, bTopple = false;
@@ -157,6 +158,8 @@ public:
 	int32 Bunker = -1; // the command bunker in the delta camp
 	static FVector CampusAt() { return FVector(196, -66, 0) * M; }
 	static FVector HamletAt() { return FVector(-196, 0, 0) * M; }
+	int32 Hives[3] = {-1, -1, -1}; // the strongpoints in the north half of An Loc
+	static FVector DropAt() { return FVector(-52, 146, 0) * M; }
 	int32 Relay = -1; // the building at the top of the pass
 	static constexpr double PassEnd = 300 * 100.;
 	TArray<FVector2D> PassRoad() const; // south to north
@@ -165,6 +168,8 @@ public:
 	/** Strength left in the weakest span, 0 to 1. */
 	float BridgeHealth(int32 B) const;
 	void ReinforceBridge(int32 B, float Hp);
+	/** Makes a building take this many times the punishment. */
+	void Fortify(int32 B, float Times) { Buildings[B].Thick *= Times; for (FBlock& K : Buildings[B].Blocks) K.Strength *= Times; }
 	void PoundBridge(int32 B, const FVector& P, float Dmg);
 	int32 Clinic = -1, School = -1, Station = -1, Bridges[3] = {-1, -1, -1};
 	static FVector PadAt() { return FVector(81, 81, 0) * M; }
@@ -282,6 +287,7 @@ private:
 	void BuildPass();
 	void BuildDelta();
 	void BuildIsland();
+	void BuildAnLoc();
 	/** A pitched roof in two slabs over a building two rooms wide. It goes with the rooms under it. */
 	void Gable(int32 B, const FLinearColor& Col);
 	/** Something too solid to break. */
