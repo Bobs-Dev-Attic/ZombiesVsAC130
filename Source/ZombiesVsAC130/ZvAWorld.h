@@ -136,12 +136,13 @@ public:
 	FVector GoalAt(int32 Field) const { return Fields[Field].P; }
 	FVector FlowDir(const FVector& P, int32 Field = 0) const;
 	double FlowDistance(const FVector& P, int32 Field = 0) const;
+	/** The walking route from a spot, stopping Short cells from its goal. */
+	TArray<FVector2D> Route(const FVector& From, int32 Field, double Short) const;
 
 	void SetLook(EZvALook L);
 	/** Hands tearing at a wall near P. */
 	void Claw(const FVector& P) { Hurt(P, 260, 24, 90); }
 	int32 AddCrash(const FVector2D& At, double Yaw);
-	void Sandbags(const FVector& From, const FVector& To);
 	/** Strength left in the weakest span, 0 to 1. */
 	float BridgeHealth(int32 B) const;
 	void ReinforceBridge(int32 B, float Hp);

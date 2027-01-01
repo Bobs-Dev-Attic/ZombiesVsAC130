@@ -4,7 +4,7 @@
 #include "ZvAOptions.h"
 #include "ZvAGameMode.generated.h"
 
-class AZvAWorld; class AZvAFx; class AZvAUnits; class AZvACombat; class AZvAGunship; class AZvAMission; class AZvARides; class UZvAAudio;
+class AZvAWorld; class AZvAFx; class AZvAUnits; class AZvACombat; class AZvAGunship; class AZvAMission; class AZvARides; class AZvAWorks; class UZvAAudio;
 
 UCLASS()
 class AZvAPlayerController : public APlayerController
@@ -37,6 +37,7 @@ public:
 	UPROPERTY() TObjectPtr<AZvACombat> Combat;
 	UPROPERTY() TObjectPtr<AZvAGunship> Gunship;
 	UPROPERTY() TObjectPtr<AZvARides> Rides;
+	UPROPERTY() TObjectPtr<AZvAWorks> Works;
 	UPROPERTY() TObjectPtr<AZvAMission> Mission;
 	UPROPERTY() TObjectPtr<UZvAAudio> Audio;
 	bool bReady = false;

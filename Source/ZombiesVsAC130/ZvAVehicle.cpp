@@ -265,11 +265,38 @@ const FZvAKit& Make(EZvARide R)
 		B.Trim({246, 0, 84}, {18, 210, 38}, Dark);
 		return B.Done();
 	}
+	case EZvARide::Carrier:
+	{
+		// Armoured carrier: a boat-nosed box on eight wheels, with a gun on the roof and a ramp at the back.
+		FBuild& B = New(TEXT("APC"), 14500, 330, FLinearColor(.20f, .22f, .13f));
+		B.K.Teeth = .45f;
+		B.Frame({-10, 0, 104}, {620, 190, 70}, FLinearColor(.16f, .17f, .105f));
+		B.Wheels({235, 95, -75, -215}, 122, 54, 38);
+		B.Panel({300, 0, 132}, {150, 250, 18}, 1, .35f, 260).Q.Pitch = -24;
+		B.Panel({352, 0, 92}, {16, 240, 62}, .88f, .35f, 260).Q.Pitch = 28;
+		B.Both([&](double s)
+		{
+			for (int32 n = 0; n < 4; ++n) B.Panel({190 - n * 148., s * 128, 158}, {146, 12, 66}, n & 1 ? .93f : .98f, .3f, 220).Q.Roll = s * 14;
+			B.Trim({40, s * 142, 128}, {360, 10, 16}, FLinearColor(.24f, .20f, .13f)); // stowed tools
+			B.Glass({268, s * 62, 168}, {16, 58, 20}, -20);
+		});
+		B.Panel({-34, 0, 194}, {590, 226, 14}, 1.07f, .35f, 240);
+		B.Panel({-334, 0, 140}, {14, 220, 110}, .85f, .35f, 220); // ramp
+		B.Frame({-150, 0, 150}, {280, 150, 30}, Seat, .55f);
+		B.Engine({215, 60, 142}, {110, 90, 50});
+		B.Fuel({-20, -60, 96}, {110, 80, 50}, Steel, 320);
+		B.K.Mount = {40, 0, 210};
+		B.Gun({40, 0, 214}, {110, 110, 30}, FLinearColor(.19f, .21f, .125f), .35f, 200, 160);
+		B.Gun({58, 0, 246}, {70, 62, 36}, FLinearColor(.21f, .23f, .135f), .35f, 200, 120);
+		B.Gun({150, 0, 248}, {150, 12, 12}, Dark, .55f, 110, 50);
+		return B.Done();
+	}
 	case EZvARide::Tank:
 	default:
 	{
 		// Heavy plate: small shells only strip what hangs on the outside.
 		FBuild& B = New(TEXT("TANK"), 42000, 620, FLinearColor(.20f, .21f, .13f));
+		B.K.Teeth = .22f;
 		B.Frame({0, 0, 98}, {690, 210, 92}, FLinearColor(.17f, .18f, .11f));
 		B.Panel({300, 0, 146}, {170, 330, 26}, 1, .3f, 520).Q.Pitch = -14;
 		B.Panel({-30, 0, 158}, {500, 330, 22}, 1.05f, .3f, 480);

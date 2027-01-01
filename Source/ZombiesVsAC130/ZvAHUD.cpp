@@ -178,7 +178,7 @@ void AZvAHUD::World(AZvAGameMode* G)
 			if (!Spot(R.P + FVector(0, 0, 170), P)) continue;
 			const float X = FMath::Clamp(900.f / S->CurrentFov(), 16.f, 110.f) * K, Full = FMath::Clamp(R.Hp / R.MaxHp, 0.f, 1.f);
 			Box(P.X - X * .6f, P.Y - X * .45f, X * 1.2f, X * .9f, Blue, 1.3f);
-			Text(R.Name(), P.X, P.Y - X * .45f - 20 * K, 11, Blue, .5f);
+			Text(R.bAlly ? *R.Call : R.Name(), P.X, P.Y - X * .45f - 20 * K, 11, Blue, .5f);
 			Fill(P.X - 30 * K, P.Y + X * .45f + 5 * K, 60 * K, 4 * K, FLinearColor(0, 0, 0, .5f));
 			Fill(P.X - 30 * K, P.Y + X * .45f + 5 * K, 60 * K * Full, 4 * K, Full < .4f ? Red : Green);
 		}
@@ -297,7 +297,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			if (G->Gunship->Load.Num() > Who.Num()) { Who.Add(TEXT("missiles, bombs")); Num.Add(FString::FromInt(Smart)); }
 			R.Emplace(TEXT("Kills ") + FString::Join(Who, TEXT(" / ")), FString::Join(Num, TEXT(" / ")));
 		}
-		R.Append({{TEXT("Crushed by wreckage"), FString::FromInt(U->Crushed)}, {TEXT("Biggest single blast"), FString::FromInt(U->BiggestBlast)}, {TEXT("People hit by your guns"), FString::FromInt(U->FriendlyFire)}});
+		R.Append({{TEXT("Killed by wreckage / ground forces"), FString::Printf(TEXT("%d / %d"), U->Crushed, U->TheirKills)}, {TEXT("Biggest single blast"), FString::FromInt(U->BiggestBlast)}, {TEXT("People hit by your guns"), FString::FromInt(U->FriendlyFire)}});
 		float Y = H * .17f + 130 * K;
 		for (const auto& r : R) { Text(r.Key, X, Y, 16, White, 0, TEXT("Regular")); Text(r.Value, X + 520 * K, Y, 16, White, 1); Y += 38 * K; }
 		Text(bWin ? TEXT("N  next mission      R  fly it again      M  missions") : TEXT("R  try again      M  missions"), X, Y + 24 * K, 14, Amber);

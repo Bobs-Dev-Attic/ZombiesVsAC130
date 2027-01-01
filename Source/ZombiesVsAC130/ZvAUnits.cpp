@@ -7,6 +7,7 @@
 #include "ZvASettings.h"
 #include "ZvATerrain.h"
 #include "ZvARides.h"
+#include "ZvAWorks.h"
 #include "ZvAWorld.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -313,6 +314,31 @@ int32 AZvAUnits::Aim(const FVector& From, double Range) const
 bool AZvAUnits::Shoot(const FVector& From, double Range, float Dmg, float Chance)
 {
 	const int32 T = Aim(From, Range);
+	return T != INDEX_NONE && ShootAt(From, Units[T].Id, Dmg, Chance);
+}
+
+int32 AZvAUnits::Pick(const FVector& From, double Min, double Range, double Yaw, double Arc) const
+{
+	TArray<TPair<double, int32>, TInlineAllocator<64>> Near;
+	for (int32 j = 0; j < Units.Num(); ++j)
+	{
+		if (!Units[j].IsZombie()) continue;
+		const double D = FVector::Dist2D(From, Units[j].P);
+		if (D > Min && D < Range && (Arc >= 180 || FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, (Units[j].P - From).Rotation().Yaw)) < Arc)) Near.Emplace(D, j);
+	}
+	Near.Sort();
+	for (int32 n = 0; n < FMath::Min(Near.Num(), 4); ++n)
+	{
+		const FVector To = Units[Near[n].Value].P + FVector(0, 0, 130);
+		FHitResult H;
+		if (!GetWorld()->LineTraceSingleByObjectType(H, From, To, FCollisionObjectQueryParams(ECC_WorldStatic)) || FVector::Dist(H.ImpactPoint, To) < 200) return Units[Near[n].Value].Id;
+	}
+	return 0;
+}
+
+bool AZvAUnits::ShootAt(const FVector& From, int32 Id, float Dmg, float Chance)
+{
+	const int32 T = Units.IndexOfByPredicate([Id](const FUnit& U) { return U.Id == Id; });
 	if (T == INDEX_NONE) return false;
 	const FVector B = Units[T].P + FVector(0, 0, 130) + FMath::VRand() * 90, D = (B - From).GetSafeNormal();
 	AZvAGameMode::Get(this)->Fx->Streak(From + D * 90, B, 7, FLinearColor(1.f, .75f, .25f), 8, .05f);
@@ -369,7 +395,7 @@ void AZvAUnits::ShockPass(const FVector& P, double R0, double R1, EZvAWeapon W, 
 		U.Hp -= S.Damage * F * (U.IsFriendly() && R > S.LethalRadius ? 0 : 1);
 		// How badly it comes apart depends on how close it was and how big the shell.
 		const float Tear = FMath::Clamp((S.Punch == EZvAPunch::Large ? 1.35f : S.Punch == EZvAPunch::Medium ? 1.0f : .75f) * (float)F * Rnd(.75f, 1.15f), 0.f, 1.f);
-		if (U.Hp <= 0) Kill(i, Vel, (int32)W, Tear);
+		if (U.Hp <= 0) Kill(i, Vel, bTheirs ? -1 : (int32)W, Tear);
 		else if (U.IsZombie() && S.Damage * F > 6 && FMath::FRand() < .55f && (U.Type != EZvAUnit::Brute || U.Hp < 200))
 		{
 			const int32 Limbs[] = {ArmL, ArmR, ThighL, ThighR, ShinL, ShinR};
@@ -434,7 +460,7 @@ void AZvAUnits::Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear)
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (U.IsFriendly())
 	{
-		if (Weapon >= 0) ++FriendlyFire;
+		if (Weapon >= 0) { ++FriendlyFire; UE_LOG(LogZvA, Display, TEXT("ZVA_FF %.1f s: type %d group %d by %d at (%.0f, %.0f)"), G->Mission->LiveTime, (int32)U.Type, U.Group, Weapon, U.P.X / M, U.P.Y / M); }
 		if (U.Type == EZvAUnit::Civilian) ++CiviliansLost; else ++SoldiersLost;
 		if (Weapon < 0) Turning.Add({U.P, 5.f});
 		Tear = 0;
@@ -445,6 +471,7 @@ void AZvAUnits::Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear)
 		BiggestBlast = FMath::Max(BiggestBlast, ++Blast);
 		if (Blast == 6 && Weapon < (int32)EZvAWeapon::Count && ZvASpec((EZvAWeapon)Weapon).Punch == EZvAPunch::Large) G->BigHit();
 	}
+	else ++TheirKills;
 	G->Mission->OnUnitDied(U.Type, U.Group, Weapon);
 	if (!U.IsZombie()) { Dying.Add({U, Vel, U.Type == EZvAUnit::Dummy ? Tear : 0.f}); return; }
 	const FVector Mid = U.P + FVector(0, 0, (U.bCrawl ? 25 : 110) * U.Scale);
@@ -726,10 +753,10 @@ void AZvAUnits::Tick(float Dt)
 			{
 				if (!Units[j].IsFriendly()) continue;
 				const double D = FVector::Dist2D(U.P, Units[j].P);
-				if (D < Best) { Best = D; Prey = j; }
+				if (D < Best && (Units[j].Group < 60 || D < 15 * M)) { Best = D; Prey = j; } // a gun nest does not draw them off
 			}
 			FVector RideP;
-			const int32 Ride = G->Rides->Nearest(U.P, Best, RideP);
+			const int32 Ride = G->Rides->Nearest(U.P, Best, RideP, 9 * M);
 			if (Ride != INDEX_NONE) Prey = INDEX_NONE;
 			U.State = EState::Move;
 			const double Reach = 110 * U.Scale;
@@ -786,7 +813,7 @@ void AZvAUnits::Tick(float Dt)
 			{
 				U.Timer = Rnd(.6f, 1.3f);
 				const int32 T = Aim(U.P, 42 * M);
-				if (T != INDEX_NONE) { U.Yaw = (Units[T].P - U.P).Rotation().Yaw; Shoot(U.P + FVector(0, 0, 175), 42 * M, 14, .35f); }
+				if (T != INDEX_NONE) { U.Yaw = (Units[T].P - U.P).Rotation().Yaw; Shoot(U.P + FVector(0, 0, 175), 42 * M, 14, G->Mission->Index ? .22f : .35f); }
 			}
 			if (U.bPost)
 			{
@@ -821,6 +848,7 @@ void AZvAUnits::Tick(float Dt)
 		else if (!World->IsBlocked(FVector(N.X, U.P.Y, 0))) U.P.X = N.X;
 		else if (!World->IsBlocked(FVector(U.P.X, N.Y, 0))) U.P.Y = N.Y;
 		if (U.State != EState::Hold) G->Rides->PushOut(U.P, 32 * U.Scale);
+		if (U.IsZombie() && U.State != EState::Hold && G->Works->Meet(U.P, U.V * Dt, 24 * U.Scale, U.Type == EZvAUnit::Brute ? 40.f : 2.f, Dt)) U.State = EState::Attack;
 		Stand(U);
 		if (U.Gone && FMath::FRand() < Dt * 3) G->Fx->BloodPuff(U.P + FVector(0, 0, U.bCrawl ? 20 : 120));
 		if (U.bCrawl && FMath::FRand() < Dt * 1.1f) World->Terrain->Decal(U.P, Rnd(18, 34), FLinearColor(.13f, .007f, .006f), .28f);
@@ -839,9 +867,11 @@ void AZvAUnits::Tick(float Dt)
 	{
 		const int32 I = Find(Id);
 		if (I == INDEX_NONE) continue;
+		const int32 Went = Units[I].Goal;
 		if (Units[I].Skel) Units[I].Skel->DestroyComponent();
 		Units.RemoveAtSwap(I);
 		++CiviliansSaved;
+		++Boarded[Went];
 	}
 
 	Bodies.Begin();

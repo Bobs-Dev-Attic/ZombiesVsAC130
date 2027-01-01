@@ -4,6 +4,8 @@
 #include "ZvAMission.h"
 #include "ZvAOptions.h"
 #include "ZvAVehicle.h"
+#include "ZvARides.h"
+#include "ZvAWorks.h"
 #include "ZvAWorld.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
@@ -127,7 +129,7 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 223);
+	TestEqual(TEXT("line count"), L.Num(), 243);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());
@@ -167,6 +169,40 @@ bool FZvAPunch::RunTest(const FString&)
 	TestTrue(TEXT("stud flying end-on spears brick"), ZvAPunch(EZvAMat::Brick, StudM, 1500, ZvAFrontArea(Q, Stud, FVector::ZAxisVector)) > 0);
 	TestTrue(TEXT("the same stud side-on does not"), ZvAPunch(EZvAMat::Brick, StudM, 1500, ZvAFrontArea(Q, Stud, FVector::XAxisVector)) < 0);
 	TestTrue(TEXT("slow slab bounces"), ZvAPunch(EZvAMat::Brick, SlabM, 300, ZvAFrontArea(Q, Slab, FVector::XAxisVector)) < 0);
+	return true;
+}
+
+ZVA_TEST(Barriers)
+bool FZvABarriers::RunTest(const FString&)
+{
+	for (EZvAWork Kind : {EZvAWork::Bags, EZvAWork::Block, EZvAWork::Wire})
+		for (double Yaw : {0., 37., 90.})
+		{
+			// Someone walks straight at it from six metres away, for as long as it takes.
+			FZvABarrier B = FZvABarrier::Make(Kind, FVector(1000, 500, 0), Yaw);
+			const FVector Side = FRotator(0, Yaw + 90, 0).Vector();
+			FVector P = B.P - Side * 600;
+			const float Lasts = B.Lasts();
+			float T = 0, Through = 0;
+			for (; T < 400 && !Through; T += .05f)
+			{
+				const FVector Step = Side * 250 * .05;
+				P += Step;
+				B.Meet(P, Step, 30, 2, .05f);
+				if (((P - B.P) | Side) > B.H.Y + 40) Through = T;
+			}
+			TestTrue(TEXT("it holds them up"), Through > (Kind == EZvAWork::Wire ? 3.5f : Lasts * .9f));
+			TestTrue(TEXT("but not for ever"), Through > 0 && Through < Lasts + 12);
+			FVector Q = B.P - FRotator(0, Yaw, 0).Vector() * 900;
+			B.Hp = 50;
+			TestFalse(TEXT("nobody is stopped beside it"), B.Meet(Q, Side, 30, 2, .05f));
+			B.Hp = 0;
+			Q = B.P;
+			TestFalse(TEXT("nor once it is down"), B.Meet(Q, Side, 30, 2, .05f));
+		}
+	const TArray<FVector2D> Way = {{0, 0}, {1000, 0}, {1000, 500}};
+	TestTrue(TEXT("halfway along a route"), AZvARides::PathAt(Way, 1200).Equals(FVector(1000, 200, 0), .1));
+	TestTrue(TEXT("a route stops at its end"), AZvARides::PathAt(Way, 9000).Equals(FVector(1000, 500, 0), .1));
 	return true;
 }
 

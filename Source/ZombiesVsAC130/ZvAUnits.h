@@ -70,6 +70,10 @@ public:
 	void StrikeAt(const FVector& P, double Radius, const FVector& Vel, float Mass);
 	/** One shot from someone on the ground at the nearest zombie. False if there is none in range. */
 	bool Shoot(const FVector& From, double Range, float Dmg, float Chance);
+	/** One shot at a particular unit. False if it is gone. */
+	bool ShootAt(const FVector& From, int32 Id, float Dmg, float Chance);
+	/** Id of the nearest zombie in range, within Arc degrees of Yaw and with no wall in between; 0 for none. */
+	int32 Pick(const FVector& From, double Min, double Range, double Yaw, double Arc) const;
 	/** A vehicle driving through. */
 	void RunOver(const FVector& P, double Radius, const FVector& Vel);
 	/** Sends a squad to a new position, by way of a walking route if it is far off. */
@@ -79,6 +83,9 @@ public:
 	float Gnaw[4] = {};                          // damage done at each goal since the mission last looked
 	bool bOpen[4] = {true, true, true, true};    // whether people can get in there
 	uint8 TurnGoal = 0;                          // where the newly dead go
+	bool bTheirs = false;    // the blast being dealt with is from the ground forces, not the gunship
+	int32 TheirKills = 0;    // the dead put down by the ground forces
+	int32 Boarded[4] = {};   // people who have got in at each goal
 	int32 Crushed = 0, Severed = 0, Crawlers = 0, Burst = 0;
 	void ShockPass(const FVector& P, double R0, double R1, EZvAWeapon W, float Scale = 1.f);
 	/** Sets light to anyone standing in a fire. */

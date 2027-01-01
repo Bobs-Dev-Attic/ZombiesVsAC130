@@ -6,6 +6,7 @@
 #include "ZvARides.h"
 #include "ZvATerrain.h"
 #include "ZvAUnits.h"
+#include "ZvAWorks.h"
 #include "ZvAWorld.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -19,7 +20,7 @@
 
 void AZvAGameMode::Demo(float Dt)
 {
-	static const TCHAR* Names[] = {TEXT("brick"), TEXT("siding"), TEXT("concrete"), TEXT("dirt"), TEXT("cement"), TEXT("snow"), TEXT("water"), TEXT("trees"), TEXT("tower"), TEXT("fire"), TEXT("domino"), TEXT("shells"), TEXT("debris"), TEXT("burning"), TEXT("cast")};
+	static const TCHAR* Names[] = {TEXT("brick"), TEXT("siding"), TEXT("concrete"), TEXT("dirt"), TEXT("cement"), TEXT("snow"), TEXT("water"), TEXT("trees"), TEXT("tower"), TEXT("fire"), TEXT("domino"), TEXT("shells"), TEXT("debris"), TEXT("burning"), TEXT("cast"), TEXT("allies")};
 	constexpr int32 Count = UE_ARRAY_COUNT(Names);
 	constexpr float Len = 6.5f;
 	int32 First = 0;
@@ -34,8 +35,8 @@ void AZvAGameMode::Demo(float Dt)
 	if (S >= Count) { QuitAt = .01f; bDemo = false; return; }
 	AZvATerrain* Land = WorldGen->Terrain;
 	const bool bB = S < 3 || S > 7;
-	const FVector Range(AZvAWorld::RangeX, S == 11 ? 70 * M : S == 12 ? -70 * M : S == 13 ? 35 * M : S == 14 ? 110 * M : 0, 0);
-	if (T0 <= 0 && S >= 10 && S != 14)
+	const FVector Range(AZvAWorld::RangeX, S == 11 ? 70 * M : S == 12 ? -70 * M : S == 13 ? 35 * M : S == 14 ? 110 * M : S == 15 ? 150 * M : 0, 0);
+	if (T0 <= 0 && S >= 10 && S < 14)
 	{
 		// Built to order on the open range: a tower with a house ten metres away, or one block and a crowd.
 		DemoB = WorldGen->AddBuilding(FVector2D(Range), 0, S == 10 ? FIntVector(3, 3, 6) : FIntVector(4, 4, 3), FLinearColor(.31f, .30f, .28f), 0, S == 10 ? EZvAMat::Concrete : EZvAMat::Brick);
@@ -81,7 +82,7 @@ void AZvAGameMode::Demo(float Dt)
 		}
 		DemoP.Z = FMath::Max(Land->HeightAt(DemoP.X, DemoP.Y), Land->WaterAt(DemoP.X, DemoP.Y));
 		if (!DemoCam) DemoCam = GetWorld()->SpawnActor<ACameraActor>();
-		const double D = S == 10 ? 48 * M : S == 14 ? 15 * M : S >= 11 ? 46 * M : S == 8 ? 62 * M : bB ? 34 * M : 21 * M;
+		const double D = S == 10 ? 48 * M : S == 14 ? 15 * M : S == 15 ? 25 * M : S >= 11 ? 46 * M : S == 8 ? 62 * M : bB ? 34 * M : 21 * M;
 		FVector Eye = DemoP;
 		double Low = 1e18;
 		for (int32 a = 0; a < 12; ++a) // whichever side is most open
@@ -92,7 +93,7 @@ void AZvAGameMode::Demo(float Dt)
 			if (Cost < Low) { Low = Cost; Eye = E; }
 		}
 		if (S >= 10) Eye = DemoP + FVector(-D, 11 * M * (S == 10), 0);
-		Eye.Z = FMath::Max(Land->HeightAt(Eye.X, Eye.Y), DemoP.Z) + (S == 14 ? 5 : S >= 10 ? 16 : S == 8 ? 18 : bB ? 13 : 8) * M;
+		Eye.Z = FMath::Max(Land->HeightAt(Eye.X, Eye.Y), DemoP.Z) + (S == 14 ? 5 : S == 15 ? 9 : S >= 10 ? 16 : S == 8 ? 18 : bB ? 13 : 8) * M;
 		DemoCam->SetActorLocationAndRotation(Eye, (DemoP + FVector(0, S == 10 ? 11 * M : 0, S == 10 ? 800 : S == 8 ? 900 : bB ? 350 : 120) - Eye).Rotation());
 		DemoCam->GetCameraComponent()->SetFieldOfView(62);
 		DemoCam->GetCameraComponent()->bConstrainAspectRatio = false;
@@ -131,11 +132,33 @@ void AZvAGameMode::Demo(float Dt)
 				Units->NextLook = -1;
 			}
 		}
+		if (S == 15)
+		{
+			// Everything the ground forces have, and a crowd to try it on.
+			Rides->SendAlly(EZvARide::Tank, TEXT("GRIZZLY"), 4, {FVector2D(DemoP) + FVector2D(-6, -11) * M, FVector2D(DemoP) + FVector2D(-3, -11) * M});
+			Rides->SendAlly(EZvARide::Carrier, TEXT("MULE"), 3, {FVector2D(DemoP) + FVector2D(-5, 10) * M, FVector2D(DemoP) + FVector2D(-3, 10) * M});
+			Works->AddNest(DemoP + FVector(-4, 0, 0) * M, 0);
+			Works->Line(EZvAWork::Block, DemoP + FVector(5, -12, 0) * M, DemoP + FVector(5, -2, 0) * M);
+			Works->Line(EZvAWork::Bags, DemoP + FVector(5, 1, 0) * M, DemoP + FVector(5, 8, 0) * M);
+			Works->Line(EZvAWork::Wire, DemoP + FVector(11, -13, 0) * M, DemoP + FVector(11, 13, 0) * M);
+			for (int32 i = 0; i < 40; ++i) Units->Spawn(EZvAUnit::Zombie, DemoP + FVector(FMath::FRandRange(14., 40.), FMath::FRandRange(-14., 14.), 0) * M, 80);
+		}
 		DemoCount = FIntVector4(Units->Crushed, Units->Severed, Units->Burst, WorldGen->PiecesBroken);
 	}
 	// Small shells first, so the parts show, then the howitzer.
 	const FVector Off = DemoCam->GetActorRightVector().GetSafeNormal2D() * 350;
-	if (S == 14) { if (At(2.3f)) Combat->Detonate(DemoP + FVector(0, -5 * M, 0), EZvAWeapon::Gun40); }
+	if (S == 15)
+	{
+		if (At(.5f) || At(3.f) || At(6.3f))
+		{
+			FString Ally;
+			for (const AZvARides::FRide& R : Rides->Rides) Ally += FString::Printf(TEXT(" %s hp=%.0f rounds=%d shells=%d"), *R.Call, R.Hp, R.Rounds, R.Shells);
+			float Hp = 0;
+			for (const FZvABarrier& B : Works->Barriers) Hp += B.Hp;
+			UE_LOG(LogZvA, Display, TEXT("ZVA_ALLIES %.1f s: crowd=%d killed=%d nest rounds=%d barriers=%.0f broken=%d%s"), T, Units->CountGroup(80), Units->TheirKills, Works->Nests[0].Rounds, Hp, Works->Broken, *Ally);
+		}
+	}
+	else if (S == 14) { if (At(2.3f)) Combat->Detonate(DemoP + FVector(0, -5 * M, 0), EZvAWeapon::Gun40); }
 	else if (S == 10) { if (At(.8f)) WorldGen->Undermine(DemoB, FVector::YAxisVector); }
 	else if (S == 13)
 	{
