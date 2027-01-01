@@ -91,7 +91,7 @@ void AZvAMission::TickCrewTalk(float Dt)
 		const int32 Bit = 1 << (int32)W, A = S->Ammo[(int32)W];
 		if (Sp.Guide != EZvAGuide::None) continue;
 		if (A == 0 && !(SaidEmpty & Bit)) { if (Chat({TEXT("CTK_043")}, 0)) SaidEmpty |= Bit; }
-		else if (A > 0 && A < Sp.Ammo * .15f && !(SaidLow & Bit)) { if (Chat({TEXT("CTK_042")}, 0)) SaidLow |= Bit; }
+		else if (A > 0 && A < S->Full[(int32)W] * .15f && !(SaidLow & Bit)) { if (Chat({TEXT("CTK_042")}, 0)) SaidLow |= Bit; }
 	}
 	if (S->Weapon == EZvAWeapon::Gun105 && LiveTime > 8 && U->NearestFriendly(S->Aim) < ZvASpec(EZvAWeapon::Gun105).Danger) Chat({TEXT("CTK_103")}, 40);
 	if (S->bJammedHot) Chat({TEXT("TRN_022")}, 25);

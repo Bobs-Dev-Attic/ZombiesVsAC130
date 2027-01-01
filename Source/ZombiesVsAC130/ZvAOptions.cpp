@@ -1,4 +1,6 @@
 #include "ZvAOptions.h"
+#include "ZvAHangar.h"
+#include "ZvAMission.h"
 #include "ZvAAudio.h"
 #include "ZvAGameMode.h"
 #include "ZvACommon.h"
@@ -77,6 +79,7 @@ FString FZvAOptions::Label(const FKey& K)
 
 TArray<FZvAOptionsPage::FRow> FZvAOptionsPage::Rows() const
 {
+	if (bHangar) return HangarRows();
 	if (bFun) return FunRows();
 	FZvAOptions& O = FZvAOptions::Get();
 	TArray<FRow> R;
@@ -147,7 +150,7 @@ bool FZvAOptionsPage::Tick(APlayerController* PC)
 		for (const FKey& K : All)
 			if (FZvAOptions::CanBind(K) && PC->WasInputKeyJustPressed(K)) { FZvAOptions::Get().Bind(R[Line].Key, K); bListening = false; bChanged = true; break; }
 	}
-	else if (Hit({EKeys::Escape, bFun ? EKeys::F : EKeys::O, EKeys::BackSpace, EKeys::Gamepad_FaceButton_Right})) bOpen = false;
+	else if (Hit({EKeys::Escape, bHangar ? EKeys::H : bFun ? EKeys::F : EKeys::O, EKeys::BackSpace, EKeys::Gamepad_FaceButton_Right})) bOpen = false;
 	else if (Hit({EKeys::Up, EKeys::Gamepad_DPad_Up})) Line = (Line + R.Num() - 1) % R.Num();
 	else if (Hit({EKeys::Down, EKeys::Gamepad_DPad_Down})) Line = (Line + 1) % R.Num();
 	else if (const int32 D = Hit({EKeys::Right, EKeys::Gamepad_DPad_Right}) - Hit({EKeys::Left, EKeys::Gamepad_DPad_Left}); D && R[Line].Nudge) { R[Line].Nudge(D); bChanged = true; }
@@ -158,7 +161,12 @@ bool FZvAOptionsPage::Tick(APlayerController* PC)
 	}
 	if (bChanged)
 	{
-		if (bFun) FZvAFun::Get().Save(); else FZvAOptions::Get().Save();
+		if (bHangar)
+		{
+			FZvAHangar::Get().Save();
+			if (G && G->Mission->Phase == EZvAPhase::Title) G->Mission->PickAircraft(FZvAHangar::Get().bGhost); // shows the guns behind the page
+		}
+		else if (bFun) FZvAFun::Get().Save(); else FZvAOptions::Get().Save();
 		if (G && G->Audio) G->Audio->ApplyVolumes();
 		if (G) G->Sound(TEXT("click"), .5f);
 	}

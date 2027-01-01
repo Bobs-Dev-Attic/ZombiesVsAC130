@@ -27,7 +27,7 @@ void AZvACombat::Fire(EZvAWeapon W, const FVector& Muzzle, const FVector& Aim, i
 		return;
 	}
 	const FVector V0 = ZvALaunchVelocity(Muzzle, Aim, S.Speed, ZvAGravity);
-	const FVector V = FMath::VRandCone(V0.GetSafeNormal(), FMath::DegreesToRadians(S.SpreadDeg)) * V0.Size();
+	const FVector V = FMath::VRandCone(V0.GetSafeNormal(), FMath::DegreesToRadians(S.SpreadDeg * AZvAGameMode::Get(this)->Gunship->Spread)) * V0.Size();
 	Shells.Add({Muzzle, V, W, 0, (float)(FVector::Dist(Muzzle, Aim) / S.Speed), Type});
 	++Fired[(int32)W];
 }
