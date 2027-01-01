@@ -185,7 +185,7 @@ UStaticMesh* FZvASoup::Build(UObject* Outer, UMaterialInterface* Mat, bool bColl
 		B.AppendTriangle(I[0], I[1], I[2], G);
 	}
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer);
-	Mesh->GetStaticMaterials().Add(FStaticMaterial(Mat, TEXT("Mat"), TEXT("Mat")));
+	Mesh->GetStaticMaterials().Add(FStaticMaterial(Mat, TEXT("Mat"))); // the third name only exists in the editor
 	UStaticMesh::FBuildMeshDescriptionsParams Params;
 	Params.bFastBuild = true;
 	Params.bBuildSimpleCollision = bCollision;
