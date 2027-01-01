@@ -24,17 +24,18 @@ static FString GradeKey(int32 Mission) { return FString::Printf(TEXT("Mission%d"
 AZvAMission::AZvAMission() { PrimaryActorTick.bCanEverTick = true; }
 
 /** Columns are found by name. Ids look like vo_trn_010_fire_control: mission line TRN_010, spoken by Fire Control. */
-bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString& Error, bool bRadio)
+bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString& Error)
 {
 	const FCsvParser Parser(Csv);
 	const FCsvParser::FRows& Rows = Parser.GetRows();
 	if (Rows.Num() < 2) { Error = TEXT("no rows"); return false; }
-	int32 Id = -1, Tx = -1;
+	int32 Id = -1, Tx = -1, So = -1;
 	for (int32 i = 0; i < Rows[0].Num(); ++i)
 	{
 		const FString H = FString(Rows[0][i]).TrimStartAndEnd();
 		if (H.Equals(TEXT("Id"), ESearchCase::IgnoreCase)) Id = i;
 		if (H.Equals(TEXT("Quote"), ESearchCase::IgnoreCase)) Tx = i;
+		if (H.Equals(TEXT("Sound"), ESearchCase::IgnoreCase)) So = i;
 	}
 	if (Id < 0 || Tx < 0) { Error = TEXT("needs Id and Quote columns"); return false; }
 	TSet<FName> Seen;
@@ -45,7 +46,7 @@ bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString&
 		FZvALine L;
 		L.File = FString(Rows[r][Id]).TrimStartAndEnd();
 		L.Text = FString(Rows[r][Tx]).TrimStartAndEnd();
-		L.bRadio = bRadio;
+		L.bRadio = Rows[r].IsValidIndex(So) && FString(Rows[r][So]).Contains(TEXT("radio"));
 		TArray<FString> Bits;
 		L.File.ParseIntoArray(Bits, TEXT("_"));
 		if (Bits.Num() < 4 || Bits[0] != TEXT("vo")) { Error = FString::Printf(TEXT("Id '%s' should look like vo_trn_010_sensor"), *L.File); return false; }
@@ -60,13 +61,11 @@ bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString&
 
 bool AZvAMission::LoadSheets(TArray<FZvALine>& Out, FString& Error)
 {
-	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv"), TEXT("squads-radio.csv"), TEXT("extra-radio.csv"), TEXT("allies-radio.csv"), TEXT("laos-radio.csv"), TEXT("laos-voices.csv"), TEXT("briefing-radio.csv"), TEXT("delta-radio.csv"), TEXT("delta-voices.csv"), TEXT("grenada-radio.csv"), TEXT("grenada-voices.csv")})
-	{
-		FString Csv;
-		const bool bRadio = FCString::Strstr(Name, TEXT("radio")) != nullptr;
-		if (!FFileHelper::LoadFileToString(Csv, *(FPaths::ProjectContentDir() / TEXT("Data") / Name))) { Error = FString(Name) + TEXT(" is missing"); return false; }
-		if (!ParseLines(Csv, Out, Error, bRadio)) { Error = FString(Name) + TEXT(": ") + Error; return false; }
-	}
+	// One sheet for everything that is said. Its Sound column tells radio from crew voices.
+	const TCHAR* Name = TEXT("voice-lines.csv");
+	FString Csv;
+	if (!FFileHelper::LoadFileToString(Csv, *(FPaths::ProjectContentDir() / TEXT("Data") / Name))) { Error = FString(Name) + TEXT(" is missing"); return false; }
+	if (!ParseLines(Csv, Out, Error)) { Error = FString(Name) + TEXT(": ") + Error; return false; }
 	return true;
 }
 

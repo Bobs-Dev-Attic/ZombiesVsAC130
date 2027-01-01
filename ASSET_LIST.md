@@ -2,44 +2,32 @@
 
 Everything has a stand-in, so the game runs with none, some or all of these. Do them in this order.
 
-| # | What | Sheet (Content/Data) | Rows | Status |
+| # | What | File | Rows | Status |
 |---|---|---|---|---|
-| 1 | Training radio | training-radio.csv | 14 | done |
-| 2 | Training crew voices | training-voices.csv | 25 | done |
-| 3 | Sounds | training-sounds.csv | 34 | 12 left: `creak`, `burst_air`, `burst_inside`, `ignite`, `fire`, `debris_metal`, `debris_stone`, `metal_bend`, `dirt_rain`, `smoke_whoosh`, `rotor`, `truck_engine` |
-| 4 | **Mission radio** | missions-radio.csv | 46 | to record, War Game Radio Traffic workflow |
-| 5 | **Mission crew voices** | missions-voices.csv | 22 | to record, War Game Voices workflow |
-| 6 | **Crew talk, radio** | crewtalk-radio.csv | 4 | to record, War Game Radio Traffic workflow |
-| 7 | **Crew talk, voices** | crewtalk-voices.csv | 46 | to record, War Game Voices workflow |
-| 8 | **Ghostrider sounds** | ghostrider-sounds.csv | 3 | to make: `gun30`, `missile_launch`, `bomb_release` |
-| - | Squad and wave calls | squads-radio.csv | 21 | done, from the second radio2 pack |
-| - | Extra radio calls | extra-radio.csv | 45 | done, from the radio1, radio2 and voices2 packs |
-| 8b | **Ground forces radio** | allies-radio.csv | 20 | to record, War Game Radio Traffic workflow |
-| 8c | **Mountain pass radio** | laos-radio.csv | 17 | to record, War Game Radio Traffic workflow |
-| 8d | **Mountain pass crew voices** | laos-voices.csv | 14 | to record, War Game Voices workflow |
-| 8e | **Mountain pass sounds** | laos-sounds.csv | 3 | to make: `jungle_night`, `river_flow`, `tree_fall` |
-| 8f | **Opening flight briefings** | briefing-radio.csv | 18 | to record, War Game Radio Traffic workflow |
-| 8g | **Opening flight sounds** | briefing-sounds.csv | 3 | to make: `space_drift`, `cloud_rush`, `plane_pass` |
-| 8h | **Delta camp radio** | delta-radio.csv | 15 | to record, War Game Radio Traffic workflow |
-| 8i | **Delta camp crew voices** | delta-voices.csv | 15 | to record, War Game Voices workflow. New voice: the loadmaster |
-| 8j | **Delta camp sounds** | delta-sounds.csv | 4 | to make: `minigun_loop`, `minigun_tail`, `flare_pop`, `paddy_night` |
-| 8k | **Grenada radio** | grenada-radio.csv | 17 | to record, War Game Radio Traffic workflow |
-| 8l | **Grenada crew voices** | grenada-voices.csv | 9 | to record, War Game Voices workflow |
-| 8m | **Grenada sounds** | grenada-sounds.csv | 2 | to make: `surf`, `transport_land` |
-| 9 | Characters | training-models.csv, Kind = character | 5 | zombies and civilians done; **soldier** left |
-| 10 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
-| 11 | Props | training-models.csv, Kind = prop | 11 | to make |
+| 1 | **Radio and crew voices** | [missing-voice-lines.csv](Recordings/missing-voice-lines.csv) | 243 | to record. Rows 1-137 are radio, rows 138-243 are crew voices |
+| 2 | **Sounds** | [missing-sounds.csv](Recordings/missing-sounds.csv) | 27 | to make |
+| 3 | Characters | training-models.csv, Kind = character | 5 | zombies, civilians and soldiers done |
+| 4 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
+| 5 | Props | training-models.csv, Kind = prop | 11 | to make |
 
-Record from these sheets, not from `Design/Missions`. Those were a proposal with different mission details and wording, and the game does not read them. 45 of the lines recorded from them fit the game and are in `Content/Voice/extra`; the rest describe things that do not happen here, such as dropping the bridge or a water tower.
+## The two sheets
+
+- `Content/Data/voice-lines.csv` is everything that is said, recorded or not. The game reads its text from here.
+- `Content/Data/sounds.csv` is every sound effect.
+- `Recordings/` holds the same two sheets with only the rows that have no recording yet. Use these in ComfyUI.
+
+After copying recordings in, run `python Tools/recordings.py`. It rewrites both files in `Recordings/`, so finished rows drop off. Do not edit those two by hand.
+
+Record from `Recordings/`, not from `Design/Missions`. Those were a proposal with different mission details and wording, and the game does not read them. 45 of the lines recorded from them fit the game and are in `Content/Voice/extra`; the rest describe things that do not happen here, such as dropping the bridge or a water tower.
 
 Play each take before copying it in. Some of the last packs began with a few made-up words before the line, and those takes were left out.
 
-## Audio (rows 1-9)
+## Audio (rows 1 and 2)
 
 In each workflow, change three things:
 
-1. CSV Column Reader: pick the sheet.
-2. ROWS loop, `max_iteration`: the number of rows above.
+1. CSV Column Reader: pick the file from `Recordings/`.
+2. ROWS loop, `max_iteration`: the number of rows. Speech needs two runs, because radio and crew voices use different workflows: War Game Radio Traffic for the rows whose Sound column says "radio filter", then War Game Voices for the rows that say "a quiet room".
 3. The output folder text, now `audio/m1_abrams/...`: use `audio/ac130/radio/`, `audio/ac130/voices/` or `audio/ac130/sfx/`, so these do not mix with your other game.
 
 Copy the MP3s in as they are, numbers included (`vo_trn_001_bastion_00001_.mp3`):
@@ -49,13 +37,12 @@ Copy the MP3s in as they are, numbers included (`vo_trn_001_bastion_00001_.mp3`)
 
 Subfolders are fine. There is nothing to import. If several takes are there, the game picks one at random, so delete the takes you do not like. WAV works too.
 
-- **Make the first three sound rows before the radio lines.** `war_radio_static`, `war_radio_key_on` and `war_radio_key_off` are the files the Radio Traffic workflow mixes in, not game sounds. Pick the best take of each in that workflow's three Load Audio nodes (they currently point at `.wav` files with the same names).
 - Leave the tone, static and click nodes **on** for radio. The game plays those files untouched.
 - Leave them **bypassed** for voices, as they are now. The game adds the intercom sound itself.
 - The Voices template ends with "in a calm, conversational voice". Several crew lines are urgent, so shorten that to "speaking in [LANGUAGE]" for this sheet.
 - `engine`, `gun25_loop`, `fire`, `rotor`, `truck_engine`, `jungle_night`, `river_flow` and `space_drift` are loops. The 25 mm switches from single shots to a real continuous burst once `gun25_loop` exists; make `gun25_tail` with it.
 
-## Characters (row 10)
+## Characters (row 3)
 
 In the game now: three zombies (also used for runners and brutes) and four civilians. A type can have any number of models, and each new character picks one. The lists are in Project Settings > Game > Zombies vs AC130 Art.
 
@@ -79,11 +66,11 @@ Death animations are not needed: physics does that.
 
 **Not on GitHub.** The repo is public, and the zombie packs and running animations look like licensed Epic and Mixamo files, so they stay on this PC (listed in `.git/info/exclude`). Without them the game uses blocky zombies and the made-up run. Keep your own copies.
 
-## Aircraft (row 11)
+## Aircraft (row 4)
 
 Static FBX, nose along +X, centimetres. It has a slot on the same settings page.
 
-## Props (row 12)
+## Props (row 5)
 
 There are no slots for these yet. Send me the first one and I will add them. Keep each car as separate body, doors, bonnet and wheels if your workflow can, so it can come apart.
 
