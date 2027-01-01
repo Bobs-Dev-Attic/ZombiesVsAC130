@@ -297,6 +297,8 @@ void AZvAGameMode::TestHooks(float Dt)
 		}
 	}
 	static const bool bRuin = FParse::Param(FCommandLine::Get(), TEXT("ZvARuin"));
+	static const bool bBodies = FParse::Param(FCommandLine::Get(), TEXT("ZvABodies"));
+	if (bBodies) Bodies();
 	static const bool bWrecks = FParse::Param(FCommandLine::Get(), TEXT("ZvAWrecks"));
 	if (bRuin && Clock > 3) Ruin();
 	if (bWrecks && Clock > 3) Wrecks();
@@ -318,6 +320,7 @@ void AZvAGameMode::TestHooks(float Dt)
 		{ FString Q; for (const auto& P : Mission->Said) Q += FString::Printf(TEXT(" %s=%d"), *P.Key.ToString(), P.Value); UE_LOG(LogZvA, Display, TEXT("ZVA_SAID%s"), *Q); }
 		UE_LOG(LogZvA, Display, TEXT("ZVA_SPLIT game=%.1fms draw=%.1fms gpu=%.1fms"), GameMs / FMath::Max(Frames, 1), DrawMs / FMath::Max(Frames, 1), GpuMs / FMath::Max(Frames, 1));
 		if (Audio) { FString Heard; for (const auto& P : Audio->Plays) Heard += FString::Printf(TEXT(" %s=%d"), *P.Key.ToString(), P.Value); UE_LOG(LogZvA, Display, TEXT("ZVA_HEARD%s"), *Heard); }
+		UE_LOG(LogZvA, Display, TEXT("ZVA_BODIES struck by wreckage=%d | limbs=%d bounced=%d off vehicles=%d | settled=%d on rubble=%d | solid rubble=%d"), WorldGen->BodyHits, Fx->Limbs, Fx->LimbHits, Fx->LimbCars, Units->Settled, Units->OnRubble, WorldGen->NumSolid());
 		for (const auto& T : FZvATimer::All()) UE_LOG(LogZvA, Display, TEXT("ZVA_TIME %s n=%d avg=%.2f max=%.1f ms"), *T.Key, T.Value.N, T.Value.Sum / T.Value.N, T.Value.Max);
 		QuitAt = 0;
 		FPlatformMisc::RequestExit(false);

@@ -317,7 +317,7 @@ void AZvARides::PushOut(FVector& P, double Margin) const
 
 void AZvARides::OnHullHit(UPrimitiveComponent* Me, AActor* Other, UPrimitiveComponent* OtherComp, FVector Impulse, const FHitResult& Hit)
 {
-	if (Bumps.Num() > 30) return;
+	if (Bumps.Num() > 30 || (OtherComp && OtherComp->GetCollisionObjectType() == ZvABodyChannel)) return; // a body does not dent a car
 	const FRide* R = Hulks.FindByPredicate([Me](const FRide& X) { return X.Body == Me; });
 	// Handled in Tick: this arrives in the middle of the physics step.
 	if (R && R->bLoose && R->HitCd <= 0 && R->LastV.Size() > 300) Bumps.Add({R->Id, FVector(Hit.ImpactPoint), OtherComp});

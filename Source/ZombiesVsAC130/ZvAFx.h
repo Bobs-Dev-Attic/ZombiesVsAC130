@@ -24,6 +24,9 @@ public:
 	/** Blood and flesh. Drops leave stains where they land. */
 	void Gore(const FVector& P, const FVector& Vel, int32 Meat, int32 Drops);
 	void BloodPuff(const FVector& P);
+	/** A torn-off limb: a drawn piece that bounces off walls, vehicles and rubble, and can come to rest on them. */
+	void Limb(const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col);
+	int32 Limbs = 0, LimbHits = 0, LimbCars = 0;
 	void Shard(const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col, float Mass = 0, uint8 Mat = 0);
 	void Shards(const FVector& P, const FVector& Vel, const FLinearColor& Col, bool bSplinter, int32 Count);
 	void Glass(const FVector& P, const FVector& Out);
@@ -59,6 +62,7 @@ private:
 		bool bRing = false; // rolls round a smoke ring instead of flying free
 		FVector Hub = FVector::ZeroVector;
 		float Mass = 0;
+		bool bLimb = false;
 		uint8 Mat = 0;
 		float G0 = 0, G1 = 0, H0 = 0, H1 = .2f;
 		bool bCube = false;

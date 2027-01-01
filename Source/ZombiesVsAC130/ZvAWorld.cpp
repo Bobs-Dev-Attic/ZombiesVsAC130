@@ -160,6 +160,12 @@ void AZvAWorld::Generate()
 	HardIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, true, true);
 	SoftIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, true, false);
 	RubbleIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, true, false);
+	RubbleSolid = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
+	RubbleSolid->SetVisibility(false);
+	RubbleSolid->SetCollisionObjectType(ZvARubbleChannel);
+	RubbleSolid->SetCollisionResponseToAllChannels(ECR_Ignore);
+	RubbleSolid->SetCollisionResponseToChannel(ZvABodyChannel, ECR_Block);
+	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
 	BuildTown();
@@ -180,6 +186,7 @@ void AZvAWorld::Generate()
 		C->SetStaticMesh(ZvACube());
 		C->SetCollisionProfileName(TEXT("PhysicsActor"));
 		C->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
+		C->SetCollisionResponseToChannel(ZvABodyChannel, ECR_Ignore);
 		C->SetNotifyRigidBodyCollision(false); // see Tell
 		// Nothing listens for overlaps or walks a nav mesh, and both cost time on every move of every piece.
 		C->SetGenerateOverlapEvents(false);
@@ -688,7 +695,25 @@ void AZvAWorld::Rubble(const FTransform& T, const FLinearColor& Col, bool bSettl
 	R.Q = T.GetRotation();
 	R.Size = T.GetScale3D() * 100;
 	R.bHigh = R.P.Z - R.Size.GetMax() * .5 > HeightAt(R.P.X, R.P.Y) + 15;
+	Solidify(I);
 	if (bSettled && !Floaty() && !IsHeld(R, true)) Slips.Add({I, 0, 0, FQuat::Identity});
+}
+
+/** Gives a large enough piece a solid shape where it lies. The newest few hundred have one; older ones lose theirs. */
+void AZvAWorld::Solidify(int32 Rest)
+{
+	constexpr int32 Most = 250;
+	FRest& R = Rests[Rest];
+	const double Long = R.Size.GetMax(), Thin = R.Size.GetMin(), Mid = R.Size.X + R.Size.Y + R.Size.Z - Long - Thin;
+	const bool bWant = !ZvASoftBodies() && Long > 90 && Mid > 45 && Thin > 12;
+	if (!bWant && R.Solid < 0) return;
+	const FTransform T = bWant ? FTransform(R.Q, R.P, R.Size / 100) : FTransform(FQuat::Identity, Gone, FVector(.1));
+	if (R.Solid >= 0) { RubbleSolid->UpdateInstanceTransform(R.Solid, T, true, false, true); return; }
+	if (SolidOf.Num() < Most) { R.Solid = SolidOf.Add(Rest); RubbleSolid->AddInstance(T, true); return; }
+	R.Solid = NextSolid++ % Most;
+	Rests[SolidOf[R.Solid]].Solid = -1;
+	SolidOf[R.Solid] = Rest;
+	RubbleSolid->UpdateInstanceTransform(R.Solid, T, true, false, true);
 }
 
 /** Rubble lies still until what it lies on goes; then it drops to the next thing down. */
@@ -735,7 +760,7 @@ void AZvAWorld::TickRubble(float Dt)
 		const bool bDown = R.P.Z <= S.Z;
 		if (bDown) { R.P.Z = S.Z; R.Q = S.Q; }
 		RubbleIsm->UpdateInstanceTransform(S.I, FTransform(R.Q, R.P, R.Size / 100), true, false, true);
-		if (bDown) Slips.RemoveAtSwap(n);
+		if (bDown) { Solidify(S.I); Slips.RemoveAtSwap(n); }
 	}
 	if (Was) RubbleIsm->MarkRenderInstancesDirty();
 }
@@ -855,6 +880,7 @@ void AZvAWorld::Wake(const FLate& L)
 	D.C->SetPhysMaterialOverride(PhysMats[(int32)Mt]);
 	// Heavy pieces also knock into each other.
 	D.C->SetCollisionResponseToChannel(ECC_PhysicsBody, Mass > 150 ? ECR_Block : ECR_Ignore);
+	D.C->SetCollisionResponseToChannel(ZvABodyChannel, Mass > 150 && !ZvASoftBodies() ? ECR_Block : ECR_Ignore);
 	D.SoundCd = 0;
 	D.C->SetVisibility(true);
 	D.C->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -945,6 +971,7 @@ void AZvAWorld::OnDebrisHit(UPrimitiveComponent* Me, AActor* Other, UPrimitiveCo
 	++HitReports;
 	const int32 I = DebrisComps.IndexOfByKey(Me);
 	if (I == INDEX_NONE || !Debris[I].bOn || Knocks.Num() > 24) return;
+	if (OtherComp && OtherComp->GetCollisionObjectType() == ZvABodyChannel) { ++BodyHits; return; }
 	// Energy just before the hit decides what it does to a wall, a car or a floor below.
 	const double V = Debris[I].LastV.Size();
 	if (V > 450 && Debris[I].SoundCd <= 0)

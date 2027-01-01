@@ -85,6 +85,9 @@ public:
 	void Burn(const FVector& P, double Radius);
 	TArray<TPair<FVector, float>> Burning; // where to draw flames this frame
 	int32 Burnt = 0;
+	/** Height above the ground of each body near a spot, for staged tests. */
+	TArray<double> BodyHeights(const FVector& P, double Radius) const;
+	int32 Settled = 0, OnRubble = 0; // bodies that have come to rest, and those lying on rubble
 	bool SegmentHit(const FVector& A, const FVector& B, FVector& Out) const;
 	int32 CountZombies() const;
 	int32 CountGroup(int32 Group) const;

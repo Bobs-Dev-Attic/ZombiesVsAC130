@@ -305,3 +305,5 @@ bool FZvAStore::Save(const FString& File, const TMap<FString, FString>& Values)
 	if (!bOk) UE_LOG(LogZvA, Error, TEXT("Could not save %s"), *File);
 	return bOk;
 }
+
+bool ZvASoftBodies() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("ZvASoftBodies")); return b; }

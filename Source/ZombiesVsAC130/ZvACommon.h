@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Engine/EngineTypes.h"
 #include "ZombiesVsAC130.h"
 
 class UStaticMesh;
@@ -64,6 +65,12 @@ const FZvAAmmoSpec& ZvAAmmo(EZvAWeapon W, int32 Type);
 FVector ZvALaunchVelocity(const FVector& From, const FVector& Target, float Speed, float G);
 
 constexpr float ZvAGravity = -980.f;
+/** Collision types. The dead are not ordinary physics bodies, so heavy wreckage can hit them while crumbs and other bodies do not. */
+constexpr ECollisionChannel ZvABodyChannel = ECC_Pawn;
+/** Lying rubble. Only bodies and limbs feel it; shells, debris and sight lines pass as before. */
+constexpr ECollisionChannel ZvARubbleChannel = ECC_Destructible;
+/** -ZvASoftBodies: bodies pass through debris and rubble and limbs through walls, as they used to, to time one against the other. */
+bool ZvASoftBodies();
 
 /** Bag of flat-shaded triangles that becomes a static mesh. Winding is fixed up automatically. */
 struct FZvASoup
