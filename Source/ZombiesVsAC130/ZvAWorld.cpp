@@ -172,7 +172,8 @@ void AZvAWorld::Generate()
 		Pm->RestitutionCombineMode = EFrictionCombineMode::Max;
 		PhysMats.Add(Pm);
 	}
-	for (int32 i = 0; i < MaxDebris; ++i)
+	const int32 Most = FParse::Param(FCommandLine::Get(), TEXT("ZvAOldDebris")) ? 230 : MaxDebris;
+	for (int32 i = 0; i < Most; ++i)
 	{
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 		C->SetMobility(EComponentMobility::Movable);
@@ -848,21 +849,51 @@ void AZvAWorld::SpawnDebris(EZvAMat Mt, const FTransform& T, const FVector& Size
 	D.C->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * Rng.FRandRange(40.f, 420.f));
 }
 
+/** Test aid: 230 pieces, every touch reported and no wall catch, as before, to time the two against each other in one build. */
+static bool OldDebris()
+{
+	static const bool b = FParse::Param(FCommandLine::Get(), TEXT("ZvAOldDebris"));
+	return b;
+}
+
 /** Nothing reacts to a piece slower than 400, so only faster ones report what they touch: resting rubble sends a report every frame. */
 void AZvAWorld::Tell(FDebris& D, double Speed)
 {
-	const bool bWant = Speed > (D.bTells ? 340 : 380);
+	const bool bWant = OldDebris() || Speed > (D.bTells ? 340 : 380);
 	if (bWant == D.bTells) return;
 	D.bTells = bWant;
 	D.C->SetNotifyRigidBodyCollision(bWant);
-	// A fast piece can cover more than a wall's thickness in one physics step, so the engine sweeps its path.
-	if (FBodyInstance* Bi = D.C->GetBodyInstance()) Bi->SetUseCCD(bWant);
+}
+
+/** On a slow frame a piece can cover more than a wall's thickness in one physics step. If its middle went through something, it bounces off that instead. */
+void AZvAWorld::Catch(FDebris& D, FVector& P, FVector& V)
+{
+	// Its middle stays half its thickness away from anything it only touches, so shorter moves cannot have crossed.
+	const FVector Move = P - D.LastP;
+	if (OldDebris() || Move.SizeSquared() < FMath::Square(D.Size.GetMin() * .5)) return;
+	FHitResult H;
+	if (!GetWorld()->LineTraceSingleByObjectType(H, D.LastP, P, FCollisionObjectQueryParams(ECC_WorldStatic)) || H.bStartPenetrating) return;
+	++Caught;
+	const double Speed = D.LastV.Size();
+	if (Speed > 550 && IsWall(H.GetComponent()) && Knocks.Num() < 25) Knocks.Add({FVector(H.ImpactPoint), (float)(FMath::Sqrt(D.Mass) * Speed / 420)});
+	P = H.ImpactPoint + H.ImpactNormal * (D.Size.GetMin() * .5 + 3);
+	const double In = V | H.ImpactNormal;
+	if (In < 0) V = (V - H.ImpactNormal * In * (1 + ZvAMat(D.Mat).Bounce)) * (1 - .45 * ZvAMat(D.Mat).Grip);
+	D.C->SetWorldLocation(P, false, nullptr, ETeleportType::TeleportPhysics);
+	D.C->SetPhysicsLinearVelocity(V);
 }
 
 /** A body for a new piece. When all are busy the lightest one gives way, so the big pieces keep their physics. */
 AZvAWorld::FDebris* AZvAWorld::FreeDebris(float Mass, bool bMust)
 {
 	FDebris* Light = nullptr;
+	if (OldDebris())
+	{
+		static int32 Next = 0;
+		FDebris& D = Debris[Next++ % Debris.Num()];
+		if (D.bOn) Settle(D);
+		return &D;
+	}
 	for (FDebris& D : Debris)
 	{
 		if (!D.bOn) return &D;
@@ -1701,7 +1732,8 @@ void AZvAWorld::Tick(float Dt)
 		D.Age += Dt;
 		D.SoundCd -= Dt;
 		if (Checks < 60 && D.Mass > 6 && D.LastV.SizeSquared() > FMath::Square(400.)) { ++Checks; Punch(D, Dt); if (!D.bOn) continue; }
-		const FVector V = D.C->GetPhysicsLinearVelocity(), P = D.C->GetComponentLocation();
+		FVector V = D.C->GetPhysicsLinearVelocity(), P = D.C->GetComponentLocation();
+		Catch(D, P, V);
 		const double Sp = V.Size();
 		D.Still = Sp < 35 ? D.Still + Dt : 0;
 		if (Sp > 380 && D.Mass > 12 && D.Age > .08f) Units->StrikeAt(P, D.Size.GetMax() * .5, V, D.Mass);
@@ -1711,11 +1743,11 @@ void AZvAWorld::Tick(float Dt)
 		{
 			FHitResult H;
 			if (GetWorld()->LineTraceSingleByObjectType(H, D.LastP, P, FCollisionObjectQueryParams(ECC_WorldStatic)) && !H.bStartPenetrating) ++Tunnelled;
-			D.LastP = P;
 		}
+		D.LastP = P;
 		const double Wl = Terrain->WaterAt(P.X, P.Y);
 		if (Wl > AZvATerrain::NoWater && P.Z < Wl) { if (Sp > 250) AZvAGameMode::Get(this)->Fx->Splash(FVector(P.X, P.Y, Wl), FMath::Clamp(D.Mass / 60, .4f, 2.f)); Settle(D); continue; }
-		const bool bSmall = D.Mass < 45; // small bits come to rest sooner
+		const bool bSmall = D.Mass < 45 && !OldDebris(); // small bits come to rest sooner
 		if (D.Still > (bSmall ? .4f : 1.2f) || D.Age > (bSmall ? 6 : 11) || P.Z < HeightAt(P.X, P.Y) - 400) Settle(D);
 	}
 	FlowTimer -= Dt;

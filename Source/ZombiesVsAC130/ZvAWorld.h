@@ -153,7 +153,7 @@ public:
 	void SetSensorLook(bool bThermal);
 
 	int32 BlocksOpened = 0, PiecesBroken = 0, DebrisHits = 0, Punched = 0, Bounced = 0, Collapses = 0, Toppled = 0, Overloads = 0, Collateral = 0;
-	int32 HitReports = 0, Demoted = 0, Tunnelled = 0; // physics cost counters; Tunnelled is only counted with -ZvATunnel
+	int32 HitReports = 0, Demoted = 0, Caught = 0, Tunnelled = 0; // debris counters; Tunnelled is only counted with -ZvATunnel
 	int32 LiveDebris() const;
 	/** Test aid: standing wall pieces that touch nothing holding them up, and rubble lying on thin air. */
 	FIntPoint CountFloating() const;
@@ -206,6 +206,7 @@ private:
 	bool bFlowDirty = true;
 	FDebris* FreeDebris(float Mass, bool bMust);
 	static void Tell(FDebris& D, double Speed);
+	void Catch(FDebris& D, FVector& P, FVector& V);
 	int32 NextRubble = 0, NextRest = 0, PhysicsBudget = 0;
 	FRandomStream Rng{1130};
 
