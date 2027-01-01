@@ -21,7 +21,8 @@ static bool InValley() { return ZvAPlace() == EZvAPlace::Valley; }
 /** How much wider than the town's stream the water is. */
 static bool InPass() { return ZvAPlace() == EZvAPlace::Pass; }
 static bool InDelta() { return ZvAPlace() == EZvAPlace::Delta; }
-static bool Jungle() { return InPass() || InDelta(); }
+static bool InIsland() { return ZvAPlace() == EZvAPlace::Island; }
+static bool Jungle() { return InPass() || InDelta() || InIsland(); }
 static constexpr double Spring = 70 * M; // the stream in the pass starts here and runs south
 static double Broad() { return InValley() ? 3.5 : InPass() ? .55 : InDelta() ? 1.3 : 1; }
 
@@ -65,6 +66,22 @@ static FWetland Delta(double X, double Y)
 	return L;
 }
 
+/** The dry south-west corner of a Caribbean island: a low point of land with an airfield on it, green hills behind. */
+double AZvATerrain::Inland(double X, double Y)
+{
+	const double South = 112 * M + Noise(X, 400 * M, 90) * 26 * M + Smooth(330 * M, 900 * M, X) * 260 * M, North = -330 * M - Smooth(-260 * M, 700 * M, X) * 900 * M + Noise(X, -900 * M, 120) * 40 * M;
+	return FMath::Min3(South - Y, Y - North, X + 322 * M + Noise(Y, 700 * M, 80) * 22 * M);
+}
+
+static double Island(double X, double Y)
+{
+	const double In = AZvATerrain::Inland(X, Y), Hill = Smooth(128 * M, 290 * M, -Y) + Smooth(330 * M, 640 * M, X) * Smooth(-60 * M, 60 * M, -Y);
+	double L = 3 * M + Smooth(62 * M, 90 * M, FMath::Abs(Y + 30 * M)) * Noise(X, Y, 60) * 1.2 * M;
+	L += FMath::Min(Hill, 1.3) * (20 + 34 * (1 - FMath::Abs(Noise(X + 3000, Y, 180)) * 1.7) + Noise(X, Y, 50) * 9) * M;
+	L += Smooth(700 * M, 2000 * M, X - Y) * 190 * M * (.5 + Noise(X, Y, 500) * .5);
+	return FMath::Lerp(-8 * M, L, Smooth(-46 * M, 26 * M, In));
+}
+
 AZvATerrain::AZvATerrain()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -91,6 +108,7 @@ AZvATerrain::FCraterSpec AZvATerrain::CraterFor(EZvASurf S, EZvAWeapon W)
 double AZvATerrain::Raw(double X, double Y) const
 {
 	if (InDelta()) return Delta(X, Y).H;
+	if (InIsland()) return Island(X, Y);
 	if (InPass())
 	{
 		// A road through a gap: it climbs to the middle from both ends, between walls with limestone towers on them.
@@ -132,7 +150,7 @@ double AZvATerrain::StreamX(double Y) const
 	return -160 * M + 11 * M * FMath::Sin(Y / (46 * M)) + Smooth(230 * M, 420 * M, FMath::Abs(Y)) * 46 * M * FMath::Sin(Y / (95 * M));
 }
 
-double AZvATerrain::StreamDistance(double X, double Y) const { return InPass() && Y < Spring ? 1e9 : FMath::Abs(X - StreamX(Y)); }
+double AZvATerrain::StreamDistance(double X, double Y) const { return InIsland() || (InPass() && Y < Spring) ? 1e9 : FMath::Abs(X - StreamX(Y)); }
 
 double AZvATerrain::StreamLevel(double Y) const
 {
@@ -226,6 +244,7 @@ void AZvATerrain::Generate()
 		const double Y = -Half + (j + .5) * Cell;
 		if (InPass() && Y < Spring) { StreamLvl[j] = 0; continue; }
 		if (InDelta()) { StreamLvl[j] = -.9 * M; continue; }
+		if (InIsland()) { StreamLvl[j] = 0; continue; }
 		StreamLvl[j] = Lvl = FMath::Min(Lvl, FMath::FloorToDouble((Raw(StreamX(Y), Y) - 2.0 * M) / (1.2 * M)) * 1.2 * M);
 	}
 	Base.SetNum((N + 1) * (N + 1));
@@ -244,14 +263,16 @@ void AZvATerrain::Generate()
 			for (const FLake& K : Lakes()) if (FVector2D(X - K.X, Y - K.Y).Size() < K.R * 1.25) L = Raw(K.X, K.Y) - 1.5 * M;
 			const bool bRiver = L > NoWater;
 			if (InDelta() && !bRiver) L = Delta(X, Y).Water;
+			if (InIsland() && Inland(X, Y) < 30 * M) L = 0;
 			WaterLvl[j * N + i] = L;
 			const double Slope = FVector2D(CoarseAt(X + Cell, Y) - CoarseAt(X - Cell, Y), CoarseAt(X, Y + Cell) - CoarseAt(X, Y - Cell)).Size() / (2 * Cell);
 			EZvASurf S = Noise(X, Y, 60) + Noise(X, Y, 19) * .4 > .02 ? EZvASurf::Grass : EZvASurf::Dirt;
 			if (InPass()) S = FMath::Abs(X - PassX(Y)) < 5 * M ? EZvASurf::Dirt : Noise(X, Y, 40) > .32 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InDelta()) S = L > NoWater || CampEdge(X, Y) < 9 * M || (X < 0 && X > -236 * M && FMath::Abs(Y) < 5 * M) || Noise(X, Y, 34) > .3 ? EZvASurf::Dirt : EZvASurf::Grass;
+			else if (InIsland()) S = L > NoWater && H < 1.7 * M ? EZvASurf::Sand : (FMath::Abs(Y + 20 * M) < 66 * M && X < 290 * M ? Noise(X, Y, 44) > -.12 : Noise(X, Y, 44) > .34) ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InValley() ? H > 104 * M + Noise(X, Y, 50) * 30 * M : Y < -165 * M + Noise(X, Y, 90) * 60 * M) S = EZvASurf::Snow;
 			if (!InValley() && !Jungle() && FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
-			if (L > NoWater && H < L + 1.0 * M && (bRiver || !InDelta())) S = EZvASurf::Sand;
+			if (L > NoWater && H < L + 1.0 * M && (bRiver || !(InDelta() || InIsland()))) S = EZvASurf::Sand;
 			if (Slope > (InValley() ? .58 : Jungle() ? 1.05 : .72)) S = EZvASurf::Rock;
 			CellSurf[j * N + i] = (uint8)S;
 		}
@@ -288,12 +309,13 @@ FLinearColor AZvATerrain::SurfColor(EZvASurf S, int32 X, int32 Y) const
 	switch (S)
 	{
 	case EZvASurf::Grass: if (InDelta()) return FLinearColor(.085f, .135f, .045f) * J;
+		if (InIsland()) return FLinearColor(.135f, .165f, .060f) * J;
 		if (InPass()) return FLinearColor(.062f, .100f, .040f) * J;
 		return FLinearColor(.165f, .19f, .095f) * J;
 	case EZvASurf::Sand: return FLinearColor(.40f, .33f, .22f) * J;
 	case EZvASurf::Rock: return FLinearColor(.215f, .20f, .185f) * J;
 	case EZvASurf::Snow: return FLinearColor(.62f, .66f, .72f) * (.95f + .05f * J);
-	default: return (InDelta() ? FLinearColor(.155f, .105f, .062f) : InPass() ? FLinearColor(.205f, .108f, .062f) : FLinearColor(.24f, .185f, .125f)) * J;
+	default: return (InDelta() ? FLinearColor(.155f, .105f, .062f) : InIsland() ? FLinearColor(.255f, .165f, .105f) : InPass() ? FLinearColor(.205f, .108f, .062f) : FLinearColor(.24f, .185f, .125f)) * J;
 	}
 }
 
@@ -348,20 +370,27 @@ void AZvATerrain::BuildChunk(int32 CX, int32 CY)
 
 void AZvATerrain::BuildFar()
 {
-	FZvASoup S;
+	FZvASoup S, Sea;
 	const int32 K = 96;
 	const double Step = 60 * M, O = -K / 2 * Step;
 	auto P = [&](int32 i, int32 j)
 	{
 		const double X = O + i * Step, Y = O + j * Step;
 		// Tucked under the detailed ground where the two overlap.
-		return FVector(X, Y, Raw(X, Y) - (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) < Half ? (InDelta() ? 7 : 60) * M : 0));
+		return FVector(X, Y, (InIsland() ? FMath::Max(Raw(X, Y), -5.) : Raw(X, Y)) - (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) < Half ? (InDelta() ? 7 : InIsland() ? 12 : 60) * M : 0));
 	};
 	for (int32 i = 0; i < K; ++i)
 		for (int32 j = 0; j < K; ++j)
 		{
 			const FVector A = P(i, j), B = P(i + 1, j), C = P(i + 1, j + 1), D = P(i, j + 1);
 			const EZvASurf Sf = (Jungle() ? false : InValley() ? A.Z > 112 * M : A.Y < -170 * M || A.Z > 62 * M) ? EZvASurf::Snow : Noise(A.X, A.Y, 200) > 0 ? EZvASurf::Grass : EZvASurf::Dirt;
+			if (InIsland() && Raw(A.X, A.Y) < 0 && Raw(B.X, B.Y) < 0 && Raw(C.X, C.Y) < 0 && Raw(D.X, D.Y) < 0)
+			{
+				const FLinearColor Deep = FLinearColor(.025f, .085f, .12f, 0) * Rng.FRandRange(.92f, 1.1f);
+				Sea.Tri(A, B, C, A - FVector(0, 0, 1e6), Deep);
+				Sea.Tri(A, C, D, A - FVector(0, 0, 1e6), Deep);
+				continue;
+			}
 			S.Tri(A, B, C, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2, j));
 			S.Tri(A, C, D, A - FVector(0, 0, 1e6), SurfColor(Sf, i * 2 + 1, j));
 		}
@@ -371,6 +400,13 @@ void AZvATerrain::BuildFar()
 	T->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	T->SetCastShadow(false);
 	T->RegisterComponent();
+	if (Sea.Tris.IsEmpty()) return;
+	UStaticMeshComponent* W = NewObject<UStaticMeshComponent>(this);
+	W->SetupAttachment(RootComponent);
+	W->SetStaticMesh(Sea.Build(this, ZvAMaterial(TEXT("M_Water"))));
+	W->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	W->SetCastShadow(false);
+	W->RegisterComponent();
 }
 
 void AZvATerrain::BuildWater()
@@ -389,7 +425,7 @@ void AZvATerrain::BuildWater()
 			if (!Wet(i, j)) continue;
 			const double L = Lv(i, j), X = -Half + i * Cell, Y = -Half + j * Cell;
 			const float Deep = FMath::Clamp((float)((L - CoarseAt(X + Cell / 2, Y + Cell / 2)) / (4 * M)), 0.f, 1.f);
-			const FLinearColor Col = FMath::Lerp(InDelta() ? FLinearColor(.075f, .115f, .085f) : FLinearColor(.12f, .25f, .24f), FLinearColor(.025f, .085f, .12f), Deep) * Rng.FRandRange(.92f, 1.1f);
+			const FLinearColor Col = FMath::Lerp(InDelta() ? FLinearColor(.075f, .115f, .085f) : InIsland() ? FLinearColor(.07f, .30f, .30f) : FLinearColor(.12f, .25f, .24f), FLinearColor(.025f, .085f, .12f), Deep) * Rng.FRandRange(.92f, 1.1f);
 			FLinearColor C0 = Col, C1 = Col * 1.05f;
 			C0.A = C1.A = StreamDistance(X + Cell / 2, Y + Cell / 2) < 15 * M * Broad() ? 1 : 0; // rivers flow, lakes do not
 			const FVector A(X, Y, L), B(X + Cell, Y, L), C(X + Cell, Y + Cell, L), D(X, Y + Cell, L), In(X, Y, L - 1e5);

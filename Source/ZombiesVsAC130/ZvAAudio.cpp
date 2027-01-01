@@ -220,7 +220,7 @@ void UZvAAudio::Init(UWorld* InWorld)
 		FJob& J = Jobs[n];
 		if (!(J.bRead = FZvAClip::Load(J.Path, J.Clip))) return;
 		J.Clip.Tidy();
-		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow") || J.Name == TEXT("space_drift") || J.Name == TEXT("minigun_loop") || J.Name == TEXT("paddy_night")) J.Clip.MakeLoop();
+		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow") || J.Name == TEXT("space_drift") || J.Name == TEXT("minigun_loop") || J.Name == TEXT("paddy_night") || J.Name == TEXT("surf")) J.Clip.MakeLoop();
 		else J.Clip.Trim(Longest.FindRef(J.Name) > 0 ? Longest.FindRef(J.Name) : 5.f);
 	});
 	const float GunLevel = Clips[TEXT("gun25")][0].Punch();

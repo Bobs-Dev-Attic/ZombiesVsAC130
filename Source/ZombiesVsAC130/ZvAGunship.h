@@ -21,8 +21,11 @@ public:
 	virtual void Tick(float Dt) override;
 
 	/** Swaps between the two aircraft, with their looks and weapons. */
-	void SetAircraft(bool bInGhost, bool bStandard = false, bool bInOld = false); // bStandard: as built, whatever the hangar says. bInOld: the AC-47
+	void SetAircraft(bool bInGhost, bool bStandard = false, EZvAPlane InEra = EZvAPlane::Pick); // bStandard: as built, whatever the hangar says
+	EZvAPlane Era = EZvAPlane::Pick;
 	bool bOld = false; // the AC-47 of 1965: miniguns and flares, and no camera for the dark
+	/** A plain Hercules, without the guns, for another actor to fly. */
+	void MakeTransport(AActor* For, TArray<UStaticMeshComponent*>& Spinning);
 	FZvARig Rig;
 	int32 Full[(int32)EZvAWeapon::Count] = {}; // rounds aboard at the start
 	float Rate = 1, Heating = 1, Spread = 1, TopZoom = 1; // upgrades
@@ -93,5 +96,6 @@ private:
 	void PlaceCamera(float Dt);
 	void BuildHull();
 	void BuildOldHull();
+	bool bUnarmed = false;
 	bool bReady = false;
 };

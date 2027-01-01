@@ -60,7 +60,7 @@ bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString&
 
 bool AZvAMission::LoadSheets(TArray<FZvALine>& Out, FString& Error)
 {
-	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv"), TEXT("squads-radio.csv"), TEXT("extra-radio.csv"), TEXT("allies-radio.csv"), TEXT("laos-radio.csv"), TEXT("laos-voices.csv"), TEXT("briefing-radio.csv"), TEXT("delta-radio.csv"), TEXT("delta-voices.csv")})
+	for (const TCHAR* Name : {TEXT("training-radio.csv"), TEXT("training-voices.csv"), TEXT("missions-radio.csv"), TEXT("missions-voices.csv"), TEXT("crewtalk-radio.csv"), TEXT("crewtalk-voices.csv"), TEXT("squads-radio.csv"), TEXT("extra-radio.csv"), TEXT("allies-radio.csv"), TEXT("laos-radio.csv"), TEXT("laos-voices.csv"), TEXT("briefing-radio.csv"), TEXT("delta-radio.csv"), TEXT("delta-voices.csv"), TEXT("grenada-radio.csv"), TEXT("grenada-voices.csv")})
 	{
 		FString Csv;
 		const bool bRadio = FCString::Strstr(Name, TEXT("radio")) != nullptr;
@@ -110,7 +110,7 @@ void AZvAMission::PickAircraft(bool bGhost)
 void AZvAMission::Dress()
 {
 	AZvAGunship* S = AZvAGameMode::Get(this)->Gunship;
-	S->SetAircraft(bPickGhost, false, IsOld(Choice));
+	S->SetAircraft(bPickGhost, false, PlaneOf(Choice));
 	S->Rearm();
 }
 
@@ -201,7 +201,7 @@ void AZvAMission::Go(EZvAPhase P)
 	S->bWeaponsFree = P >= EZvAPhase::Gun25 && P <= EZvAPhase::Live && P != EZvAPhase::Transit;
 	S->SetExternal(!S->bInputOn);
 	// The lessons are about the Spooky's three guns, so training is always flown in it.
-	S->SetAircraft(bPickGhost && (P == EZvAPhase::Title || Index > 0), P != EZvAPhase::Title && Index == 0, IsOld(P == EZvAPhase::Title ? Choice : Index));
+	S->SetAircraft(bPickGhost && (P == EZvAPhase::Title || Index > 0), P != EZvAPhase::Title && Index == 0, PlaneOf(P == EZvAPhase::Title ? Choice : Index));
 	S->Rearm();
 	const uint8 Unlock[] = {1, 1, 1, 1, 3, 7, 7, 7, 7, 7, 7};
 	S->Unlocked = Index > 0 ? S->LoadMask() : Unlock[(int32)P];
@@ -311,6 +311,7 @@ void AZvAMission::Go(EZvAPhase P)
 			case EZvAJob::Convoy: Say({TEXT("CVY_108")}); break;
 			case EZvAJob::Pass: if (Sites[0].Hp <= 0) Say({TEXT("LAO_095")}); break;
 			case EZvAJob::Delta: if (Sites[0].Hp <= 0) Say({TEXT("DLT_095")}); break;
+			case EZvAJob::Field: if (RunwayLeft() <= 0) Say({TEXT("GRN_095")}); break;
 			default: break;
 			}
 			Say({TEXT("MIS_095"), TEXT("CTK_108")});
@@ -352,7 +353,7 @@ float AZvAMission::Accuracy() const
 {
 	const AZvACombat* C = AZvAGameMode::Get(this)->Combat;
 	int32 Shots = 0;
-	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) Shots += C->Fired[i] / (i == (int32)EZvAWeapon::Gun25 ? 20 : i == (int32)EZvAWeapon::Gun30 ? 4 : i == (int32)EZvAWeapon::Mini ? 45 : 1);
+	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) Shots += C->Fired[i] / (i == (int32)EZvAWeapon::Gun25 ? 20 : i == (int32)EZvAWeapon::Gun30 ? 4 : i == (int32)EZvAWeapon::Mini ? 45 : i == (int32)EZvAWeapon::Gun20 ? 26 : 1);
 	return Shots ? FMath::Min(1.f, (float)ShotHits / Shots) : 0;
 }
 
@@ -525,7 +526,7 @@ void AZvAMission::Bot(float Dt)
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	AZvAGunship* S = G->Gunship;
 	if (!S->bInputOn) return;
-	FVector T;
+	FVector T = FVector::ZeroVector;
 	EZvAWeapon W = EZvAWeapon::Gun25;
 	bool bGot = false;
 	if (Phase == EZvAPhase::Live || Phase == EZvAPhase::Thermal)
@@ -560,6 +561,11 @@ void AZvAMission::Bot(float Dt)
 			else if (F > 16 * M && S->Ammo[1] > 0) W = EZvAWeapon::Gun40;
 			else W = Light;
 		}
+		// Nothing that leaves a hole may land on the runway.
+		if (Index == (int32)EZvAJob::Field && FMath::Abs(T.Y) < 27 * M) W = Light;
+		// -ZvAHoles: a careless gunner, to check that a wrecked runway loses the mission
+		static const bool bHoles = FParse::Param(FCommandLine::Get(), TEXT("ZvAHoles"));
+		if (bHoles && Index == (int32)EZvAJob::Field) { T = FVector(60 * M, 0, 0); W = S->Cooldown[2] <= 0 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }
 		if (G->Rides->bHeld && (!bGot || Near > 30 * M))
 			for (int32 B : G->Rides->Roadblocks) if (G->Rides->Integrity(B) >= .5f) { T = G->Rides->Where(B); T.Z = 0; W = S->bOld ? Light : S->Load.Contains(EZvAWeapon::Gun40) ? EZvAWeapon::Gun40 : S->Ammo[(int32)EZvAWeapon::Griffin] > 0 ? EZvAWeapon::Griffin : S->bGhost ? Light : EZvAWeapon::Gun105; bGot = true; break; }
 		// Something is riding the laser: keep it where it is, with the light gun meanwhile.

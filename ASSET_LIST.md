@@ -18,11 +18,14 @@ Everything has a stand-in, so the game runs with none, some or all of these. Do 
 | 8c | **Mountain pass radio** | laos-radio.csv | 14 | to record, War Game Radio Traffic workflow |
 | 8d | **Mountain pass crew voices** | laos-voices.csv | 7 | to record, War Game Voices workflow |
 | 8e | **Mountain pass sounds** | laos-sounds.csv | 3 | to make: `jungle_night`, `river_flow`, `tree_fall` |
-| 8f | **Opening flight briefings** | briefing-radio.csv | 16 | to record, War Game Radio Traffic workflow |
+| 8f | **Opening flight briefings** | briefing-radio.csv | 18 | to record, War Game Radio Traffic workflow |
 | 8g | **Opening flight sounds** | briefing-sounds.csv | 3 | to make: `space_drift`, `cloud_rush`, `plane_pass` |
-| 8h | **Delta camp radio** | delta-radio.csv | 14 | to record, War Game Radio Traffic workflow |
-| 8i | **Delta camp crew voices** | delta-voices.csv | 13 | to record, War Game Voices workflow. New voice: the loadmaster |
+| 8h | **Delta camp radio** | delta-radio.csv | 15 | to record, War Game Radio Traffic workflow |
+| 8i | **Delta camp crew voices** | delta-voices.csv | 15 | to record, War Game Voices workflow. New voice: the loadmaster |
 | 8j | **Delta camp sounds** | delta-sounds.csv | 4 | to make: `minigun_loop`, `minigun_tail`, `flare_pop`, `paddy_night` |
+| 8k | **Grenada radio** | grenada-radio.csv | 17 | to record, War Game Radio Traffic workflow |
+| 8l | **Grenada crew voices** | grenada-voices.csv | 9 | to record, War Game Voices workflow |
+| 8m | **Grenada sounds** | grenada-sounds.csv | 2 | to make: `surf`, `transport_land` |
 | 9 | Characters | training-models.csv, Kind = character | 5 | zombies and civilians done; **soldier** left |
 | 10 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
 | 11 | Props | training-models.csv, Kind = prop | 11 | to make |

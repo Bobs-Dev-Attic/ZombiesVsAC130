@@ -47,6 +47,8 @@ public:
 	static double PassX(double Y);
 	/** How far outside the delta camp's three walls a spot is; inside it is negative. */
 	static double CampEdge(double X, double Y) { return FMath::Max3(-X, X * .5 + Y * .866, X * .5 - Y * .866) - 32 * M; }
+	/** How far inland a spot on the island is. Negative at sea. */
+	static double Inland(double X, double Y);
 	void Plant(int32 Kind, const FVector2D& P, double Scale);
 	int32 PlantsNear(const FVector& P, double R) const { int32 K = 0; for (const FPlant& X : Plants) K += FVector::DistSquared2D(X.P, P) < R * R; return K; }
 	int32 CratersDug = 0, PlantsBroken = 0, TilesBroken = 0;
