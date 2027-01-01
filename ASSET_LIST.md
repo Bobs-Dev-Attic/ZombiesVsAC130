@@ -4,7 +4,7 @@ Everything has a stand-in, so the game runs with none, some or all of these. Do 
 
 | # | What | File | Rows | Status |
 |---|---|---|---|---|
-| 1 | **Radio and crew voices** | [missing-voice-lines.csv](Recordings/missing-voice-lines.csv) | 269 | to record. Rows 1-153 are radio, rows 154-269 are crew voices |
+| 1 | **Radio and crew voices** | [missing-voice-lines.csv](Recordings/missing-voice-lines.csv) | 298 | to record. Rows 1-169 are radio, rows 170-298 are crew voices |
 | 2 | **Sounds** | [missing-sounds.csv](Recordings/missing-sounds.csv) | 29 | to make |
 | 3 | Characters | training-models.csv, Kind = character | 5 | zombies, civilians and soldiers done |
 | 4 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |

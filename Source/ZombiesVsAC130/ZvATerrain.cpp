@@ -23,9 +23,10 @@ static bool InPass() { return ZvAPlace() == EZvAPlace::Pass; }
 static bool InDelta() { return ZvAPlace() == EZvAPlace::Delta; }
 static bool InIsland() { return ZvAPlace() == EZvAPlace::Island; }
 static bool InAnLoc() { return ZvAPlace() == EZvAPlace::AnLoc; }
-static bool Jungle() { return InPass() || InDelta() || InIsland() || InAnLoc(); }
+static bool InPanama() { return ZvAPlace() == EZvAPlace::Panama; }
+static bool Jungle() { return InPass() || InDelta() || InIsland() || InAnLoc() || InPanama(); }
 static constexpr double Spring = 70 * M; // the stream in the pass starts here and runs south
-static double Broad() { return InValley() ? 3.5 : InPass() ? .55 : InDelta() ? 1.3 : 1; }
+static double Broad() { return InValley() ? 3.5 : InPass() ? .55 : InDelta() ? 1.3 : InPanama() ? 1.9 : 1; }
 
 struct FLake { double X, Y, R; };
 static const FLake TownLakes[] = {{-345 * M, -300 * M, 92 * M}, {150 * M, 415 * M, 46 * M}, {330 * M, -230 * M, 58 * M}};
@@ -116,6 +117,13 @@ double AZvATerrain::Raw(double X, double Y) const
 		const double Out = FMath::Max(FMath::Abs(X) - 20 * M, FMath::Abs(Y)), R = FMath::Sqrt(X * X + Y * Y);
 		return Smooth(185 * M, 330 * M, Out) * (Noise(X, Y, 190) * 9 + Noise(X, Y, 64) * 2.5) * M + Smooth(700 * M, 1500 * M, R) * (Noise(X, Y, 420) + .5) * 60 * M;
 	}
+	if (InPanama())
+	{
+		// Level ground by the road, with one high bank beside it at the west end of the bridge. Pasture to the south-west, rising forest beyond.
+		const double Out = FMath::Max(FMath::Abs(Y), FMath::Abs(X) - 230 * M), R = FMath::Sqrt(X * X + Y * Y);
+		const double Bank = FVector2D((X + 66 * M) / 1.5, Y + 40 * M).Size();
+		return 9 * M * (1 - Smooth(9 * M, 29 * M, Bank)) + Smooth(60 * M, 260 * M, Out) * (Noise(X, Y, 170) * 8 + 3 + Noise(X, Y, 60) * 2.5) * M + Smooth(520 * M, 1500 * M, R) * (Noise(X, Y, 400) + .6) * 130 * M;
+	}
 	if (InPass())
 	{
 		// A road through a gap: it climbs to the middle from both ends, between walls with limestone towers on them.
@@ -153,6 +161,7 @@ double AZvATerrain::StreamX(double Y) const
 {
 	if (InPass()) return PassX(Y) + 23 * M;
 	if (InDelta()) return 172 * M + 20 * M * FMath::Sin(Y / (120 * M));
+	if (InPanama()) return 20 * M * FMath::Sin(Y / (110 * M));
 	if (InValley()) return 24 * M * FMath::Sin(Y / (105 * M));
 	return -160 * M + 11 * M * FMath::Sin(Y / (46 * M)) + Smooth(230 * M, 420 * M, FMath::Abs(Y)) * 46 * M * FMath::Sin(Y / (95 * M));
 }
@@ -251,6 +260,7 @@ void AZvATerrain::Generate()
 		const double Y = -Half + (j + .5) * Cell;
 		if (InPass() && Y < Spring) { StreamLvl[j] = 0; continue; }
 		if (InDelta()) { StreamLvl[j] = -.9 * M; continue; }
+		if (InPanama()) { StreamLvl[j] = -3.2 * M; continue; }
 		if (InIsland() || InAnLoc()) { StreamLvl[j] = 0; continue; }
 		StreamLvl[j] = Lvl = FMath::Min(Lvl, FMath::FloorToDouble((Raw(StreamX(Y), Y) - 2.0 * M) / (1.2 * M)) * 1.2 * M);
 	}
@@ -277,6 +287,7 @@ void AZvATerrain::Generate()
 			if (InPass()) S = FMath::Abs(X - PassX(Y)) < 5 * M ? EZvASurf::Dirt : Noise(X, Y, 40) > .32 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InDelta()) S = L > NoWater || CampEdge(X, Y) < 9 * M || (X < 0 && X > -236 * M && FMath::Abs(Y) < 5 * M) || Noise(X, Y, 34) > .3 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InAnLoc()) S = FMath::Abs(X) < 130 * M && FMath::Abs(Y + 15 * M) < 142 * M ? (Noise(X, Y, 30) > .22 ? EZvASurf::Grass : EZvASurf::Dirt) : Noise(X, Y, 46) > .2 ? EZvASurf::Dirt : EZvASurf::Grass;
+			else if (InPanama()) S = Noise(X, Y, 46) > .24 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InIsland()) S = L > NoWater && H < 1.7 * M ? EZvASurf::Sand : (FMath::Abs(Y + 20 * M) < 66 * M && X < 290 * M ? Noise(X, Y, 44) > -.12 : Noise(X, Y, 44) > .34) ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InValley() ? H > 104 * M + Noise(X, Y, 50) * 30 * M : Y < -165 * M + Noise(X, Y, 90) * 60 * M) S = EZvASurf::Snow;
 			if (!InValley() && !Jungle() && FVector2D(X - AZvAWorld::RangeX, Y).Size() < 112 * M) S = EZvASurf::Dirt;
@@ -320,6 +331,7 @@ FLinearColor AZvATerrain::SurfColor(EZvASurf S, int32 X, int32 Y) const
 		if (InIsland()) return FLinearColor(.135f, .165f, .060f) * J;
 		if (InPass()) return FLinearColor(.062f, .100f, .040f) * J;
 		if (InAnLoc()) return FLinearColor(.105f, .135f, .050f) * J;
+		if (InPanama()) return FLinearColor(.090f, .140f, .045f) * J;
 		return FLinearColor(.165f, .19f, .095f) * J;
 	case EZvASurf::Sand: return FLinearColor(.40f, .33f, .22f) * J;
 	case EZvASurf::Rock: return FLinearColor(.215f, .20f, .185f) * J;

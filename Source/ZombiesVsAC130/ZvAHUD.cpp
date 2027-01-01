@@ -285,10 +285,10 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Fill(0, 0, 800 * K, H, FLinearColor(.01f, .012f, .012f, .70f));
 		Text(TEXT("ZOMBIES VS AC130"), L, H * .07f, 46, White, 0, TEXT("Black"));
 		float Y = H * .19f;
-		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 35 * K)
+		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 32 * K)
 		{
 			const bool bOn = i == Ms->Choice;
-			if (bOn) { Fill(L - 18 * K, Y - 5 * K, 680 * K, 34 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 5 * K, 4 * K, 34 * K, Amber); }
+			if (bOn) { Fill(L - 18 * K, Y - 5 * K, 680 * K, 31 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 5 * K, 4 * K, 31 * K, Amber); }
 			Text(FString::FromInt(i + 1), L, Y, 17, bOn ? Amber : FLinearColor(.6f, .64f, .6f));
 			Text(ZvAMissionDef(i).Name, L + 40 * K, Y, 18, bOn ? White : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
 			const bool bFun = FZvAFun::Get().bOn && i > 0;
@@ -316,7 +316,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
-		Text(TEXT("UP / DOWN or 1-9, 0 mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
+		Text(TEXT("UP / DOWN or 1-9, 0, - mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
 		return;
 	}
 	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)
@@ -420,7 +420,7 @@ void AZvAHUD::Options(const FZvAOptionsPage& Page)
 			Y += 9 * K;
 			if (!Group.IsEmpty()) Text(Group.ToUpper(), L - 24 * K, Y + 3 * K, 12, Amber, 1, TEXT("Bold"));
 		}
-		if (bOn) { Fill(L - 12 * K, Y - 5 * K, Wide + 24 * K, 34 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 12 * K, Y - 5 * K, 4 * K, 34 * K, Amber); }
+		if (bOn) { Fill(L - 12 * K, Y - 5 * K, Wide + 24 * K, 34 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 12 * K, Y - 5 * K, 4 * K, 31 * K, Amber); }
 		const bool bIdle = Page.bFun && i > 0 && !FZvAFun::Get().bOn; // picked, but not in use
 		Text(R[i].Name, L + 6 * K, Y, 16, bOn ? White : bIdle ? FLinearColor(.45f, .47f, .45f) : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
 		if (!R[i].Value.IsEmpty()) Text(bOn && R[i].Nudge ? TEXT("<  ") + R[i].Value + TEXT("  >") : R[i].Value, L + Wide - 6 * K, Y, 16, bOn ? Amber : bIdle ? FLinearColor(.5f, .5f, .5f) : White, 1, TEXT("Regular"));

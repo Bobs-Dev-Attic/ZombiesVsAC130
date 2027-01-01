@@ -95,6 +95,52 @@ void AZvARides::DriveOff(int32 Id, const FVector2D& To)
 	R->To = To;
 }
 
+bool AZvARides::Steer(int32 Id, const FVector2D& To)
+{
+	FRide* R = Hulks.FindByPredicate([Id](const FRide& X) { return X.Id == Id; });
+	if (!R || R->bBurnt || R->Hp <= 0 || !R->Has(EZvARole::Engine) || R->Has(EZvARole::Wheel) * 2 < R->Kit().Count(EZvARole::Wheel)) return false;
+	if (R->bLoose) return true; // let it come down first
+	if (R->R.Quaternion().GetAxisZ().Z < .6) return false;
+	Mark(*R, false);
+	R->bDriven = true;
+	R->To = To;
+	return true;
+}
+
+void AZvARides::Toughen(int32 Id, float Times, float Pace)
+{
+	FRide* R = Hulks.FindByPredicate([Id](const FRide& X) { return X.Id == Id; });
+	if (!R) return;
+	R->Pace = Pace;
+	R->Hp *= Times;
+	R->MaxHp *= Times;
+	for (float& P : R->Parts) P *= Times;
+}
+
+void AZvARides::Halt(int32 Id)
+{
+	FRide* R = Hulks.FindByPredicate([Id](const FRide& X) { return X.Id == Id; });
+	if (!R) return;
+	const bool bWas = R->bDriven;
+	R->bDriven = false;
+	if (bWas && !R->bLoose) Mark(*R, true);
+}
+
+bool AZvARides::LaneClear(int32 Id, int32 Way, double Y, double Look) const
+{
+	const FRide* Me = Hulks.FindByPredicate([Id](const FRide& X) { return X.Id == Id; });
+	if (!Me) return true;
+	for (const FRide& R : Hulks)
+	{
+		if (R.Id == Id) continue;
+		const FVector H = R.Kit().HullH, P = R.Middle();
+		const double A = FMath::DegreesToRadians(R.R.Yaw), C = FMath::Abs(FMath::Cos(A)), S = FMath::Abs(FMath::Sin(A));
+		const double Ahead = (P.X - Me->P.X) * Way - (C * H.X + S * H.Y) - Me->Kit().HullH.X;
+		if (Ahead > -2 * M && Ahead < Look && FMath::Abs(P.Y - Y) < S * H.X + C * H.Y + Me->Kit().HullH.Y) return false;
+	}
+	return true;
+}
+
 FVector AZvARides::Where(int32 Id) const
 {
 	const FRide* R = Hulks.FindByPredicate([Id](const FRide& X) { return X.Id == Id; });
@@ -341,7 +387,7 @@ void AZvARides::TickHulks(float Dt)
 	{
 		if (!R.bDriven || R.bLoose) continue;
 		const FVector2D D = R.To - FVector2D(R.P);
-		const double Step = (R.bBurnt || !R.Has(EZvARole::Wheel) ? 2.2 : 6.5) * M * Dt, L = D.Size();
+		const double Step = (R.bBurnt || !R.Has(EZvARole::Wheel) ? 2.2 : R.Pace) * M * Dt, L = D.Size();
 		R.bDriven = L > Step;
 		const FVector2D At = R.bDriven ? FVector2D(R.P) + D / L * Step : R.To;
 		R.P = FVector(At, G->WorldGen->StandAt(At.X, At.Y) + 4);

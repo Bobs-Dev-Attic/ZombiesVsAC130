@@ -112,7 +112,7 @@ void AZvAGunship::BuildHull()
 	// The Ghostrider is one flat, darker grey.
 	const bool bCargo = bUnarmed && Era == EZvAPlane::AC130E; // a transport of 1972, in jungle colours
 	const bool bFirst = !bCargo && (Era == EZvAPlane::AC130A || Era == EZvAPlane::AC130E); // painted near black
-	const int32 Blades = Era == EZvAPlane::AC130A ? 3 : Era == EZvAPlane::AC130E ? 4 : 6;
+	const int32 Blades = Era == EZvAPlane::AC130A ? 3 : ZvAHasTube(Era) ? 4 : 6;
 	const FLinearColor Grey = bCargo ? FLinearColor(.15f, .145f, .085f) : bFirst ? FLinearColor(.085f, .09f, .085f) : bGhost ? FLinearColor(.215f, .225f, .245f) : FLinearColor(.36f, .38f, .42f), Dark(.13f, .135f, .15f), Mid = bCargo ? FLinearColor(.085f, .11f, .055f) : bFirst ? FLinearColor(.065f, .07f, .065f) : bGhost ? FLinearColor(.18f, .19f, .21f) : FLinearColor(.30f, .32f, .355f), Glass(.05f, .07f, .10f), Steel(.09f, .09f, .10f);
 	FZvASoup S;
 	S.Loft({{1500, 0, -62, 14, 14}, {1465, 0, -60, 55, 52}, {1395, 0, -52, 92, 84}, {1330, 0, -44, 112, 104}}, 12, Dark);

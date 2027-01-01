@@ -15,7 +15,7 @@ struct FZvALine
 
 enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
 
-enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Count };
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, Count };
 
 /** What the menu, the briefing and the results say about a mission. */
 struct FZvAMissionDef
@@ -169,6 +169,15 @@ private:
 	void TickDelta(float Dt);
 	void TickField(float Dt);
 	void TickAnLoc(float Dt);
+	void TickPacora(float Dt);
+	/** A truck full of the dead. They climb out wherever it stops. */
+	struct FHauler { int32 Id; int32 Way; double Lane; int32 Load; bool bArmour, bDone; };
+	TArray<FHauler> Haulers;
+	void SendTrucks(int32 N, int32 Way, int32 Armoured = 0);
+	void Unload(FHauler& H, float Share);
+	int32 Halted = 0, GotBy = 0, Laws = 3; // trucks stopped, trucks across, rockets left
+	float LawIn = 0;
+	bool bRelief = false;
 	UPROPERTY() TArray<TObjectPtr<class AZvASupply>> Drops;
 	float HiveNext[3] = {};                 // when each strongpoint sends its next crowd
 	bool bHiveUp[3] = {};
