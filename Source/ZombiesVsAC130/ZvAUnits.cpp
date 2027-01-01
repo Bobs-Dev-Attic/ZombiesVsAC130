@@ -407,7 +407,7 @@ void AZvAUnits::Sever(FUnit& U, int32 Part, const FVector& Vel)
 	{
 		if ((p != Part && PartParent[p] != Part) || (U.Gone & (1 << p))) continue;
 		U.Gone |= 1 << p;
-		G->Fx->Shard(Parts[p].T, Parts[p].T.GetScale3D() * 100, Vel * Rnd(.6f, 1.1f) + FVector(0, 0, 250), Col);
+		G->Fx->Limb(Parts[p].T, Parts[p].T.GetScale3D() * 100, Vel * Rnd(.6f, 1.1f) + FVector(0, 0, 250), Col);
 	}
 	G->Fx->Gore(Parts[Part].Joint, Vel * .5, 3, 7);
 	++Severed;
@@ -499,9 +499,14 @@ void AZvAUnits::MakeRagdoll(const FUnit& U, const FVector& Vel, float Tear)
 	{
 		if (!U.Skel->GetPhysicsAsset()) { U.Skel->DestroyComponent(); return; }
 		U.Skel->SetCollisionProfileName(TEXT("Ragdoll"));
-		U.Skel->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
+		U.Skel->SetCollisionObjectType(ZvABodyChannel);
+		U.Skel->SetCollisionResponseToChannel(ZvABodyChannel, ECR_Ignore);
+		U.Skel->SetCollisionResponseToChannel(ECC_PhysicsBody, ZvASoftBodies() ? ECR_Ignore : ECR_Block);
+		U.Skel->SetCollisionResponseToChannel(ZvARubbleChannel, ECR_Block);
 		U.Skel->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 		U.Skel->SetSimulatePhysics(true);
+		// One that dies half inside a wreck is eased out, not fired out.
+		for (FBodyInstance* Bi : U.Skel->Bodies) if (Bi) Bi->SetMaxDepenetrationVelocity(250.f);
 		U.Skel->SetAllPhysicsLinearVelocity(U.V + Vel);
 		R.Skel = U.Skel;
 		if (Tear > .3f)
@@ -527,13 +532,17 @@ void AZvAUnits::MakeRagdoll(const FUnit& U, const FVector& Vel, float Tear)
 		C->SetStaticMesh(ZvACube());
 		C->SetMaterial(0, World->Paint(Cols[i], R.Heat));
 		C->SetCollisionProfileName(TEXT("PhysicsActor"));
-		C->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
+		C->SetCollisionObjectType(ZvABodyChannel);
+		C->SetCollisionResponseToChannel(ZvABodyChannel, ECR_Ignore);
+		C->SetCollisionResponseToChannel(ECC_PhysicsBody, ZvASoftBodies() ? ECR_Ignore : ECR_Block);
+		C->SetCollisionResponseToChannel(ZvARubbleChannel, ECR_Block);
 		C->SetWorldTransform(Parts[i].T);
 		C->RegisterComponent();
 		C->SetMassOverrideInKg(NAME_None, Mass[i] * U.Scale, true);
 		C->SetLinearDamping(.12f);
 		C->SetAngularDamping(.9f);
 		C->SetSimulatePhysics(true);
+		if (FBodyInstance* Bi = C->GetBodyInstance()) Bi->SetMaxDepenetrationVelocity(250.f);
 		R.Bodies[i] = C;
 	}
 	bool bLoose[NumParts] = {};
@@ -574,10 +583,32 @@ void AZvAUnits::MakeRagdoll(const FUnit& U, const FVector& Vel, float Tear)
 	Ragdolls.Add(MoveTemp(R));
 }
 
+/** Where a body lies, from the physics itself: the drawn bones are not kept up to date off screen. */
+static FVector HipOf(const FZvARagdoll& R)
+{
+	if (R.Skel && R.Skel->Bodies.Num() && R.Skel->Bodies[0]) return R.Skel->Bodies[0]->GetUnrealWorldTransform().GetLocation();
+	return R.Bodies.Num() && R.Bodies[0] ? R.Bodies[0]->GetComponentLocation() : FVector(1e9);
+}
+
+TArray<double> AZvAUnits::BodyHeights(const FVector& P, double Radius) const
+{
+	TArray<double> Out;
+	for (const FZvARagdoll& R : Ragdolls)
+	{
+		const FVector L = HipOf(R);
+		if (FVector::Dist2D(L, P) < Radius) Out.Add(L.Z - AZvAGameMode::Get(this)->WorldGen->HeightAt(L.X, L.Y));
+	}
+	return Out;
+}
+
 void AZvAUnits::RetireRagdoll(int32 I)
 {
 	FZvARagdoll& R = Ragdolls[I];
 	for (UPhysicsConstraintComponent* J : R.Joints) if (J) J->DestroyComponent();
+	++Settled;
+	FHitResult H;
+	const FVector Hip = HipOf(R);
+	if (GetWorld()->LineTraceSingleByObjectType(H, Hip + FVector(0, 0, 20), Hip - FVector(0, 0, 110), FCollisionObjectQueryParams(ZvARubbleChannel))) ++OnRubble;
 	auto Keep = [&](const FTransform& T, const FLinearColor& C)
 	{
 		const FVector L = T.GetLocation();

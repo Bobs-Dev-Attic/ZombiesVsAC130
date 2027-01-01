@@ -9,6 +9,7 @@
 #include "ZvAWorld.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "HighResScreenshot.h"
@@ -251,4 +252,46 @@ void AZvAGameMode::Wrecks()
 		if (At(X)) FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / FString::Printf(TEXT("ZvAShots/wreck_%d.png"), Pics++)), false, false);
 	if (T > 22) QuitAt = .01f;
 	Was = T;
+}
+
+/** -ZvABodies: drops bodies and limbs on bare ground, on a bed of rubble and on a parked truck, and logs how high they come to rest. */
+void AZvAGameMode::Bodies()
+{
+	static int32 Stage = 0;
+	const FVector C(AZvAWorld::RangeX, 110 * M, 0);
+	const TCHAR* Names[] = {TEXT("bare ground"), TEXT("rubble"), TEXT("truck")};
+	auto Lane = [&](int32 L) { FVector P = C + FVector(0, (L - 1) * 30 * M, 0); P.Z = WorldGen->HeightAt(P.X, P.Y); return P; };
+	if (Stage == 0 && Clock > 3)
+	{
+		Stage = 1;
+		for (int32 X = -4; X <= 4; ++X) for (int32 Y = -4; Y <= 4; ++Y) { FVector P = Lane(1) + FVector(X, Y, 0) * 120; P.Z = WorldGen->HeightAt(P.X, P.Y) + 40; WorldGen->LayRubble(FTransform(FQuat::Identity, P, FVector(1.2, 1.2, .8))); }
+		Rides->Park(EZvARide::BoxTruck, FVector2D(Lane(2)), 0, FLinearColor(.2f, .3f, .4f), 0);
+	}
+	if (Stage == 1 && Clock > 5)
+	{
+		Stage = 2;
+		for (int32 L = 0; L < 3; ++L)
+		{
+			for (int32 i = 0; i < 6; ++i)
+			{
+				const FVector P = Lane(L) + FVector(i * 70 - 175, 0, 0);
+				if (!Units->Spawn(EZvAUnit::Zombie, P, 80, true)) continue;
+				FVector& At = Units->Units.Last().P;
+				At = P + FVector(0, 0, 420);
+				if (USkeletalMeshComponent* Skel = Units->Units.Last().Skel) Skel->SetWorldLocation(At); // it is not placed until its first tick
+				Units->CrushAt(FVector(At), 20, FVector(0, 0, -10));
+				for (int32 n = 0; n < 3; ++n) Fx->Limb(FTransform(FMath::VRand().Rotation(), P + FVector(n * 20, 40, 600)), FVector(14, 14, 60), FVector(0, 0, -200), FLinearColor(.4f, .2f, .2f));
+			}
+		}
+	}
+	if (Stage == 2 && Clock > 9.5f)
+	{
+		Stage = 3;
+		for (int32 L = 0; L < 3; ++L)
+		{
+			FString S;
+			for (const double Z : Units->BodyHeights(Lane(L), 7 * M)) S += FString::Printf(TEXT(" %.0f"), Z);
+			UE_LOG(LogZvA, Display, TEXT("ZVA_DROP on %s: bodies lie at%s cm"), Names[L], *S);
+		}
+	}
 }

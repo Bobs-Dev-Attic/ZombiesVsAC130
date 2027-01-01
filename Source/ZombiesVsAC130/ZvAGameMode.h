@@ -60,6 +60,7 @@ private:
 	void Demo(float Dt);
 	void Ruin();
 	void Wrecks();
+	void Bodies();
 	UPROPERTY() TObjectPtr<class ACameraActor> DemoCam;
 	bool bDemo = false;
 	float DemoTime = 0;

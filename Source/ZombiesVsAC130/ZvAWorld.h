@@ -172,7 +172,7 @@ private:
 	struct FDent { FVector P, V; TWeakObjectPtr<UPrimitiveComponent> C; float Mass; }; // debris that hit a vehicle
 	struct FDeck { int32 B, I; };
 	struct FHang { int32 B, I, N; };                                             // N is -1 for a whole block
-	struct FRest { FVector P = FVector::ZeroVector, Size = FVector::ZeroVector; FQuat Q = FQuat::Identity; bool bHigh = false; }; // one lying piece of rubble
+	struct FRest { FVector P = FVector::ZeroVector, Size = FVector::ZeroVector; FQuat Q = FQuat::Identity; bool bHigh = false; int32 Solid = -1; }; // one lying piece of rubble; Solid is its shape for bodies to land on
 	struct FSlip { int32 I; double Z; float V; FQuat Q; };                       // rubble on its way down again
 	UPROPERTY() TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> Paints;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> DebrisComps;
@@ -197,6 +197,15 @@ private:
 	TMap<int32, float> Hanging;             // buildings whose loose pieces are to be looked at, and when
 	TArray<FHang> Drops;
 	TArray<FRest> Rests;                    // by rubble instance
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RubbleSolid; // never drawn
+	TArray<int32> SolidOf;                  // which rubble each solid shape belongs to
+	int32 NextSolid = 0;
+	void Solidify(int32 Rest);
+public:
+	int32 BodyHits = 0;                     // heavy pieces that struck a body
+	int32 NumSolid() const { return SolidOf.Num(); }
+	void LayRubble(const FTransform& T) { Rubble(T, FLinearColor(.4f, .4f, .4f)); } // for staged tests
+private:
 	TArray<FSlip> Slips;
 	TArray<TPair<FVector, double>> Shaken;  // where the ground or a floor has just gone
 	TArray<uint8> Solid, Wet;

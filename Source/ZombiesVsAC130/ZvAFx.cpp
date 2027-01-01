@@ -229,6 +229,13 @@ void AZvAFx::Shard(const FTransform& T, const FVector& Size, const FVector& Vel,
 	if (Parts.Num()) { Parts.Last().Q = T.GetRotation(); Parts.Last().Spin = FMath::VRand() * Rnd(1, 7); Parts.Last().Mass = Mass; Parts.Last().Mat = Mat; }
 }
 
+void AZvAFx::Limb(const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col)
+{
+	const int32 Was = Parts.Num();
+	Shard(T, Size, Vel, Col);
+	if (Parts.Num() > Was) { Parts.Last().bLimb = !ZvASoftBodies(); ++Limbs; }
+}
+
 void AZvAFx::Shards(const FVector& P, const FVector& Vel, const FLinearColor& Col, bool bSplinter, int32 Count)
 {
 	// Fewer crumbs when the air is already full of them.
@@ -411,6 +418,24 @@ void AZvAFx::Tick(float Dt)
 		X.V.Z += X.Grav * (X.Grav < -500 ? FZvAFun::Now().Gravity() : 1.f) * Dt;
 		X.V *= FMath::Exp(-X.Drag * Dt);
 		if (X.Mass > 0 && !X.bLanded && X.Age > .04f) World->Collide(X.P, X.V, Dt, X.Mass, X.Shape * 100, X.Q, (EZvAMat)X.Mat);
+		if (X.bLimb && !X.bLanded && X.Age > .04f)
+		{
+			FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+			Solid.AddObjectTypesToQuery(ECC_Vehicle);
+			Solid.AddObjectTypesToQuery(ZvARubbleChannel);
+			const double Half = X.Shape.GetMin() * 50;
+			FHitResult Hit;
+			// The ground is left to the check below, which every drawn piece shares.
+			if (GetWorld()->LineTraceSingleByObjectType(Hit, X.P, X.P + X.V * Dt + X.V.GetSafeNormal() * Half, Solid) && !Hit.bStartPenetrating && Hit.ImpactPoint.Z > World->HeightAt(Hit.ImpactPoint.X, Hit.ImpactPoint.Y) + 12)
+			{
+				++LimbHits;
+				if (Hit.GetComponent() && Hit.GetComponent()->GetCollisionObjectType() == ECC_Vehicle) ++LimbCars;
+				X.P = Hit.ImpactPoint + Hit.ImpactNormal * (Half + 1);
+				X.V = (X.V - Hit.ImpactNormal * (X.V | Hit.ImpactNormal) * 1.25) * .6;
+				X.Spin *= .6;
+				if (Hit.ImpactNormal.Z > .7 && X.V.SizeSquared() < 220 * 220) { X.bLanded = true; X.V = FVector::ZeroVector; X.Spin = FVector::ZeroVector; X.Grav = 0; }
+			}
+		}
 		if (X.bRing)
 		{
 			const float A = X.Age / X.Life, Ease = 1 - FMath::Square(1 - A), Rad = FMath::Lerp(250.f, 1150.f, Ease), Tube = Rad * .34f, Ph = X.Swirl - 9 * Ease;
