@@ -270,3 +270,5 @@ FQuat ZvALieFlat(const FQuat& Q, const FVector& Size, const FVector& Up)
 }
 
 TMap<FString, FZvATimer::FStat>& FZvATimer::All() { static TMap<FString, FStat> A; return A; }
+TMap<FString, FZvATimer::FStat>& FZvATimer::Lately() { static TMap<FString, FStat> A; return A; }
+bool FZvATimer::Keeps() { static const bool b = FParse::Param(FCommandLine::Get(), TEXT("ZvASlow")); return b; }

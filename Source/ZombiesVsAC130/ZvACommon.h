@@ -109,8 +109,11 @@ struct FZvATimer
 {
 	struct FStat { double Sum = 0, Max = 0; int32 N = 0; };
 	static TMap<FString, FStat>& All();
+	/** What each timer has used since this was last emptied. Only kept with -ZvASlow. */
+	static TMap<FString, FStat>& Lately();
+	static bool Keeps();
 	const TCHAR* Name; double T0;
 	explicit FZvATimer(const TCHAR* In) : Name(In), T0(FPlatformTime::Seconds()) {}
-	~FZvATimer() { FStat& S = All().FindOrAdd(Name); const double D = (FPlatformTime::Seconds() - T0) * 1000; S.Sum += D; S.Max = FMath::Max(S.Max, D); ++S.N; }
+	~FZvATimer() { FStat& S = All().FindOrAdd(Name); const double D = (FPlatformTime::Seconds() - T0) * 1000; S.Sum += D; S.Max = FMath::Max(S.Max, D); ++S.N; if (Keeps()) { FStat& L = Lately().FindOrAdd(Name); L.Sum += D; ++L.N; } }
 };
 FTransform ZvAStreak(const FVector& A, const FVector& B, float Width);

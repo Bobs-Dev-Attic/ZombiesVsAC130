@@ -157,6 +157,20 @@ void AZvAGameMode::Boot(APlayerController* PC)
 void AZvAGameMode::TestHooks(float Dt)
 {
 	Clock += Dt;
+	// -ZvASlow: what our own code spent in each frame that ran long.
+	if (FZvATimer::Keeps())
+	{
+		static double Was = FPlatformTime::Seconds();
+		const double Now = FPlatformTime::Seconds(), Ms = (Now - Was) * 1000;
+		Was = Now;
+		if (Ms > 28 && Clock > 1)
+		{
+			FString Line;
+			for (const auto& T : FZvATimer::Lately()) if (T.Value.Sum > .5) Line += FString::Printf(TEXT(" | %s %.1f x%d"), *T.Key, T.Value.Sum, T.Value.N);
+			UE_LOG(LogZvA, Display, TEXT("ZVA_SLOW at %.1f frame %.1f ms, game %.1f draw %.1f gpu %.1f%s"), Clock, Ms, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), *Line);
+		}
+		FZvATimer::Lately().Reset();
+	}
 	if (bDemo && Clock > 2) Demo(Dt);
 	const double Ms = FApp::GetDeltaTime() * 1000;
 	static double GameMs = 0, DrawMs = 0, GpuMs = 0;

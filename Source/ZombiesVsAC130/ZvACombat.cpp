@@ -76,7 +76,14 @@ void AZvACombat::Detonate(const FVector& P, EZvAWeapon W, int32 Type)
 	const FZvAWeaponSpec& S = ZvASpec(W);
 	const FZvAAmmoSpec& Am = ZvAAmmo(W, Type);
 	const bool bLarge = S.Punch == EZvAPunch::Large, bSmall = S.Punch == EZvAPunch::Small;
+	static const bool bAtOnce = FParse::Param(FCommandLine::Get(), TEXT("ZvAAtOnce"));
+	if (!bSmall && !bAtOnce)
+	{
+		if (LastBig == GFrameCounter && Held.Num() < 12) { Held.Add({P, W, Type}); return; }
+		LastBig = GFrameCounter;
+	}
 	++Detonations;
+	FZvATimer Whole(TEXT("shot"));
 	AZvATerrain* Land = G->WorldGen->Terrain;
 	const double Wl = Land->WaterAt(P.X, P.Y);
 	const bool bGround = P.Z < FMath::Max(Land->HeightAt(P.X, P.Y), Wl) + 160;
@@ -126,6 +133,12 @@ void AZvACombat::Detonate(const FVector& P, EZvAWeapon W, int32 Type)
 void AZvACombat::Tick(float Dt)
 {
 	Super::Tick(Dt);
+	if (Held.Num())
+	{
+		const FHeld H = Held[0];
+		Held.RemoveAt(0);
+		Detonate(H.P, H.W, H.Type);
+	}
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (!G || !G->Units) return;
 	FZvATimer Timer(TEXT("combat tick"));

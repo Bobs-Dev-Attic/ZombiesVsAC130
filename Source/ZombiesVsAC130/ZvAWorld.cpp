@@ -20,7 +20,7 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 
 static const FVector Gone(0, 0, -300000);
-static constexpr int32 MaxDebris = 140, MaxRubble = 3600, BodiesPerFrame = 100, MaxTraces = 140, MaxSpan = 2;
+static constexpr int32 MaxDebris = 140, MaxRubble = 3600, BodiesPerFrame = 100, WakesPerFrame = 24, MaxTraces = 140, MaxSpan = 2;
 static constexpr double Safety = 2.2; // buildings are built to carry this many times their own load
 static const FVector FaceDir[4] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
@@ -192,6 +192,7 @@ void AZvAWorld::Generate()
 		DebrisComps.Add(C);
 		Debris.AddDefaulted_GetRef().C = C;
 	}
+	Paint(FLinearColor::Gray, .2f); // loads the paint now rather than at the first big hit
 	RebuildWet();
 	RebuildFlow(0);
 	bFlowDirty = false;
@@ -825,14 +826,32 @@ void AZvAWorld::SpawnDebris(EZvAMat Mt, const FTransform& T, const FVector& Size
 		}
 		return;
 	}
-	FDebris* Free = FreeDebris(Mass, MassKg > 0);
-	if (!Free) { Fx->Shard(T, Size, Vel, Col, Mass, (uint8)Mt); return; }
+	// Starting a body is the dear part of a big hit, so a burst of them is shared out over the next few frames.
+	static const bool bAtOnce = FParse::Param(FCommandLine::Get(), TEXT("ZvAAtOnce")); // test aid: as before, all in one frame
 	--PhysicsBudget;
+	const FLate L{Mt, T, Size, Vel, Col, Mass, MassKg > 0, 0};
+	if (bAtOnce || (Woken < WakesPerFrame && Late.IsEmpty())) Wake(L);
+	else Late.Add(L);
+}
+
+void AZvAWorld::Wake(const FLate& L)
+{
+	const EZvAMat Mt = L.Mat;
+	const FVector Size = L.Size, Vel = L.Vel;
+	const FLinearColor Col = L.Col;
+	const float Mass = L.Mass;
+	const FZvAMatSpec& S = ZvAMat(Mt);
+	// It has been flying all along: start it where it would be by now. Catch sees to anything in between.
+	const FTransform T(L.T.GetRotation(), L.T.GetLocation() + Vel * L.Wait);
+	FDebris* Free = FreeDebris(Mass, L.bMust);
+	if (!Free) { AZvAGameMode::Get(this)->Fx->Shard(T, Size, Vel, Col, Mass, (uint8)Mt); return; }
+	++Woken;
+	FZvATimer Timer(TEXT("debris body"));
 	FDebris& D = *Free;
-	D.LastP = T.GetLocation();
+	D.LastP = L.T.GetLocation();
 	D.bOn = true; D.Mat = Mt; D.Size = Size; D.Col = Col; D.Age = 0; D.Still = 0; D.Mass = Mass; D.LastV = Vel;
 	D.C->SetWorldTransform(FTransform(T.GetRotation(), T.GetLocation(), Size / 100.0), false, nullptr, ETeleportType::TeleportPhysics);
-	D.C->SetMaterial(0, Paint(Col, .2f));
+	{ FZvATimer Tp(TEXT("debris paint")); D.C->SetMaterial(0, Paint(Col, .2f)); }
 	D.C->SetPhysMaterialOverride(PhysMats[(int32)Mt]);
 	// Heavy pieces also knock into each other.
 	D.C->SetCollisionResponseToChannel(ECC_PhysicsBody, Mass > 150 ? ECR_Block : ECR_Ignore);
@@ -1013,6 +1032,7 @@ void AZvAWorld::Open(FBuilding& B, FBlock& K)
 	if (K.bOpen) return;
 	K.bOpen = true;
 	++BlocksOpened;
+	FZvATimer Timer(TEXT("open block"));
 	const FTransform Hide(FQuat::Identity, Gone, FVector(.01));
 	BlockIsm->UpdateInstanceTransform(K.Inst, Hide, true, true, true);
 	for (int32 W : K.Trim) TrimIsm->UpdateInstanceTransform(W, Hide, true, true, true);
@@ -1025,11 +1045,13 @@ void AZvAWorld::Open(FBuilding& B, FBlock& K)
 void AZvAWorld::DropPiece(FBuilding& B, FBlock& K, FPiece& Pc, const FVector& From, float Push)
 {
 	if (!Pc.bAlive) return;
+	FZvATimer Timer(TEXT("drop piece"));
 	Pc.bAlive = false;
 	++PiecesBroken;
 	const FZvAMatSpec& S = ZvAMat(Pc.Mat);
 	if (Pc.Inst >= 0)
 	{
+		FZvATimer Ti(TEXT("hide piece"));
 		UInstancedStaticMeshComponent* C = S.bSolid ? HardIsm : SoftIsm;
 		C->UpdateInstanceTransform(Pc.Inst, FTransform(FQuat::Identity, Gone, FVector(.01)), true, true, true);
 		(S.bSolid ? FreeHard : FreeSoft).Add(Pc.Inst);
@@ -1458,6 +1480,7 @@ bool AZvAWorld::Weaken(int32 BI, int32 I, const FVector& From, float Push)
 
 void AZvAWorld::ShowPieces(int32 BI, int32 I)
 {
+	FZvATimer Timer(TEXT("show pieces"));
 	FBuilding& B = Buildings[BI];
 	FBlock& K = B.Blocks[I];
 	for (FPiece& Pc : K.Pieces)
@@ -1634,7 +1657,14 @@ void AZvAWorld::Tick(float Dt)
 	Super::Tick(Dt);
 	FZvATimer Timer(TEXT("world tick"));
 	PhysicsBudget = BodiesPerFrame / 4;
-	Traces = 0;
+	Traces = Woken = 0;
+	if (Late.Num())
+	{
+		for (FLate& L : Late) L.Wait += Dt;
+		const int32 Now = FMath::Min(Late.Num(), WakesPerFrame);
+		for (int32 i = 0; i < Now; ++i) Wake(Late[i]);
+		Late.RemoveAt(0, Now);
+	}
 	CollapseCd -= Dt;
 	AZvAUnits* Units = AZvAGameMode::Get(this)->Units;
 	for (int32 i = Falling.Num() - 1; i >= 0; --i)

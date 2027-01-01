@@ -262,6 +262,7 @@ void AZvATerrain::BuildChunk(int32 CX, int32 CY)
 					Tri(P(a, b), P(a + 1, b + 1), P(a, b + 1), Col * .96f);
 				}
 		}
+	FZvATimer Set(TEXT("ground mesh"));
 	Chunks[CY * (N / ChunkCells) + CX]->CreateMeshSection_LinearColor(0, V, Ix, Nm, Uv, Cl, TArray<FProcMeshTangent>(), true, true);
 }
 
