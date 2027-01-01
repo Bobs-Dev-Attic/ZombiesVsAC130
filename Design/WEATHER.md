@@ -1,0 +1,93 @@
+# Weather
+
+**Status: design only. Nothing here is built yet, except London's fog.**
+
+Weather should change how you fly and shoot, not only how the sky looks. Each kind takes one thing away and leaves a way round it.
+
+## Three rules
+
+1. **Every kind has an answer.** Another sensor, another weapon, a lower orbit, or waiting for a gap. It never just makes the player miss.
+2. **You are told.** The briefing gives the forecast, Bastion or the sensor operator calls changes about 15 seconds ahead, and a small line on the screen shows the wind and how far you can see.
+3. **It is the same for the dead and the living.** Mud, snow and wind act on zombies, squads and vehicles too.
+
+## The kinds
+
+| Weather | What you see | What it does | The way round it |
+|---|---|---|---|
+| **Fog** | Ground fades with distance, thickest over water | Day camera nearly blind. Very thick fog also dulls thermal | Thermal, and squads marking targets with strobes |
+| **Low cloud** | Grey banks slide under the aircraft | Hides part of the ground for 5-15 seconds, on both cameras | Fire through the gaps, or drop to a lower orbit: clearer view, smaller area in the picture. The AC-130U also has a radar that shows vehicles and buildings through cloud |
+| **Rain** | Streaks, dark wet ground, splashes | Thermal contrast drops as everything cools. Fires die sooner. Dirt roads turn to mud and slow vehicles | Day camera, and the burning wreck you made earlier |
+| **Storm** | Heavy rain, dark sky, thunder | Rain, gusts and lightning together. The aim shakes | Short bursts, and heavy shells between gusts |
+| **Lightning** | The whole ground is lit for a moment | A free look at night. Thermal whites out for half a second. Can hit a mast or start a fire | Use the flash to find targets |
+| **Wind** | Smoke, dust and trees lean one way | Shells drift, slow and light ones most. Smoke blows off the target, or across it | Aim upwind, or use guided weapons |
+| **Snow** | Falling flakes, white ground | Less to see by day, slower walking, tracks left behind. Zombies stand out on thermal | Thermal, and following the tracks |
+| **Heat** | Shimmer, pale sky | Ground and walls are as warm as bodies, so thermal is poor by day and recovers after dark. Guns overheat sooner | Day camera, shorter bursts |
+| **Cold** | Clear air, frost, breath and exhaust | Best thermal picture. Guns cool faster. Ice carries people but breaks under shells | Break the ice under them |
+| **Dust storm** | A brown wall crosses the map | Both cameras almost blind while it passes, 20-40 seconds | Use the time before it arrives. Guard the last known position with the 40 mm |
+
+## Wind and aim
+
+The aircraft circles about 530 m from its target, so a shell is in the air for only 0.5 to 1.1 seconds. Real wind would hardly show over that distance, so the drift here is larger than life on purpose. Starting numbers for a strong 10 m/s wind, growing evenly with the wind:
+
+| Weapon | Time in the air | Drift |
+|---|---|---|
+| 7.62 mm | 0.6 s | 3 m |
+| 20, 25 and 30 mm | 0.5 s | 1.5 m |
+| 40 mm | 0.6 s | 2.5 m |
+| 105 mm | 1.1 s | 4 m |
+| Small glide and small diameter bombs | longer | they steer against it |
+| Griffin and Hellfire | longer | none, they follow the laser |
+
+Four metres matters next to a school and hardly at all in an open field.
+
+**The year matters.** This follows [ERAS.md](ERAS.md):
+- 1965-72 aircraft: no help. The crew watches where the first rounds land, and you correct.
+- 1983-89 aircraft: the fire control computer takes out half of the steady wind.
+- AC-130U and AC-130J: it takes out all of the steady wind. Only gusts are left.
+
+Gusts last 2-4 seconds and can be seen first in smoke and trees.
+
+## How it changes during a mission
+
+Each mission has a forecast: a start, an end, and up to two changes at set moments in the story. In **fixed** weather it is always the same, so scores can be compared. An option, **Weather: as planned / random / clear**, lets the player replay a mission under another sky. Random only picks what fits the place: no snow in the delta, no dust storm in London. Random and clear scores are kept apart from the planned ones.
+
+## Where it fits
+
+| Mission | Weather |
+|---|---|
+| Training | Clear, then a short optional lesson in wind |
+| Delta 1965 | Monsoon rain with low cloud. Flares light the cloud from below |
+| Laos | Cloud sliding through the pass |
+| Grenada | Fast tropical showers, a few minutes each |
+| An Loc | Heat by day, smoke from the town |
+| Panama | Warm and damp, light river mist |
+| London | Fog (built), with wind opening gaps late on |
+| Moscow (planned) | Snow, hard cold and river ice |
+| Iraq convoy (planned) | Heat, then a dust storm across the road |
+| Shah-i-Kot (planned) | Snow, cloud on the peaks and strong mountain wind |
+
+These are game choices for each place, not a record of the real weather on those dates.
+
+## Keeping it smooth
+
+- Rain and snow are one sheet of streaks close to the camera, not thousands of drops over the map.
+- Cloud banks and the dust wall are a few large soft shapes, with a fixed limit.
+- Wet and snowy ground is a colour change on the ground we already have.
+- Wind is one number for the whole map, used by shells, smoke, debris and trees.
+- Effects set to low in Options halves the particles but never changes what can be seen, so nobody gains by it.
+
+Target: no more than 1 ms a frame on the laptop's GTX 1650.
+
+## New recordings
+
+About 20 lines (forecast, changes, wind calls, lost sight and found again) and 7 sounds: rain on the aircraft, rain on the ground, near thunder, far thunder, strong wind, dust storm, cracking ice.
+
+## Order to build
+
+1. **Wind and sight.** One weather state, wind on shells, smoke and debris, the screen line, the computer's help by year, and a tested fog and heat model for both cameras.
+2. **Rain, storm and lightning**, with mud and dying fires. First used in the delta.
+3. **Low cloud** and the lower orbit. First used in Laos.
+4. **Snow and cold**, with river ice. Built together with Moscow.
+5. **Heat and dust storm.** Built together with the Iraq convoy.
+
+Each step is its own update. The test player gets the same wind and poor sight as a person, and each mission must still be winnable with shaky aim and lost by doing nothing.
