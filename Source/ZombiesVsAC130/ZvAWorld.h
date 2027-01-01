@@ -153,6 +153,7 @@ public:
 	void SetSensorLook(bool bThermal);
 
 	int32 BlocksOpened = 0, PiecesBroken = 0, DebrisHits = 0, Punched = 0, Bounced = 0, Collapses = 0, Toppled = 0, Overloads = 0, Collateral = 0;
+	int32 HitReports = 0, Demoted = 0, Tunnelled = 0; // physics cost counters; Tunnelled is only counted with -ZvATunnel
 	int32 LiveDebris() const;
 	/** Test aid: standing wall pieces that touch nothing holding them up, and rubble lying on thin air. */
 	FIntPoint CountFloating() const;
@@ -161,7 +162,7 @@ public:
 	double SurfaceUnder(const FVector& P) const;
 
 private:
-	struct FDebris { UStaticMeshComponent* C = nullptr; EZvAMat Mat = EZvAMat::Brick; FVector Size, LastV; FLinearColor Col; float Age = 0, Mass = 1, Still = 0, SoundCd = 0; bool bOn = false; };
+	struct FDebris { UStaticMeshComponent* C = nullptr; EZvAMat Mat = EZvAMat::Brick; FVector Size, LastV, LastP = FVector::ZeroVector; FLinearColor Col; float Age = 0, Mass = 1, Still = 0, SoundCd = 0; bool bOn = false, bTells = false; };
 	struct FRef { int32 B = -1, I = -1; };
 	struct FFall { int32 B, I; float Delay; FVector From; float Push; };
 	struct FGroan { int32 B, I; float Left, Next; };
@@ -203,7 +204,9 @@ private:
 	float DeckHp = 150.f;
 	float FlowTimer = 0;
 	bool bFlowDirty = true;
-	int32 NextDebris = 0, NextRubble = 0, NextRest = 0, PhysicsBudget = 0;
+	FDebris* FreeDebris(float Mass, bool bMust);
+	static void Tell(FDebris& D, double Speed);
+	int32 NextRubble = 0, NextRest = 0, PhysicsBudget = 0;
 	FRandomStream Rng{1130};
 
 	int32 AddInst(UInstancedStaticMeshComponent* C, const FTransform& T, const FLinearColor& Col, float Heat = .14f, float Pattern = 0.f);
@@ -228,7 +231,7 @@ private:
 	/** Drives something into a wall. Returns the speed it comes out with, or -1 if the wall stopped it. */
 	double Ram(const FHitResult& H, const FVector& P, const FVector& Dir, double Speed, double Mass, double Area, double Reach);
 	int32 Hurt(const FVector& P, double Radius, float Dmg, float Push, bool bScorch = false);
-	void Settle(FDebris& D);
+	void Settle(FDebris& D, bool bLeave = true);
 	void Rubble(const FTransform& T, const FLinearColor& Col, bool bSettled = false);
 	bool IsHeld(const FRest& R, bool bAtRest) const;
 	void TickRubble(float Dt);

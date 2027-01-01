@@ -20,7 +20,7 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 
 static const FVector Gone(0, 0, -300000);
-static constexpr int32 MaxDebris = 230, MaxRubble = 3600, BodiesPerFrame = 100, MaxTraces = 140, MaxSpan = 2;
+static constexpr int32 MaxDebris = 140, MaxRubble = 3600, BodiesPerFrame = 100, MaxTraces = 140, MaxSpan = 2;
 static constexpr double Safety = 2.2; // buildings are built to carry this many times their own load
 static const FVector FaceDir[4] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
@@ -179,7 +179,7 @@ void AZvAWorld::Generate()
 		C->SetStaticMesh(ZvACube());
 		C->SetCollisionProfileName(TEXT("PhysicsActor"));
 		C->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
-		C->SetNotifyRigidBodyCollision(true);
+		C->SetNotifyRigidBodyCollision(false); // see Tell
 		// Nothing listens for overlaps or walks a nav mesh, and both cost time on every move of every piece.
 		C->SetGenerateOverlapEvents(false);
 		C->SetCanEverAffectNavigation(false);
@@ -824,9 +824,11 @@ void AZvAWorld::SpawnDebris(EZvAMat Mt, const FTransform& T, const FVector& Size
 		}
 		return;
 	}
+	FDebris* Free = FreeDebris(Mass, MassKg > 0);
+	if (!Free) { Fx->Shard(T, Size, Vel, Col, Mass, (uint8)Mt); return; }
 	--PhysicsBudget;
-	FDebris& D = Debris[NextDebris++ % MaxDebris];
-	if (D.bOn) Settle(D);
+	FDebris& D = *Free;
+	D.LastP = T.GetLocation();
 	D.bOn = true; D.Mat = Mt; D.Size = Size; D.Col = Col; D.Age = 0; D.Still = 0; D.Mass = Mass; D.LastV = Vel;
 	D.C->SetWorldTransform(FTransform(T.GetRotation(), T.GetLocation(), Size / 100.0), false, nullptr, ETeleportType::TeleportPhysics);
 	D.C->SetMaterial(0, Paint(Col, .2f));
@@ -842,14 +844,45 @@ void AZvAWorld::SpawnDebris(EZvAMat Mt, const FTransform& T, const FVector& Size
 	D.C->SetAngularDamping(S.Drag * .5f + .05f);
 	D.C->SetSimulatePhysics(true);
 	D.C->SetPhysicsLinearVelocity(Vel);
+	Tell(D, Vel.Size());
 	D.C->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * Rng.FRandRange(40.f, 420.f));
 }
 
-void AZvAWorld::Settle(FDebris& D)
+/** Nothing reacts to a piece slower than 400, so only faster ones report what they touch: resting rubble sends a report every frame. */
+void AZvAWorld::Tell(FDebris& D, double Speed)
+{
+	const bool bWant = Speed > (D.bTells ? 340 : 380);
+	if (bWant == D.bTells) return;
+	D.bTells = bWant;
+	D.C->SetNotifyRigidBodyCollision(bWant);
+	// A fast piece can cover more than a wall's thickness in one physics step, so the engine sweeps its path.
+	if (FBodyInstance* Bi = D.C->GetBodyInstance()) Bi->SetUseCCD(bWant);
+}
+
+/** A body for a new piece. When all are busy the lightest one gives way, so the big pieces keep their physics. */
+AZvAWorld::FDebris* AZvAWorld::FreeDebris(float Mass, bool bMust)
+{
+	FDebris* Light = nullptr;
+	for (FDebris& D : Debris)
+	{
+		if (!D.bOn) return &D;
+		if (!Light || D.Mass < Light->Mass) Light = &D;
+	}
+	if (!Light || (!bMust && Light->Mass >= Mass)) return nullptr;
+	const FTransform T = Light->C->GetComponentTransform();
+	const FVector V = Light->C->GetPhysicsLinearVelocity();
+	// One still in flight carries on as a drawn piece; one that has all but stopped is left lying.
+	const bool bFlying = V.SizeSquared() > FMath::Square(200.);
+	if (bFlying) { ++Demoted; AZvAGameMode::Get(this)->Fx->Shard(T, Light->Size, V, Light->Col, Light->Mass, (uint8)Light->Mat); }
+	Settle(*Light, !bFlying);
+	return Light;
+}
+
+void AZvAWorld::Settle(FDebris& D, bool bLeave)
 {
 	const FTransform T = D.C->GetComponentTransform();
 	const FVector P = T.GetLocation();
-	if (P.Z > HeightAt(P.X, P.Y) - 300 && Terrain->WaterAt(P.X, P.Y) <= AZvATerrain::NoWater) Rubble(T, D.Col, true);
+	if (bLeave && P.Z > HeightAt(P.X, P.Y) - 300 && Terrain->WaterAt(P.X, P.Y) <= AZvATerrain::NoWater) Rubble(T, D.Col, true);
 	D.C->SetSimulatePhysics(false);
 	D.C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	D.C->SetVisibility(false);
@@ -859,6 +892,7 @@ void AZvAWorld::Settle(FDebris& D)
 
 void AZvAWorld::OnDebrisHit(UPrimitiveComponent* Me, AActor* Other, UPrimitiveComponent* OtherComp, FVector Impulse, const FHitResult& Hit)
 {
+	++HitReports;
 	const int32 I = DebrisComps.IndexOfByKey(Me);
 	if (I == INDEX_NONE || !Debris[I].bOn || Knocks.Num() > 24) return;
 	// Energy just before the hit decides what it does to a wall, a car or a floor below.
@@ -1659,21 +1693,30 @@ void AZvAWorld::Tick(float Dt)
 		Hurt(Now[i].P, 170, Now[i].Dmg, 160);
 	}
 	int32 Checks = 0;
+	static const bool bTunnel = FParse::Param(FCommandLine::Get(), TEXT("ZvATunnel")); // test aid: count pieces whose centre crossed a wall or the ground
 	for (int32 n = 0; n < Debris.Num(); ++n)
 	{
 		FDebris& D = Debris[n];
 		if (!D.bOn) continue;
 		D.Age += Dt;
 		D.SoundCd -= Dt;
-		if (Checks < 60 && D.Mass > 6) { ++Checks; Punch(D, Dt); if (!D.bOn) continue; }
+		if (Checks < 60 && D.Mass > 6 && D.LastV.SizeSquared() > FMath::Square(400.)) { ++Checks; Punch(D, Dt); if (!D.bOn) continue; }
 		const FVector V = D.C->GetPhysicsLinearVelocity(), P = D.C->GetComponentLocation();
 		const double Sp = V.Size();
 		D.Still = Sp < 35 ? D.Still + Dt : 0;
 		if (Sp > 380 && D.Mass > 12 && D.Age > .08f) Units->StrikeAt(P, D.Size.GetMax() * .5, V, D.Mass);
 		D.LastV = V;
+		Tell(D, Sp);
+		if (bTunnel)
+		{
+			FHitResult H;
+			if (GetWorld()->LineTraceSingleByObjectType(H, D.LastP, P, FCollisionObjectQueryParams(ECC_WorldStatic)) && !H.bStartPenetrating) ++Tunnelled;
+			D.LastP = P;
+		}
 		const double Wl = Terrain->WaterAt(P.X, P.Y);
 		if (Wl > AZvATerrain::NoWater && P.Z < Wl) { if (Sp > 250) AZvAGameMode::Get(this)->Fx->Splash(FVector(P.X, P.Y, Wl), FMath::Clamp(D.Mass / 60, .4f, 2.f)); Settle(D); continue; }
-		if (D.Still > 1.2f || D.Age > 11 || P.Z < HeightAt(P.X, P.Y) - 400) Settle(D);
+		const bool bSmall = D.Mass < 45; // small bits come to rest sooner
+		if (D.Still > (bSmall ? .4f : 1.2f) || D.Age > (bSmall ? 6 : 11) || P.Z < HeightAt(P.X, P.Y) - 400) Settle(D);
 	}
 	FlowTimer -= Dt;
 	if (bFlowDirty && FlowTimer <= 0) { bFlowDirty = false; for (FField& F : Fields) F.bDirty = F.Half > 0; FlowTimer = .7f; }
