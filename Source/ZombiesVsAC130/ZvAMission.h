@@ -39,6 +39,9 @@ public:
 	void OnUnitDied(EZvAUnit T, int32 Group, int32 Weapon);
 	void OnImpact(const FVector& P, EZvAWeapon W, float Scale = 1.f);
 	void OnGuidedAway(EZvAWeapon W);
+	void OnAllyHurt(int32 Id, bool bTank, float Was, float Now, bool bYou);
+	/** Within Margin of a building that is being defended. */
+	bool NearSite(const FVector& P, double Margin) const;
 	void OnRideHurt(float Was, float Now, bool bYou);
 
 	/** Reads the voice sheet. Columns are matched by header name, so order does not matter. */
@@ -123,6 +126,13 @@ private:
 	int32 Told = 0; // how far a mission has got with its running commentary
 	void AddSquad(const TCHAR* Name, const FVector& From, const FVector& Post, int32 Goal, int32 N);
 	void TickSquads(float Dt);
+	// Tanks, carriers, gun nests and barriers
+	int32 Tank = 0, Carrier = 0, Trips = 0, Aboard = 0, WasShells = 0, WasBroken = 0, Joined = 0;
+	float RampFor = 0;
+	enum class ERun : uint8 { Idle, Out, Load, Home } CarrierRun = ERun::Idle;
+	TArray<FVector2D> WayOut;
+	void TickAllies(float Dt);
+	void TickCarrier(float Dt);
 	int32 Casualties() const;
 	/** Radio call that is dropped if it cannot be said soon. */
 	bool Call(const TCHAR* Id, float Cooldown, float Patience = 5);

@@ -642,6 +642,19 @@ FVector AZvAWorld::FlowDir(const FVector& P, int32 Field) const
 	return Best;
 }
 
+TArray<FVector2D> AZvAWorld::Route(const FVector& From, int32 Field, double Short) const
+{
+	TArray<FVector2D> Way = {FVector2D(From)};
+	FVector P = From;
+	for (int32 n = 1; n < 400 && FlowDistance(P, Field) > Short; ++n)
+	{
+		P += FlowDir(P, Field) * CellSize;
+		if (n % 3 == 0) Way.Add(FVector2D(P)); // every third step keeps it from zigzagging
+	}
+	Way.Add(FVector2D(P));
+	return Way;
+}
+
 UMaterialInstanceDynamic* AZvAWorld::Paint(const FLinearColor& Col, float Heat)
 {
 	auto Q = [](float V) { return (uint32)FMath::Clamp(FMath::RoundToInt32(V * 20), 0, 31); };
@@ -1151,18 +1164,6 @@ int32 AZvAWorld::AddCrash(const FVector2D& At, double Yaw)
 	Finish(B);
 	for (int32 n = 0; n < 4; ++n) AddInst(TrimIsm, FTransform(FRotator(n == 2 ? -14 : -3, Yaw + 25 + n * 90, 0), Base + FRotator(0, Yaw + 25 + n * 90, 0).RotateVector(FVector(420, 0, n == 2 ? 120 : 250)), FVector(7.4, .5, .07)), Dark, .2f);
 	return Id;
-}
-
-void AZvAWorld::Sandbags(const FVector& From, const FVector& To)
-{
-	const FVector D = (To - From).GetSafeNormal2D();
-	const double Yaw = D.Rotation().Yaw;
-	for (double S = 0; S < FVector::Dist2D(From, To); S += 85)
-		for (int32 z = 0; z < 3; ++z)
-		{
-			const FVector P = From + D * (S + (z & 1) * 40);
-			AddInst(SoftIsm, FTransform(FRotator(0, Yaw + Rng.FRandRange(-6.f, 6.f), 0), FVector(P.X, P.Y, HeightAt(P.X, P.Y) + 34 + z * 30), FVector(.8, .5, .3)), FLinearColor(.34f, .28f, .17f) * Rng.FRandRange(.85f, 1.1f), .15f);
-		}
 }
 
 void AZvAWorld::CheckSupport(int32 BI, const FVector& From)

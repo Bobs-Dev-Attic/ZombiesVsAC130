@@ -2,7 +2,7 @@
 #include "CoreMinimal.h"
 
 /** Every vehicle in the game. To add one: a name here, and its list of parts in ZvAVehicle.cpp. The rest comes by itself. */
-enum class EZvARide : uint8 { GunTruck, Bus, Fuel, Ambulance, Helo, Car, Pickup, BoxTruck, ArmyTruck, Humvee, Tank, Count };
+enum class EZvARide : uint8 { GunTruck, Bus, Fuel, Ambulance, Helo, Car, Pickup, BoxTruck, ArmyTruck, Humvee, Tank, Carrier, Count };
 
 /** What a part does, and so what is lost with it. The frame never comes off. */
 enum class EZvARole : uint8 { Frame, Panel, Glass, Wheel, Engine, Tank, Gun, Rotor, Tail };
@@ -26,6 +26,7 @@ struct FZvAKit
 {
 	const TCHAR* Name = TEXT("");
 	float Mass = 1500, Hp = 50;
+	float Teeth = 1;                    // how much hands and teeth do to it; armour shrugs most of it off
 	FLinearColor Paint = FLinearColor::White;
 	FVector Mount = FVector::ZeroVector, Rotor = FVector::ZeroVector, TailRotor = FVector::ZeroVector;
 	TArray<FZvAPart> Parts;

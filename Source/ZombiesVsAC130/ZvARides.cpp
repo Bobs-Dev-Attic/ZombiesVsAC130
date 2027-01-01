@@ -109,7 +109,7 @@ FTransform AZvARides::PartAt(const FRide& R, int32 I) const
 	FRotator Q = FRotator::ZeroRotator;
 	FVector About = K.Mount;
 	const bool bRuns = R.Hp > 0;
-	if (P.Swing == EZvASwing::Mount) Q.Yaw = bRuns && !R.bMarked ? FMath::Sin(Clock * .7 + R.Id) * 60 : FMath::Sin(R.Id * 2.4) * 50;
+	if (P.Swing == EZvASwing::Mount) Q.Yaw = R.bAlly ? R.Turret : bRuns && !R.bMarked ? FMath::Sin(Clock * .7 + R.Id) * 60 : FMath::Sin(R.Id * 2.4) * 50;
 	else if (P.Swing == EZvASwing::Rotor) { Q.Yaw = Clock * (bRuns ? 1500 : 0); About = K.Rotor; }
 	else if (P.Swing == EZvASwing::TailRotor) { Q.Pitch = Clock * (bRuns ? 2550 : 0); About = K.TailRotor; }
 	if (!Q.IsZero()) T = FTransform(Q.Quaternion() * P.Q.Quaternion(), About + Q.RotateVector(P.L - About));
@@ -166,7 +166,7 @@ void AZvARides::Burst(FRide& R, bool bBang)
 	++BlownUp;
 	const FVector C = R.Middle();
 	for (int32 i = 0; i < R.Parts.Num(); ++i) if (R.Parts[i] > 0 && (R.Kit().Parts[i].Role == EZvARole::Glass || FMath::FRand() < .42f)) Lose(R, i, C - FVector(0, 0, 60), 900);
-	if (bBang) Bangs.Add({C, .02f, R.Type == EZvARide::Fuel || R.Type == EZvARide::Helo ? 2.f : 1.f});
+	if (bBang) Bangs.Add({C, .02f, R.Type == EZvARide::Fuel || R.Type == EZvARide::Helo ? 2.f : 1.f, R.bTheirs});
 	G->Sound(TEXT("metal_bend"), .5f, FMath::FRandRange(.85f, 1.1f), .6f);
 }
 
@@ -224,7 +224,7 @@ void AZvARides::Rest(FRide& R)
 	G->Fx->AddSmolder(FVector(C.X, C.Y, C.Z - 60), 1.3f, 90);
 }
 
-void AZvARides::BlastHulks(const FVector& P, double Radius, float Dmg, float Throw)
+void AZvARides::BlastHulks(const FVector& P, double Radius, float Dmg, float Throw, bool bTheirs)
 {
 	for (FRide& R : Hulks)
 	{
@@ -232,6 +232,7 @@ void AZvARides::BlastHulks(const FVector& P, double Radius, float Dmg, float Thr
 		const FVector C = R.Middle(), L = R.R.UnrotateVector(P - C);
 		const double D = FVector(FMath::Max(FMath::Abs(L.X) - K.HullH.X, 0.0), FMath::Max(FMath::Abs(L.Y) - K.HullH.Y, 0.0), FMath::Max(FMath::Abs(L.Z) - K.HullH.Z, 0.0)).Size();
 		if (D > Radius) continue;
+		R.bTheirs = bTheirs;
 		const double Near = 1 - D / Radius;
 		R.Hp -= Dmg * (float)FMath::Pow(Near, 1.5);
 		const bool bTank = HurtParts(R, P, Radius, Dmg, Throw);
@@ -343,7 +344,7 @@ void AZvARides::TickHulks(float Dt)
 		const bool bTank = HurtParts(*R, B.P, 190, Power * .5f, 380);
 		if (!R->bBurnt) { R->Hp -= Power * .15f; if (bTank || R->Hp <= 0) Burst(*R, bTank); }
 		// A helicopter goes up when it comes down.
-		if (R->bFell) { R->bFell = false; Bangs.Add({B.P + FVector(0, 0, 80), .01f, 1.6f}); for (int32 i = 0; i < R->Parts.Num(); ++i) if (R->Parts[i] > 0 && FMath::FRand() < .4f) Lose(*R, i, B.P, 1000); }
+		if (R->bFell) { R->bFell = false; Bangs.Add({B.P + FVector(0, 0, 80), .01f, 1.6f, R->bTheirs}); for (int32 i = 0; i < R->Parts.Num(); ++i) if (R->Parts[i] > 0 && FMath::FRand() < .4f) Lose(*R, i, B.P, 1000); }
 	}
 	for (int32 i = Bangs.Num() - 1; i >= 0; --i)
 	{
@@ -352,11 +353,13 @@ void AZvARides::TickHulks(float Dt)
 		Bangs.RemoveAtSwap(i);
 		const bool bBig = B.Power > 1.5f;
 		G->Fx->Explosion(B.P, bBig ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40, G->WorldGen->Terrain->SurfaceAt(B.P), true, bBig ? .7f : 1.2f);
+		G->Units->bTheirs = B.bTheirs;
 		G->Units->ShockPass(B.P, 0, (bBig ? 13 : 7) * M, EZvAWeapon::Gun40, bBig ? 1.4f : 1.f);
+		G->Units->bTheirs = false;
 		G->WorldGen->Damage(B.P, EZvAWeapon::Gun40, .5f * B.Power);
 		G->Sound(bBig ? TEXT("hit105") : TEXT("hit40"), bBig ? .8f : .8f, FMath::FRandRange(.85f, 1.f), .4f);
 		// The next car along may follow a moment later.
-		BlastHulks(B.P, 480 * FMath::Sqrt(B.Power), 75 * B.Power, 620);
+		BlastHulks(B.P, 480 * FMath::Sqrt(B.Power), 75 * B.Power, 620, B.bTheirs);
 		TArray<TPair<int32, float>> Hit;
 		for (const FRide& R : Rides) if (const double D = FVector::Dist(R.Middle(), B.P) - 300, Reach = 600 * B.Power; D < Reach && R.Near()) Hit.Emplace(R.Id, 22 * B.Power * (float)FMath::Square(1 - FMath::Max(D, 0.0) / Reach));
 		for (const auto& H : Hit) Hurt(H.Key, H.Value, EBy::Fire);
@@ -385,9 +388,12 @@ void AZvARides::TickHulks(float Dt)
 	}
 }
 
-FVector AZvARides::RoadAt(double S) const
+FVector AZvARides::RoadAt(double S) const { return PathAt(Road, FMath::Min(S, Length)); }
+
+FVector AZvARides::PathAt(const TArray<FVector2D>& Road, double S)
 {
-	S = FMath::Clamp(S, 0.0, Length);
+	S = FMath::Max(S, 0.0);
+	if (Road.Num() == 1) return FVector(Road[0], 0);
 	for (int32 i = 0; i + 1 < Road.Num(); ++i)
 	{
 		const double L = FVector2D::Distance(Road[i], Road[i + 1]);
@@ -430,7 +436,7 @@ int32 AZvARides::SendHelo(const FVector& Pad, const FVector& From, float Stay)
 	return R.Id;
 }
 
-int32 AZvARides::Nearest(const FVector& P, double& D, FVector& At) const
+int32 AZvARides::Nearest(const FVector& P, double& D, FVector& At, double Armour) const
 {
 	int32 Best = INDEX_NONE;
 	for (const FRide& R : Rides)
@@ -440,7 +446,7 @@ int32 AZvARides::Nearest(const FVector& P, double& D, FVector& At) const
 		const double HX = R.Kit().HullH.X, HY = R.Kit().HullH.Y;
 		const FVector Side(FMath::Clamp(L.X, -HX, HX), FMath::Clamp(L.Y, -HY, HY), 0);
 		const double Dist = (FVector(L.X, L.Y, 0) - Side).Size();
-		if (Dist < D) { D = Dist; Best = R.Id; At = R.P; }
+		if (Dist < D && (!R.bAlly || Dist < Armour)) { D = Dist; Best = R.Id; At = R.P; }
 	}
 	return Best;
 }
@@ -448,17 +454,17 @@ int32 AZvARides::Nearest(const FVector& P, double& D, FVector& At) const
 double AZvARides::LeadAlong() const
 {
 	double S = 0;
-	for (const FRide& R : Rides) if (R.Type != EZvARide::Helo) S = FMath::Max(S, R.Along);
+	for (const FRide& R : Rides) if (R.InConvoy()) S = FMath::Max(S, R.Along);
 	return S;
 }
 
-int32 AZvARides::Trucks() const { int32 N = 0; for (const FRide& R : Rides) N += R.Type != EZvARide::Helo; return N; }
+int32 AZvARides::Trucks() const { int32 N = 0; for (const FRide& R : Rides) N += R.InConvoy(); return N; }
 
 FVector AZvARides::ConvoyCentre() const
 {
 	FVector C = FVector::ZeroVector;
 	int32 N = 0;
-	for (const FRide& R : Rides) if (R.Type != EZvARide::Helo) { C += R.P; ++N; }
+	for (const FRide& R : Rides) if (R.InConvoy()) { C += R.P; ++N; }
 	return N ? C / N : RoadAt(Length);
 }
 
@@ -490,7 +496,7 @@ void AZvARides::Bite(int32 Id, float Dmg)
 		const FZvAPart& P = R->Kit().Parts[I];
 		if (R->Parts[I] > 0 && (P.Role == EZvARole::Panel || P.Role == EZvARole::Glass) && P.L.Z < 230 && (R->Parts[I] -= Dmg * 5) <= 0) Lose(*R, I, R->Middle(), 160);
 	}
-	Hurt(Id, Dmg, EBy::Teeth);
+	if (const FRide* R = Find(Id)) Hurt(Id, Dmg * R->Kit().Teeth, EBy::Teeth);
 }
 
 void AZvARides::Hurt(int32 Id, float Dmg, EBy By)
@@ -503,10 +509,14 @@ void AZvARides::Hurt(int32 Id, float Dmg, EBy By)
 	R.Hp -= Dmg;
 	R.Took[(int32)By] += Dmg;
 	if (R.Hp <= 0) UE_LOG(LogZvA, Display, TEXT("ZVA_RIDELOST %s at %.0f s: your fire %.0f, zombies %.0f, debris %.0f, explosions %.0f, falling walls %.0f"), R.Name(), GetWorld()->GetTimeSeconds(), R.Took[0], R.Took[1], R.Took[2], R.Took[3], R.Took[4]);
-	AZvAGameMode::Get(this)->Mission->OnRideHurt(Was, R.Hp / R.MaxHp, bYou);
+	AZvAMission* Mission = AZvAGameMode::Get(this)->Mission;
+	if (R.bAlly) Mission->OnAllyHurt(R.Id, R.Type == EZvARide::Tank, Was, R.Hp / R.MaxHp, bYou);
+	else Mission->OnRideHurt(Was, R.Hp / R.MaxHp, bYou);
 	if (R.Hp > 0) return;
-	++Lost;
+	if (R.bAlly) AZvAGameMode::Get(this)->Units->SoldiersLost += R.Crew;
+	else ++Lost;
 	LostToYou += bYou;
+	R.bTheirs = !bYou;
 	Wreck(I);
 }
 
@@ -529,6 +539,44 @@ bool AZvARides::InRoad(const FVector& P, double Gap) const
 {
 	for (int32 i = 0; i + 1 < Road.Num(); ++i) if (FMath::PointDistToSegment(FVector(P.X, P.Y, 0), FVector(Road[i], 0), FVector(Road[i + 1], 0)) < Gap) return true;
 	return false;
+}
+
+void AZvARides::Settle(FRide& R, float Dt)
+{
+	const AZvAGameMode* G = AZvAGameMode::Get(this);
+	const FZvAKit& Kit = R.Kit();
+	const double WasZ = R.P.Z;
+	const FVector F = FRotator(0, R.R.Yaw, 0).Vector() * 260;
+	const double Zf = G->WorldGen->StandAt(R.P.X + F.X, R.P.Y + F.Y), Zb = G->WorldGen->StandAt(R.P.X - F.X, R.P.Y - F.Y);
+	const double Z = FMath::Max((Zf + Zb) / 2, G->WorldGen->StandAt(R.P.X, R.P.Y) - 30);
+	R.P.Z = WasZ == 0 ? Z : FMath::FInterpTo(WasZ, Z, Dt, 9.f);
+	R.R.Pitch = FMath::FInterpTo(R.R.Pitch, FMath::RadiansToDegrees(FMath::Atan2(Zf - Zb, 520.0)), Dt, 7.f);
+	int32 Low = 0;
+	for (int32 i = 0; i < R.Parts.Num(); ++i) if (Kit.Parts[i].Role == EZvARole::Wheel && R.Parts[i] <= 0) Low += Kit.Parts[i].L.Y > 0 ? 1 : -1;
+	R.R.Roll = FMath::FInterpTo(R.R.Roll, Low * 2.4, Dt, 3.f); // sits down on the side with wheels missing
+}
+
+void AZvARides::Plough(FRide& R, const FVector& Dir)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	const FZvAKit& Kit = R.Kit();
+	const FVector Nose = R.P + Dir * 380;
+	G->Units->RunOver(Nose, 190, R.V);
+	// Anything left in the road is shoved aside.
+	for (FRide& H : Hulks)
+	{
+		if (H.HitCd > 0 || FVector::Dist2D(H.P, R.P) > 13 * M || FMath::Abs(H.P.Z - R.P.Z) > 400) continue;
+		const FVector To = H.Middle() - R.P;
+		const double Ahead_ = (To | Dir) - Kit.HullH.X, Off = To | FVector(-Dir.Y, Dir.X, 0), Reach = H.Kit().HullH.X;
+		if (Ahead_ < -Kit.HullH.X || Ahead_ > Reach + 60 || FMath::Abs(Off) > Kit.HullH.Y + Reach * .8) continue;
+		H.HitCd = .3f;
+		H.bTheirs = true;
+		const double Give = FMath::Clamp(Kit.Mass / (Kit.Mass + H.Kit().Mass), .25, .95);
+		HurtParts(H, H.Middle() - Dir * Reach, 220, 30, 260);
+		Loosen(H, (Dir * R.V.Size() * 1.1 + FVector(-Dir.Y, Dir.X, 0) * (Off < 0 ? -430 : 430)) * Give + FVector(0, 0, 90), FVector(0, 0, Off < 0 ? -50 : 50));
+		G->Audio->PlaySparse(TEXT("metal_bend"), .8f, .4f, FMath::FRandRange(.85f, 1.1f), .2f);
+	}
+	if (FMath::FRand() < GetWorld()->GetDeltaSeconds() * 5) G->Fx->SmokePuff(R.P - Dir * 380 + FVector(0, 0, 30), FLinearColor(.36f, .31f, .25f), 90);
 }
 
 void AZvARides::Drive(FRide& R, FRide* Ahead, float Dt)
@@ -559,34 +607,10 @@ void AZvARides::Drive(FRide& R, FRide* Ahead, float Dt)
 	R.P = (RoadAt(R.Along - 420) + RoadAt(R.Along + 420)) / 2;
 	const FVector Dir = (RoadAt(R.Along + 700) - RoadAt(R.Along - 200)).GetSafeNormal2D();
 	if (!Dir.IsNearlyZero()) R.R.Yaw += FMath::FindDeltaAngleDegrees(R.R.Yaw, Dir.Rotation().Yaw) * FMath::Min(1.0, Dt * 4.0);
-	const FVector F = FRotator(0, R.R.Yaw, 0).Vector() * 260;
-	const double Zf = G->WorldGen->StandAt(R.P.X + F.X, R.P.Y + F.Y), Zb = G->WorldGen->StandAt(R.P.X - F.X, R.P.Y - F.Y);
-	const double Z = FMath::Max((Zf + Zb) / 2, G->WorldGen->StandAt(R.P.X, R.P.Y) - 30);
-	R.P.Z = Was.Z == 0 ? Z : FMath::FInterpTo(Was.Z, Z, Dt, 9.f);
-	R.R.Pitch = FMath::FInterpTo(R.R.Pitch, FMath::RadiansToDegrees(FMath::Atan2(Zf - Zb, 520.0)), Dt, 7.f);
+	R.P.Z = Was.Z;
 	R.V = Dir * Speed;
-	if (Speed > 120)
-	{
-		const FVector Nose = R.P + Dir * 380;
-		G->Units->RunOver(Nose, 190, R.V);
-		// Anything left in the road is shoved aside.
-		for (FRide& H : Hulks)
-		{
-			if (H.HitCd > 0 || FVector::Dist2D(H.P, R.P) > 13 * M || FMath::Abs(H.P.Z - R.P.Z) > 400) continue;
-			const FVector To = H.Middle() - R.P;
-			const double Ahead_ = (To | Dir) - Kit.HullH.X, Off = To | FVector(-Dir.Y, Dir.X, 0), Reach = H.Kit().HullH.X;
-			if (Ahead_ < -Kit.HullH.X || Ahead_ > Reach + 60 || FMath::Abs(Off) > Kit.HullH.Y + Reach * .8) continue;
-			H.HitCd = .3f;
-			const double Give = FMath::Clamp(Kit.Mass / (Kit.Mass + H.Kit().Mass), .25, .95);
-			HurtParts(H, H.Middle() - Dir * Reach, 220, 30, 260);
-			Loosen(H, (Dir * R.V.Size() * 1.1 + FVector(-Dir.Y, Dir.X, 0) * (Off < 0 ? -430 : 430)) * Give + FVector(0, 0, 90), FVector(0, 0, Off < 0 ? -50 : 50));
-			G->Audio->PlaySparse(TEXT("metal_bend"), .8f, .4f, FMath::FRandRange(.85f, 1.1f), .2f);
-		}
-		if (FMath::FRand() < Dt * 5) G->Fx->SmokePuff(R.P - Dir * 380 + FVector(0, 0, 30), FLinearColor(.36f, .31f, .25f), 90);
-	}
-	int32 Low = 0;
-	for (int32 i = 0; i < R.Parts.Num(); ++i) if (Kit.Parts[i].Role == EZvARole::Wheel && R.Parts[i] <= 0) Low += Kit.Parts[i].L.Y > 0 ? 1 : -1;
-	R.R.Roll = FMath::FInterpTo(R.R.Roll, Low * 2.4, Dt, 3.f); // sits down on the side with wheels missing
+	Settle(R, Dt);
+	if (Speed > 120) Plough(R, Dir);
 	if (R.Type == EZvARide::GunTruck && R.Has(EZvARole::Gun) >= 2 && (R.Timer -= Dt) <= 0) R.Timer = G->Units->Shoot(R.P + FVector(0, 0, 330), 48 * M, 16, .42f) ? FMath::FRandRange(.35f, .6f) : .5f;
 	if ((R.Hp < R.MaxHp * .45f || !R.Has(EZvARole::Engine)) && FMath::FRand() < Dt * 7) G->Fx->SmokePuff(R.P + Dir * 220 + FVector(0, 0, 250), FLinearColor(.07f, .065f, .06f), 130);
 }
@@ -636,12 +660,14 @@ void AZvARides::Tick(float Dt)
 	for (int32 i = 0; i < Rides.Num(); ++i)
 	{
 		if (Rides[i].Type == EZvARide::Helo) { FlyHelo(Rides[i], Dt); continue; }
+		if (Rides[i].bAlly) { DriveAlly(Rides[i], Dt); continue; }
 		Drive(Rides[i], Ahead == INDEX_NONE ? nullptr : &Rides[Ahead], Dt);
 		Ahead = i;
 	}
 	if (Ahead != INDEX_NONE) AZvAGameMode::Get(this)->Audio->KeepLoop(TEXT("truck_engine"), .13f, .25f);
 	for (int32 i = Rides.Num() - 1; i >= 0; --i)
 	{
+		if (Rides[i].bAlly) continue;
 		if (Rides[i].Type == EZvARide::Helo ? Rides[i].Fly == EFly::Gone : Rides[i].Along >= Length - 100)
 		{
 			if (Rides[i].Type != EZvARide::Helo) ++Arrived;

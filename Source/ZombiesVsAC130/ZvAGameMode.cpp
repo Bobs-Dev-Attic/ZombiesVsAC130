@@ -12,6 +12,7 @@
 #include "ZvARides.h"
 #include "ZvAUnits.h"
 #include "ZvATerrain.h"
+#include "ZvAWorks.h"
 #include "ZvAWorld.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -154,6 +155,7 @@ void AZvAGameMode::Boot(APlayerController* PC)
 	Fx = W->SpawnActor<AZvAFx>();
 	Units = W->SpawnActor<AZvAUnits>();
 	Rides = W->SpawnActor<AZvARides>();
+	Works = W->SpawnActor<AZvAWorks>();
 	Combat = W->SpawnActor<AZvACombat>();
 	Gunship = W->SpawnActor<AZvAGunship>();
 	Mission = W->SpawnActor<AZvAMission>();
@@ -161,6 +163,7 @@ void AZvAGameMode::Boot(APlayerController* PC)
 	Fx->Setup();
 	Units->Setup();
 	Rides->Setup();
+	Works->Setup();
 	Gunship->Setup();
 	PC->Possess(Gunship);
 	PC->SetInputMode(FInputModeGameOnly());

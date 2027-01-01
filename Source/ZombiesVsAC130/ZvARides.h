@@ -36,12 +36,21 @@ public:
 		bool bBurnt = false, bLoose = false, bMarked = false, bFire = false, bFell = false; // Loose: physics is moving it
 		FVector MarkP = FVector::ZeroVector, LastV = FVector::ZeroVector;
 		FQuat MarkQ = FQuat::Identity;
+		bool bTheirs = false;            // last hurt by something other than the gunship, so what it does next is not the player's doing
 		float Took[5] = {};              // damage by cause, for the test log
 		float Still = 0, Age = 0, HitCd = 0, Warm = .16f;
+		// Tanks and carriers sent to help, in ZvAAllies.cpp
+		bool bAlly = false, bThere = false;   // There: has got to where it was sent
+		FString Call;
+		int32 Crew = 0, Target = 0, Rounds = 0, Shells = 0; // the crew are lost with it
+		TArray<FVector2D> Way;
+		double Turret = 0;               // degrees from straight ahead
+		float Reload = 4, LookIn = 0;
 		double RestGap = 0;              // air under it when it came to rest, if it lies on something odd
 		const FZvAKit& Kit() const { return ZvAKit(Type); }
 		FVector Middle() const { return P + R.RotateVector(Kit().HullC); }
 		int32 Has(EZvARole What) const { int32 N = 0; for (int32 i = 0; i < Parts.Num(); ++i) N += Parts[i] > 0 && Kit().Parts[i].Role == What; return N; }
+		bool InConvoy() const { return Type != EZvARide::Helo && !bAlly; }
 		bool Near() const { return Type != EZvARide::Helo || Fly == EFly::Landed; } // can be reached from the ground
 		const TCHAR* Name() const;
 	};
@@ -52,10 +61,15 @@ public:
 
 	/** Corner points of the road, in cm. The column starts with its first vehicle Lead cm along. */
 	void StartConvoy(const TArray<FVector2D>& Road, const TArray<EZvARide>& Order, double Lead);
+	/** Sends a tank or a carrier along a way, in cm. It stops at the end and fights from there. */
+	int32 SendAlly(EZvARide Type, const TCHAR* Call, int32 Crew, const TArray<FVector2D>& Way);
+	/** From where it is now. */
+	void OrderAlly(int32 Id, const TArray<FVector2D>& Way);
+	static FVector PathAt(const TArray<FVector2D>& Way, double S);
 	int32 SendHelo(const FVector& Pad, const FVector& From, float Stay);
 	FRide* Find(int32 Id) { return Rides.FindByPredicate([Id](const FRide& R) { return R.Id == Id; }); }
-	/** Nearest vehicle that can be reached from the ground, closer than D. Updates D to the distance to its side. */
-	int32 Nearest(const FVector& P, double& D, FVector& At) const;
+	/** Nearest vehicle that can be reached from the ground, closer than D. Updates D to the distance to its side. Tanks and carriers count only within Armour. */
+	int32 Nearest(const FVector& P, double& D, FVector& At, double Armour = 1e12) const;
 	void Bite(int32 Id, float Dmg);
 	void Blast(const FVector& P, EZvAWeapon W, float Scale);
 	double RoadLength() const { return Length; }
@@ -73,7 +87,7 @@ public:
 	float Integrity(int32 Hulk) const;
 	FVector Where(int32 Hulk) const;
 	/** Explosion among the parked and wrecked ones: tears parts off, throws them about, sets fuel off. */
-	void BlastHulks(const FVector& P, double Radius, float Dmg, float Throw);
+	void BlastHulks(const FVector& P, double Radius, float Dmg, float Throw, bool bTheirs = false);
 	/** Something hit a hull at P. Power is in the units walls are hurt in. */
 	void Struck(const UPrimitiveComponent* Body, const FVector& P, float Power, const FVector& V, float Mass);
 	/** A storey came down here. */
@@ -93,7 +107,7 @@ private:
 	double Length = 0;
 	int32 NextId = 1;
 	double Clock = 0;
-	struct FBang { FVector P; float Delay, Power; };
+	struct FBang { FVector P; float Delay, Power; bool bTheirs; };
 	struct FBump { int32 Id; FVector P; TWeakObjectPtr<UPrimitiveComponent> Other; };
 	FZvAInstances Boxes, Still;             // moving ones are drawn afresh every frame, standing ones only when they change
 	bool bStale = true;
@@ -118,6 +132,13 @@ private:
 	bool InRoad(const FVector& P, double Gap) const;
 	UFUNCTION() void OnHullHit(UPrimitiveComponent* Me, AActor* Other, UPrimitiveComponent* OtherComp, FVector Impulse, const FHitResult& Hit);
 	void Drive(FRide& R, FRide* Ahead, float Dt);
+	void DriveAlly(FRide& R, float Dt);
+	bool FindShellTarget(const FRide& R, FVector& Out) const;
+	void FireShell(FRide& R, const FVector& At);
+	/** Sits it on the ground, leaning where wheels are missing. */
+	void Settle(FRide& R, float Dt);
+	/** Runs over the dead and shoves wrecks out of the way. */
+	void Plough(FRide& R, const FVector& Dir);
 	void FlyHelo(FRide& R, float Dt);
 	void Draw(const FRide& R, FZvAInstances& To);
 };
