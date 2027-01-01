@@ -41,7 +41,6 @@ void AZvARides::Assemble(FRide& R)
 	C->SetCollisionProfileName(TEXT("PhysicsActor"));
 	C->SetCollisionObjectType(ECC_Vehicle);
 	C->SetCollisionResponseToAllChannels(ECR_Block);
-	C->SetNotifyRigidBodyCollision(true);
 	C->SetGenerateOverlapEvents(false);
 	C->SetCanEverAffectNavigation(false);
 	C->OnComponentHit.AddDynamic(this, &AZvARides::OnHullHit);
@@ -182,6 +181,7 @@ void AZvARides::Loosen(FRide& R, const FVector& V, const FVector& SpinDeg)
 		R.P.Z += 6;
 		R.Body->SetWorldLocationAndRotation(R.Middle(), R.R, false, nullptr, ETeleportType::TeleportPhysics);
 		R.Body->SetSimulatePhysics(true);
+		R.Body->SetNotifyRigidBodyCollision(true); // only while it is thrown about
 		R.Body->SetMassOverrideInKg(NAME_None, R.Kit().Mass, true);
 		if (FBodyInstance* B = R.Body->GetBodyInstance()) { B->SetMaxDepenetrationVelocity(200.f); B->SetUseCCD(true); }
 		R.Body->SetAngularDamping(.6f);
@@ -206,6 +206,7 @@ void AZvARides::Rest(FRide& R)
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	R.Body->SetSimulatePhysics(false);
+	R.Body->SetNotifyRigidBodyCollision(false);
 	R.bLoose = false;
 	bStale = true;
 	R.V = FVector::ZeroVector;
