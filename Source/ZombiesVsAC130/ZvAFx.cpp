@@ -1,4 +1,5 @@
 #include "ZvAFx.h"
+#include "ZvAOptions.h"
 #include "ZvAAudio.h"
 #include "ZvAGunship.h"
 #include "ZvAGameMode.h"
@@ -407,7 +408,7 @@ void AZvAFx::Tick(float Dt)
 	{
 		FPart& X = Parts[i];
 		if ((X.Age += Dt) >= X.Life) { Parts.RemoveAtSwap(i, EAllowShrinking::No); continue; }
-		X.V.Z += X.Grav * Dt;
+		X.V.Z += X.Grav * (X.Grav < -500 ? FZvAFun::Now().Gravity() : 1.f) * Dt;
 		X.V *= FMath::Exp(-X.Drag * Dt);
 		if (X.Mass > 0 && !X.bLanded && X.Age > .04f) World->Collide(X.P, X.V, Dt, X.Mass, X.Shape * 100, X.Q, (EZvAMat)X.Mat);
 		if (X.bRing)

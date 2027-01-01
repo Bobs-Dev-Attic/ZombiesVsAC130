@@ -286,14 +286,17 @@ bool AZvAGunship::TryFire()
 	const FVector P = MuzzlePos(Weapon);
 	G->Combat->Fire(Weapon, P, Aim, AmmoType[I]);
 	--Ammo[I];
+	const FZvAFun& Fun = FZvAFun::Now();
+	if (Fun.Has(&FZvAFun::bAmmo) && Ammo[I] <= S.Ammo - 2) Ammo[I] += 2; // down and up by one, because the racks take turns by it
 	if (S.Guide != EZvAGuide::None) G->Mission->OnGuidedAway(Weapon);
 	// += keeps the true rate when a frame is longer than one shot.
-	Cooldown[I] += S.Interval();
+	const float Wait = S.Interval() / Fun.FireRate();
+	Cooldown[I] += Wait;
 	SinceShot = 0;
 	if (bExternal && S.Guide == EZvAGuide::None) G->Fx->Muzzle(P, (Aim - P).GetSafeNormal(), Weapon);
 	if (Weapon == EZvAWeapon::Gun25)
 	{
-		Heat += .0062f;
+		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0062f;
 		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
 		if (G->Audio->Has(TEXT("gun25_loop"))) G->Audio->KeepLoop(TEXT("gun25_loop"), .6f, .1f, TEXT("gun25_tail"));
 		else if (Ammo[I] % 2 == 0) G->Sound(TEXT("gun25"), .5f, FMath::FRandRange(.95f, 1.05f));
@@ -302,7 +305,7 @@ bool AZvAGunship::TryFire()
 	else if (Weapon == EZvAWeapon::Gun30) { G->Sound(TEXT("gun30"), .7f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .26); }
 	else if (S.Guide != EZvAGuide::None) { G->Sound(S.bPowered ? TEXT("missile_launch") : TEXT("bomb_release"), .9f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .35); }
 	else if (Weapon == EZvAWeapon::Gun40) { G->Sound(TEXT("gun40"), .8f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .42); }
-	else { G->Sound(TEXT("gun105"), 1.2f); G->Sound(TEXT("ready"), .8f, .7f, S.Interval() - .4f); ShakeAmt = 1.5; }
+	else { G->Sound(TEXT("gun105"), 1.2f); G->Sound(TEXT("ready"), .8f, .7f, FMath::Max(Wait - .4f, .1f)); ShakeAmt = 1.5; }
 	return true;
 }
 
