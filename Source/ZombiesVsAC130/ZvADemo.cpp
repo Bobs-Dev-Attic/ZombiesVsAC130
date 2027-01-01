@@ -117,6 +117,19 @@ void AZvAGameMode::Demo(float Dt)
 			Put(EZvAUnit::Zombie, -5.5, 0, false, true);
 			Put(EZvAUnit::Brute, 6, -2, false);
 			Put(EZvAUnit::Soldier, 6, 4, true);
+			static const bool bCast = FParse::Param(FCommandLine::Get(), TEXT("ZvACast"));
+			if (bCast)
+			{
+				// Only the living: every model once, side by side.
+				for (AZvAUnits::FUnit& U : Units->Units) if (U.Skel) U.Skel->DestroyComponent();
+				Units->Units.Reset();
+				auto Row = [&](EZvAUnit U, int32 N, double X, bool bHold) { for (int32 i = 0; i < N; ++i) { Units->NextLook = i; Put(U, X, (i - (N - 1) * .5) * 2.1, bHold); Units->Units.Last().Yaw = 180; } };
+				Row(EZvAUnit::Civilian, 9, 3, true);
+				Units->FirstLook = 9; Row(EZvAUnit::Civilian, 9, 0, false); Units->FirstLook = 0;
+				Row(EZvAUnit::Soldier, 6, -3, true);
+				Row(EZvAUnit::Dummy, 1, -5.5, true);
+				Units->NextLook = -1;
+			}
 		}
 		DemoCount = FIntVector4(Units->Crushed, Units->Severed, Units->Burst, WorldGen->PiecesBroken);
 	}

@@ -47,6 +47,8 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = Characters) TArray<FZvACharacterArt> Brutes;
 	UPROPERTY(EditAnywhere, Config, Category = Characters) TArray<FZvACharacterArt> Civilians;
 	UPROPERTY(EditAnywhere, Config, Category = Characters) TArray<FZvACharacterArt> Soldiers;
+	/** Training targets. */
+	UPROPERTY(EditAnywhere, Config, Category = Characters) TArray<FZvACharacterArt> Dummies;
 	/** Replaces the generated aircraft. Nose along +X, centimetres. */
 	UPROPERTY(EditAnywhere, Config, Category = Aircraft) TSoftObjectPtr<UStaticMesh> Gunship;
 	UPROPERTY(EditAnywhere, Config, Category = Aircraft) TSoftObjectPtr<UStaticMesh> Ghostrider;

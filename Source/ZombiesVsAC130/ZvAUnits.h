@@ -87,6 +87,7 @@ public:
 	int32 Burnt = 0;
 	/** Height above the ground of each body near a spot, for staged tests. */
 	TArray<double> BodyHeights(const FVector& P, double Radius) const;
+	int32 NextLook = -1, FirstLook = 0; // staged pictures choose the model
 	int32 Settled = 0, OnRubble = 0; // bodies that have come to rest, and those lying on rubble
 	bool SegmentHit(const FVector& A, const FVector& B, FVector& Out) const;
 	int32 CountZombies() const;
