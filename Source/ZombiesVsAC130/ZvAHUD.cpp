@@ -1,4 +1,5 @@
 #include "ZvAHUD.h"
+#include "ZvAOptions.h"
 #include "ZvACombat.h"
 #include "ZvAGameMode.h"
 #include "ZvAGunship.h"
@@ -146,7 +147,7 @@ void AZvAHUD::Weapons(AZvAGameMode* G)
 		if (bOn) Fill(X, Y, 4 * K, BH, Amber);
 		Text(FString::Printf(TEXT("%d  %s"), n + 1, Sp.Short), X + 14 * K, Y + 7 * K, 14, C, 0, TEXT("Bold"));
 		if (bOpen) Text(ZvAAmmo(E, S->AmmoType[i]).Short, X + 128 * K, Y + 9 * K, 12, bOn ? Amber : C);
-		Text(bOpen ? FString::FromInt(S->Ammo[i]) : TEXT("LOCKED"), X + BW - 12 * K, Y + 9 * K, 12, bOpen && !S->Ammo[i] ? Red : C, 1);
+		Text(bOpen ? FZvAFun::Now().Has(&FZvAFun::bAmmo) ? FString(TEXT("MAX")) : FString::FromInt(S->Ammo[i]) : TEXT("LOCKED"), X + BW - 12 * K, Y + 9 * K, 12, bOpen && !S->Ammo[i] ? Red : C, 1);
 		if (!bOpen) continue;
 		const float Bar = BW - 26 * K;
 		float F = 1.f;
@@ -238,7 +239,9 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			if (bOn) { Fill(L - 18 * K, Y - 8 * K, 680 * K, 44 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 8 * K, 4 * K, 44 * K, Amber); }
 			Text(FString::FromInt(i + 1), L, Y, 17, bOn ? Amber : FLinearColor(.6f, .64f, .6f));
 			Text(ZvAMissionDef(i).Name, L + 40 * K, Y, 18, bOn ? White : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
-			if (!Ms->Best[i].IsEmpty()) Text(TEXT("BEST ") + Ms->Best[i], L + 640 * K, Y + 3 * K, 14, Amber, 1);
+			const bool bFun = FZvAFun::Get().bOn && i > 0;
+			const FString& Top = (bFun ? Ms->BestFun : Ms->Best)[i];
+			if (!Top.IsEmpty()) Text((bFun ? TEXT("FUN ") : TEXT("BEST ")) + Top, L + 640 * K, Y + 3 * K, 14, Amber, 1);
 		}
 		const FZvAMissionDef& D = ZvAMissionDef(Ms->Choice);
 		Y += 22 * K;
@@ -248,6 +251,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Y += 14 * K;
 		const bool bGh = G->Gunship->bGhost;
 		Text(bGh ? TEXT("<  AC-130J GHOSTRIDER  >") : TEXT("<  AC-130U SPOOKY  >"), L, Y, 17, Amber, 0, TEXT("Bold"));
+		Text(FZvAFun::Get().bOn ? TEXT("F  FUN MODE ON") : TEXT("F  fun mode"), L + 640 * K, Y, 17, FZvAFun::Get().bOn ? Amber : White, 1, TEXT("Bold"));
 		Y += 28 * K;
 		Text(Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : bGh ? TEXT("30mm, 105mm, 6 Griffin, 4 Hellfire, 8 glide bombs") : TEXT("25mm, 40mm, 105mm"), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
 		const FZvAOptions& Opt = FZvAOptions::Get();
@@ -269,6 +273,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Text(bWin ? ZvAMissionDef(Ms->Index).Win : TEXT("MISSION FAILED"), X, H * .17f, 38, bWin ? White : Red, 0, TEXT("Black"));
 		Text(bWin ? ZvAMissionDef(Ms->Index).WinSub : *Ms->FailReason, X, H * .17f + 62 * K, 17, Amber, 0, TEXT("Regular"));
 		if (bWin) Text(Ms->Grade, X + 520 * K, H * .16f, 70, Amber, 1, TEXT("Black"));
+		if (FZvAFun::Now().bOn) Text(TEXT("FUN MODE"), X, H * .17f - 20 * K, 12, Amber, 0, TEXT("Bold"));
 		TArray<TPair<FString, FString>> R = Ms->Results;
 		{
 			int32 Smart = 0;
@@ -288,7 +293,7 @@ void AZvAHUD::Options(const FZvAOptionsPage& Page)
 	const TArray<FZvAOptionsPage::FRow> R = Page.Rows();
 	const float Wide = 900 * K, L = W / 2 - Wide / 2, Step = 37 * K;
 	Fill(0, 0, W, H, FLinearColor(.01f, .012f, .012f, .86f));
-	Text(TEXT("OPTIONS"), L, H * .05f, 38, White, 0, TEXT("Black"));
+	Text(Page.bFun ? TEXT("FUN MODE") : TEXT("OPTIONS"), L, H * .05f, 38, White, 0, TEXT("Black"));
 	float Y = H * .135f;
 	FString Group;
 	for (int32 i = 0; i < R.Num(); ++i, Y += Step)
@@ -301,8 +306,9 @@ void AZvAHUD::Options(const FZvAOptionsPage& Page)
 			if (!Group.IsEmpty()) Text(Group.ToUpper(), L - 24 * K, Y + 3 * K, 12, Amber, 1, TEXT("Bold"));
 		}
 		if (bOn) { Fill(L - 12 * K, Y - 5 * K, Wide + 24 * K, 34 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 12 * K, Y - 5 * K, 4 * K, 34 * K, Amber); }
-		Text(R[i].Name, L + 6 * K, Y, 16, bOn ? White : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
-		if (!R[i].Value.IsEmpty()) Text(bOn && R[i].Nudge ? TEXT("<  ") + R[i].Value + TEXT("  >") : R[i].Value, L + Wide - 6 * K, Y, 16, bOn ? Amber : White, 1, TEXT("Regular"));
+		const bool bIdle = Page.bFun && i > 0 && !FZvAFun::Get().bOn; // picked, but not in use
+		Text(R[i].Name, L + 6 * K, Y, 16, bOn ? White : bIdle ? FLinearColor(.45f, .47f, .45f) : FLinearColor(.75f, .78f, .75f), 0, bOn ? TEXT("Bold") : TEXT("Regular"));
+		if (!R[i].Value.IsEmpty()) Text(bOn && R[i].Nudge ? TEXT("<  ") + R[i].Value + TEXT("  >") : R[i].Value, L + Wide - 6 * K, Y, 16, bOn ? Amber : bIdle ? FLinearColor(.5f, .5f, .5f) : White, 1, TEXT("Regular"));
 	}
 	if (R.IsValidIndex(Page.Line)) Text(R[Page.Line].Help, L, H * .9f, 16, White, 0, TEXT("Regular"));
 	Text(Page.bListening ? TEXT("Press the new key. 1-6, SPACE, P, O, R, M and N are already in use.      ESC  keep the old key") : TEXT("UP / DOWN  line      LEFT / RIGHT  change      ENTER  choose      ESC  back"), L, H * .935f, 14, Amber);
@@ -335,6 +341,7 @@ void AZvAHUD::DrawHUD()
 		Text(FString::Printf(TEXT("ALT %5.0f FT"), S->GetActorLocation().Z / 30.48), R, 58 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("SLANT %4.0f M"), S->SlantRange() / 100), R, 80 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("HDG %03d"), ZvAHeading(S->GetActorRotation().Yaw)), R, 102 * K, 13, White, 1);
+		if (FZvAFun::Now().bOn) Text(TEXT("FUN MODE"), R, 124 * K, 13, Amber, 1);
 		if (!Ms->Hint.IsEmpty() && Ms->PhaseTime < 16) Text(Ms->Hint, W / 2, 150 * K, 15, Amber, .5f, TEXT("Regular"));
 	}
 	const AZvAPlayerController* Mine = Cast<AZvAPlayerController>(GetOwningPlayerController());

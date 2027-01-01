@@ -1,4 +1,5 @@
 #include "ZvACombat.h"
+#include "ZvAOptions.h"
 #include "ZvAAudio.h"
 #include "ZvAFx.h"
 #include "ZvAGameMode.h"
@@ -74,7 +75,11 @@ void AZvACombat::Detonate(const FVector& P, EZvAWeapon W, int32 Type)
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	const FZvAWeaponSpec& S = ZvASpec(W);
-	const FZvAAmmoSpec& Am = ZvAAmmo(W, Type);
+	FZvAAmmoSpec Am = ZvAAmmo(W, Type);
+	const FZvAFun& Fun = FZvAFun::Now();
+	Am.Blast *= Fun.BlastSize();
+	Am.Block *= Fun.BlastSize() * (Fun.Has(&FZvAFun::bFlimsy) ? 2.5f : 1.f);
+	Am.Crater *= FMath::Sqrt(Fun.BlastSize());
 	const bool bLarge = S.Punch == EZvAPunch::Large, bSmall = S.Punch == EZvAPunch::Small;
 	static const bool bAtOnce = FParse::Param(FCommandLine::Get(), TEXT("ZvAAtOnce"));
 	if (!bSmall && !bAtOnce)

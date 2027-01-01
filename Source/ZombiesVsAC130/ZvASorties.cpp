@@ -1,5 +1,6 @@
 // The support missions: what happens in each, and how it is won and lost.
 #include "ZvAMission.h"
+#include "ZvAOptions.h"
 #include "ZvAAudio.h"
 #include "ZvACombat.h"
 #include "ZvAFx.h"
@@ -58,6 +59,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
 	if (Index == (int32)EZvAJob::Rescue || Index == (int32)EZvAJob::Town) N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? 1.5f : Index == (int32)EZvAJob::Rescue ? 1.6f : 1.35f));
+	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
 	for (int32 i = 0; i < N; ++i) G->Units->Spawn(T, G->WorldGen->FindOpen(FVector(X, Y, 0) * M, 0, Spread * M), 10, false, Goal);
 	// Say where they are coming from, as seen from whatever they are after.
 	const FVector Home = Index == (int32)EZvAJob::Convoy ? Tracked : G->WorldGen->GoalAt(Goal);

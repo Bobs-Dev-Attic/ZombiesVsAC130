@@ -1,4 +1,5 @@
 #include "ZvAMission.h"
+#include "ZvAOptions.h"
 #include "ZvAAudio.h"
 #include "ZvACombat.h"
 #include "ZvAFx.h"
@@ -73,7 +74,7 @@ void AZvAMission::Setup(int32 InMission, int32 StartPhase, bool bInBot)
 {
 	Index = Choice = FMath::Clamp(InMission, 0, NumMissions - 1);
 	const TMap<FString, FString> Kept = FZvAStore::Load(ProgressFile());
-	for (int32 i = 0; i < NumMissions; ++i) Best[i] = Kept.FindRef(GradeKey(i));
+	for (int32 i = 0; i < NumMissions; ++i) { Best[i] = Kept.FindRef(GradeKey(i)); BestFun[i] = Kept.FindRef(TEXT("Fun") + GradeKey(i)); }
 	bBot = bInBot;
 	// -ZvAPlane=0/1 forces an aircraft. The last pick also lives here, because every mission reloads the map.
 	static int32 Picked = -1;
@@ -165,6 +166,7 @@ void AZvAMission::Go(EZvAPhase P)
 	AZvAGunship* S = G->Gunship;
 	UE_LOG(LogZvA, Display, TEXT("ZVA_PHASE %d at %.1f s"), (int32)P, GetWorld()->GetTimeSeconds());
 	Phase = P;
+	if (P <= EZvAPhase::Intro || P == EZvAPhase::Live) FZvAFun::Begin(GetWorld(), P == EZvAPhase::Live && Index > 0);
 	PhaseTime = 0;
 	Step = 0;
 	HoldFrac = 0;
@@ -190,7 +192,12 @@ void AZvAMission::Go(EZvAPhase P)
 	S->Rearm();
 	const uint8 Unlock[] = {1, 1, 1, 1, 3, 7, 7, 7, 7, 7, 7};
 	S->Unlocked = Index > 0 ? S->LoadMask() : Unlock[(int32)P];
-	if (P == EZvAPhase::Live && Index > 0) { StartSortie(); return; }
+	if (P == EZvAPhase::Live && Index > 0)
+	{
+		StartSortie();
+		if (const int32 V = FZvAOptions::Get().View; V > 0) S->SetSensor((EZvASensor)(V - 1));
+		return;
+	}
 	auto Truck = [&](double X, double Y, double Yaw) { Targets.Add(G->Rides->Park(EZvARide::ArmyTruck, FVector2D(RangeC) + FVector2D(X, Y) * M, Yaw, FLinearColor(.42f, .30f, .16f), .42f)); };
 	if (P >= EZvAPhase::Intro && P <= EZvAPhase::Thermal) S->SetOrbit(RangeC, P == EZvAPhase::Intro || S->Aim.X < 100 * M);
 	switch (P)
@@ -310,10 +317,12 @@ void AZvAMission::Finish(float Main, float Health)
 void AZvAMission::SaveGrade()
 {
 	auto Rank = [](const FString& S) { int32 I = -1; FString(TEXT("CBAS")).FindChar(S.IsEmpty() ? TEXT('?') : S[0], I); return I; };
-	if (FZvAOptions::IsTest() || Rank(Grade) <= Rank(Best[Index])) return;
-	Best[Index] = Grade;
+	const bool bFun = FZvAFun::Now().bOn;
+	FString& Top = (bFun ? BestFun : Best)[Index];
+	if (FZvAOptions::IsTest() || Rank(Grade) <= Rank(Top)) return;
+	Top = Grade;
 	TMap<FString, FString> Kept = FZvAStore::Load(ProgressFile());
-	Kept.Add(GradeKey(Index), Grade);
+	Kept.Add((bFun ? TEXT("Fun") : TEXT("")) + GradeKey(Index), Grade);
 	FZvAStore::Save(ProgressFile(), Kept);
 }
 

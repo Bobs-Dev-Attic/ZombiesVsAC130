@@ -40,6 +40,8 @@ public:
 	UPROPERTY() TObjectPtr<AZvAMission> Mission;
 	UPROPERTY() TObjectPtr<UZvAAudio> Audio;
 	bool bReady = false;
+	/** One big shell took out a crowd. Slows time for a moment when fun mode asks for it. */
+	void BigHit();
 	bool IsLeaving() const { return Leaving > 0; }
 	/** Rebuilds the world from scratch, then starts a mission in it (or shows the menu for -1). */
 	void Restart(int32 InMission, int32 Phase = 0);
@@ -47,6 +49,8 @@ public:
 private:
 	int32 StartMission = -1, StartPhase = 0, Leaving = 0;
 	FString NextOptions;
+	double SlowFrom = -100; // real time the last slow motion began
+	bool bSlowed = false;
 	void Boot(APlayerController* PC);
 	void TestHooks(float Dt);
 	float ShotEvery = 0, ShotIn = 0, QuitAt = 0, Clock = 0;

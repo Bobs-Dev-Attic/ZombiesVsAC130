@@ -216,6 +216,14 @@ bool FZvASettings::RunTest(const FString&)
 	TestTrue(TEXT("numbers come back"), FMath::IsNearlyEqual(B.Aim, 1.7f, .001f) && FMath::IsNearlyEqual(B.Voices, .4f, .001f) && B.bInvert && B.Subs == 2 && B.View == 3);
 	TestTrue(TEXT("keys come back"), B.Fire == EKeys::G && B.Sensor == EKeys::V && B.Outside == EKeys::T && B.Zoom == Fresh.Zoom && B.Shell == Fresh.Shell);
 	// A file somebody has edited badly must not make the game unplayable.
+	FZvAFun Off, Fun, Again;
+	Off.Rate = Off.Blast = Off.Pace = 2; Off.Size = 1; Off.bLowG = true;
+	TestTrue(TEXT("nothing changes while fun mode is off"), Off.FireRate() == 1 && Off.BlastSize() == 1 && Off.Speed() == 1 && Off.Gravity() == 1 && Off.Height(.1f) == 1 && !Off.Has(&FZvAFun::bAmmo));
+	Fun = Off; Fun.bOn = true; Fun.bAmmo = false;
+	TestTrue(TEXT("and it does when it is on"), Fun.FireRate() == 3 && Fun.BlastSize() == 2.5f && Fun.Speed() == 2 && Fun.Gravity() < 1 && Fun.Height(.9f) == 2);
+	TestTrue(TEXT("fun rules are saved"), Fun.Save(Ini));
+	Again.Load(Ini);
+	TestTrue(TEXT("fun rules come back"), Again.bOn && !Again.bAmmo && Again.bLowG && Again.Rate == 2 && Again.Blast == 2 && Again.Size == 1 && Again.Pace == 2);
 	FZvAStore::Save(Ini, {{TEXT("Aim"), TEXT("900")}, {TEXT("Shake"), TEXT("lots")}, {TEXT("Subtitles"), TEXT("-4")}, {TEXT("KeyFire"), TEXT("Nonsense")}});
 	FZvAOptions C;
 	C.Load(Ini);

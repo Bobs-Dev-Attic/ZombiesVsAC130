@@ -1,4 +1,5 @@
 #include "ZvAUnits.h"
+#include "ZvAOptions.h"
 #include "ZvABody.h"
 #include "ZvAFx.h"
 #include "ZvAGameMode.h"
@@ -187,7 +188,9 @@ void AZvAUnits::Maim(FUnit& U)
 
 int32 AZvAUnits::Spawn(EZvAUnit T, const FVector& P, int32 Group, bool bHold, int32 Goal)
 {
-	if (Units.Num() + Dying.Num() >= MaxUnits) return 0;
+	// A doubled horde must leave room for the people it is chasing.
+	const bool bFriend = T == EZvAUnit::Civilian || T == EZvAUnit::Soldier;
+	if (Units.Num() + Dying.Num() >= MaxUnits - (!bFriend && FZvAFun::Now().Has(&FZvAFun::bHorde) ? 60 : 0)) return 0;
 	FUnit& U = Units.AddDefaulted_GetRef();
 	U.Id = NextId++;
 	U.Type = T;
@@ -218,7 +221,13 @@ int32 AZvAUnits::Spawn(EZvAUnit T, const FVector& P, int32 Group, bool bHold, in
 	else { U.Skin = FLinearColor(.75f, .60f, .35f); U.Shirt = FLinearColor(.75f, .18f, .08f); U.Pants = U.Skin * .8f; U.Hair = U.Skin; }
 	if (T == EZvAUnit::Soldier) { ++SoldiersSent; U.Post = U.P; U.bPost = Group >= 20; }
 	const int32 Id = U.Id;
-	if (U.IsZombie()) Vary(U);
+	if (U.IsZombie())
+	{
+		Vary(U);
+		const FZvAFun& Fun = FZvAFun::Now();
+		if (const float Tall = Fun.Height(FMath::FRand()); Tall != 1) { U.Scale *= Tall; U.Hp *= Tall > 1 ? 3.f : .5f; }
+		U.Speed *= Fun.Speed();
+	}
 	AttachArt(U);
 	if (U.IsZombie()) Maim(U);
 	return Id;
@@ -434,6 +443,7 @@ void AZvAUnits::Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear)
 	{
 		if (U.IsZombie()) { if (Weapon == ByCrush) ++Crushed; else if (Weapon == ByFire) ++Burnt; else ++Kills[Weapon]; }
 		BiggestBlast = FMath::Max(BiggestBlast, ++Blast);
+		if (Blast == 6 && Weapon < (int32)EZvAWeapon::Count && ZvASpec((EZvAWeapon)Weapon).Punch == EZvAPunch::Large) G->BigHit();
 	}
 	G->Mission->OnUnitDied(U.Type, U.Group, Weapon);
 	if (!U.IsZombie()) { Dying.Add({U, Vel, U.Type == EZvAUnit::Dummy ? Tear : 0.f}); return; }

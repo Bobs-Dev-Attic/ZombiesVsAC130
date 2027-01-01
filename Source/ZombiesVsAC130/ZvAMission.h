@@ -49,7 +49,7 @@ public:
 	int32 Index = 0;  // mission being flown
 	int32 Choice = 0; // line picked in the menu
 	static constexpr int32 NumMissions = (int32)EZvAJob::Count;
-	FString Best[NumMissions]; // grades earned so far
+	FString Best[NumMissions], BestFun[NumMissions]; // grades earned so far, and those earned in fun mode
 	bool bPickGhost = false;   // aircraft picked in the menu
 	void PickAircraft(bool bGhost);
 	TArray<TPair<FString, FString>> Results;

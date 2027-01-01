@@ -24,6 +24,31 @@ struct FZvAOptions
 	static FString Label(const FKey& K);
 };
 
+/** Fun mode: rules the player may bend. Scores made with it are kept apart from the real ones. */
+struct FZvAFun
+{
+	bool bOn = false;
+	bool bAmmo = true, bCool = true, bHorde = false, bLowG = false, bSlow = false, bFlimsy = false;
+	int32 Rate = 1, Blast = 1, Size = 0, Pace = 0;
+
+	/** What the player has picked. */
+	static FZvAFun& Get();
+	/** What this mission is being flown with. All ordinary unless fun mode is on. */
+	static const FZvAFun& Now();
+	/** Fixes the rules for the mission that is starting. Training is always flown straight. */
+	static void Begin(class UWorld* W, bool bMission);
+	void Load(const FString& File);
+	bool Save(const FString& File) const;
+	void Save() const;
+	float FireRate() const { return bOn ? 1.f + Rate : 1.f; }            // 1, 2 or 3 times
+	float BlastSize() const { return bOn ? 1.f + Blast * .75f : 1.f; }   // 1, 1.75 or 2.5 times
+	float Speed() const { return bOn ? 1.f + Pace * .5f : 1.f; }         // 1, 1.5 or 2 times
+	float Gravity() const { return bOn && bLowG ? .25f : 1.f; }
+	bool Has(bool FZvAFun::* Rule) const { return bOn && this->*Rule; }
+	/** How tall the next zombie is, against an ordinary one. Roll is 0 to 1. */
+	float Height(float Roll) const;
+};
+
 /** The options page: a list of lines, worked with the arrow keys from the main menu or while paused. */
 class FZvAOptionsPage
 {
@@ -35,10 +60,12 @@ public:
 		FKey FZvAOptions::* Key = nullptr;
 		TFunction<void()> Do;
 	};
-	bool bOpen = false, bListening = false;
+	bool bOpen = false, bListening = false, bFun = false; // bFun: the fun mode page
 	int32 Line = 0;
 	/** Handles this frame's keys. True when the page had them, so nothing else should. */
 	bool Tick(class APlayerController* PC);
-	void Open() { bOpen = true; bListening = false; Line = 0; }
+	void Open(bool bInFun = false) { bOpen = true; bFun = bInFun; bListening = false; Line = 0; }
 	TArray<FRow> Rows() const;
+private:
+	TArray<FRow> FunRows() const;
 };

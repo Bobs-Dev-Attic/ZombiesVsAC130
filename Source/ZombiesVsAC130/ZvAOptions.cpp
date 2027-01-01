@@ -5,6 +5,8 @@
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
+#include "Engine/World.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -75,6 +77,7 @@ FString FZvAOptions::Label(const FKey& K)
 
 TArray<FZvAOptionsPage::FRow> FZvAOptionsPage::Rows() const
 {
+	if (bFun) return FunRows();
 	FZvAOptions& O = FZvAOptions::Get();
 	TArray<FRow> R;
 	auto Share = [&](const TCHAR* Group, const TCHAR* Name, float FZvAOptions::* V, float Lo, float Hi, const TCHAR* Help)
@@ -144,7 +147,7 @@ bool FZvAOptionsPage::Tick(APlayerController* PC)
 		for (const FKey& K : All)
 			if (FZvAOptions::CanBind(K) && PC->WasInputKeyJustPressed(K)) { FZvAOptions::Get().Bind(R[Line].Key, K); bListening = false; bChanged = true; break; }
 	}
-	else if (Hit({EKeys::Escape, EKeys::O, EKeys::BackSpace, EKeys::Gamepad_FaceButton_Right})) bOpen = false;
+	else if (Hit({EKeys::Escape, bFun ? EKeys::F : EKeys::O, EKeys::BackSpace, EKeys::Gamepad_FaceButton_Right})) bOpen = false;
 	else if (Hit({EKeys::Up, EKeys::Gamepad_DPad_Up})) Line = (Line + R.Num() - 1) % R.Num();
 	else if (Hit({EKeys::Down, EKeys::Gamepad_DPad_Down})) Line = (Line + 1) % R.Num();
 	else if (const int32 D = Hit({EKeys::Right, EKeys::Gamepad_DPad_Right}) - Hit({EKeys::Left, EKeys::Gamepad_DPad_Left}); D && R[Line].Nudge) { R[Line].Nudge(D); bChanged = true; }
@@ -155,9 +158,103 @@ bool FZvAOptionsPage::Tick(APlayerController* PC)
 	}
 	if (bChanged)
 	{
-		FZvAOptions::Get().Save();
+		if (bFun) FZvAFun::Get().Save(); else FZvAOptions::Get().Save();
 		if (G && G->Audio) G->Audio->ApplyVolumes();
 		if (G) G->Sound(TEXT("click"), .5f);
 	}
 	return true;
+}
+
+static FZvAFun GFunNow;
+
+FZvAFun& FZvAFun::Get()
+{
+	static FZvAFun F = []
+	{
+		FZvAFun N;
+		if (!FZvAOptions::IsTest()) N.Load(FZvAStore::Path(TEXT("ZvAFun.txt")));
+		// -ZvAFun=Ammo,Cool,Horde,LowG,Slow,Flimsy,Rate2,Blast2,Size1,Pace2 turns it on with just these.
+		FString List;
+		if (FParse::Value(FCommandLine::Get(), TEXT("ZvAFun="), List, false))
+		{
+			N = FZvAFun();
+			N.bOn = true;
+			auto Has = [&](const TCHAR* W) { return List.Contains(W); };
+			auto Num = [&](const TCHAR* W, int32 Hi) { const int32 I = List.Find(W); return I < 0 ? 0 : FMath::Clamp(FCString::Atoi(*List.Mid(I + FCString::Strlen(W))), 0, Hi); };
+			N.bAmmo = Has(TEXT("Ammo")); N.bCool = Has(TEXT("Cool")); N.bHorde = Has(TEXT("Horde")); N.bLowG = Has(TEXT("LowG")); N.bSlow = Has(TEXT("Slow")); N.bFlimsy = Has(TEXT("Flimsy"));
+			N.Rate = Num(TEXT("Rate"), 2); N.Blast = Num(TEXT("Blast"), 2); N.Size = Num(TEXT("Size"), 3); N.Pace = Num(TEXT("Pace"), 2);
+		}
+		return N;
+	}();
+	return F;
+}
+
+const FZvAFun& FZvAFun::Now() { return GFunNow; }
+
+void FZvAFun::Begin(UWorld* W, bool bMission)
+{
+	GFunNow = bMission && Get().bOn ? Get() : FZvAFun();
+	if (AWorldSettings* S = W ? W->GetWorldSettings() : nullptr)
+	{
+		// Loose bodies only. Shells keep the gravity the gunners aim with.
+		S->bWorldGravitySet = S->bGlobalGravitySet = true;
+		S->WorldGravityZ = S->GlobalGravityZ = ZvAGravity * GFunNow.Gravity();
+	}
+}
+
+float FZvAFun::Height(float Roll) const
+{
+	if (!bOn || Size == 0) return 1;
+	const int32 Kind = Size < 3 ? Size : Roll < .3f ? 1 : Roll < .65f ? 2 : 0;
+	return Kind == 1 ? 2.f : Kind == 2 ? .5f : 1.f;
+}
+
+void FZvAFun::Load(const FString& File)
+{
+	const TMap<FString, FString> In = FZvAStore::Load(File);
+	auto I = [&](const TCHAR* Name, int32& V, int32 Hi) { int32 X; if (const FString* S = In.Find(Name); S && LexTryParseString(X, **S)) V = FMath::Clamp(X, 0, Hi); };
+	auto B = [&](const TCHAR* Name, bool& V) { int32 X = V; I(Name, X, 1); V = X != 0; };
+	B(TEXT("On"), bOn); B(TEXT("Ammo"), bAmmo); B(TEXT("Cool"), bCool); B(TEXT("Horde"), bHorde); B(TEXT("LowGravity"), bLowG); B(TEXT("SlowMotion"), bSlow); B(TEXT("Flimsy"), bFlimsy);
+	I(TEXT("Rate"), Rate, 2); I(TEXT("Blast"), Blast, 2); I(TEXT("Size"), Size, 3); I(TEXT("Pace"), Pace, 2);
+}
+
+bool FZvAFun::Save(const FString& File) const
+{
+	TMap<FString, FString> Out;
+	auto I = [&](const TCHAR* Name, int32 V) { Out.Add(Name, FString::FromInt(V)); };
+	I(TEXT("On"), bOn); I(TEXT("Ammo"), bAmmo); I(TEXT("Cool"), bCool); I(TEXT("Horde"), bHorde); I(TEXT("LowGravity"), bLowG); I(TEXT("SlowMotion"), bSlow); I(TEXT("Flimsy"), bFlimsy);
+	I(TEXT("Rate"), Rate); I(TEXT("Blast"), Blast); I(TEXT("Size"), Size); I(TEXT("Pace"), Pace);
+	return FZvAStore::Save(File, Out);
+}
+
+void FZvAFun::Save() const { if (!FZvAOptions::IsTest()) Save(FZvAStore::Path(TEXT("ZvAFun.txt"))); }
+
+TArray<FZvAOptionsPage::FRow> FZvAOptionsPage::FunRows() const
+{
+	const FZvAFun& F = FZvAFun::Get();
+	TArray<FRow> R;
+	auto Flag = [&](const TCHAR* Group, const TCHAR* Name, bool FZvAFun::* V, const TCHAR* Help)
+	{
+		R.Add({Group, Name, F.*V ? TEXT("On") : TEXT("Off"), Help, [V](int32) { bool& b = FZvAFun::Get().*V; b = !b; }});
+	};
+	auto Pick = [&](const TCHAR* Group, const TCHAR* Name, int32 FZvAFun::* V, std::initializer_list<const TCHAR*> Names, const TCHAR* Help)
+	{
+		const int32 Top = (int32)Names.size() - 1;
+		R.Add({Group, Name, Names.begin()[FMath::Clamp(F.*V, 0, Top)], Help, [V, Top](int32 D) { int32& X = FZvAFun::Get().*V; X = FMath::Clamp(X + D, 0, Top); }});
+	};
+	Flag(TEXT(""), TEXT("Fun mode"), &FZvAFun::bOn, TEXT("On: every mission but training uses the rules below. Fun grades are kept apart from your real ones."));
+	const TCHAR* C = TEXT("Weapons");
+	Flag(C, TEXT("Unlimited ammo"), &FZvAFun::bAmmo, TEXT("Missiles and bombs too."));
+	Pick(C, TEXT("Rate of fire"), &FZvAFun::Rate, {TEXT("Normal"), TEXT("Twice"), TEXT("Three times")}, TEXT("Every gun reloads faster."));
+	Flag(C, TEXT("No barrel heating"), &FZvAFun::bCool, TEXT("Hold the 25mm down for as long as you like."));
+	Pick(C, TEXT("Explosions"), &FZvAFun::Blast, {TEXT("Normal"), TEXT("Big"), TEXT("Huge")}, TEXT("More damage over more ground. That goes for your own people as well."));
+	C = TEXT("Zombies");
+	Pick(C, TEXT("Size"), &FZvAFun::Size, {TEXT("Normal"), TEXT("Giant"), TEXT("Tiny"), TEXT("Mixed")}, TEXT("Giants take far more killing. Tiny ones are hard to see."));
+	Pick(C, TEXT("Speed"), &FZvAFun::Pace, {TEXT("Normal"), TEXT("Fast"), TEXT("Very fast")}, TEXT("How quickly they come."));
+	Flag(C, TEXT("Double the horde"), &FZvAFun::bHorde, TEXT("Twice as many, up to what the game can draw at once."));
+	C = TEXT("World");
+	Flag(C, TEXT("Low gravity"), &FZvAFun::bLowG, TEXT("Bodies and wreckage sail through the air. Your shells fly as usual."));
+	Flag(C, TEXT("Slow motion"), &FZvAFun::bSlow, TEXT("Time slows when one big shell takes out six or more."));
+	Flag(C, TEXT("Flimsy buildings"), &FZvAFun::bFlimsy, TEXT("Walls come down far more easily. So do the ones you are defending."));
+	return R;
 }
