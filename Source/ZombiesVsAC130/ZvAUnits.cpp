@@ -53,7 +53,7 @@ void AZvAUnits::Setup()
 float AZvAUnits::HeatOf(EZvAUnit T)
 {
 	// The dead run cooler than the living, so thermal helps tell them apart.
-	return T == EZvAUnit::Civilian || T == EZvAUnit::Soldier ? 1.f : T == EZvAUnit::Dummy ? .5f : .55f;
+	return T == EZvAUnit::Civilian || T == EZvAUnit::Soldier ? 1.f : T == EZvAUnit::Dummy ? .55f : .62f;
 }
 
 const TArray<FZvACharacterArt>* AZvAUnits::ArtFor(EZvAUnit T) const

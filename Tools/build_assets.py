@@ -56,17 +56,24 @@ class G:
         M.recompile_material(s.m)
         A.save_loaded_asset(s.m)
 
+# Scenery (heat under .4) stays in a narrow quiet band. The dead (.62) stand far above it and the living (1) further still.
+HEAT = '''
+float h = saturate(H);
+float cool = saturate(h / .4), body = smoothstep(.42, .62, h), live = smoothstep(.66, .95, h);
+float white = .006 + .034 * cool * cool + .36 * body + .6 * live;
+float black = lerp(.25 - .13 * cool, .022, body) - .022 * live;
+return lerp(white, black, B);
+'''
+def heat_view(g, heat):
+    return custom(g, HEAT, u.CustomMaterialOutputType.CMOT_FLOAT1, H=heat, B=g.sensor('BlackHot'))
+
 def surface(g, color, heat, glow):
     """Daylight colour, or a heat image when the thermal sensor is on."""
     th = g.sensor('Thermal')
     dark = g.op('Multiply', color, g.k(0.05))
     des = g.n('Desaturation')
     M.connect_material_expressions(dark, '', des, '')
-    hot = g.n('Power', const_exponent=2.4)  # push the cool ground down so bodies stand out
-    assert M.connect_material_expressions(heat, '', hot, 'Base')
-    inv = g.n('OneMinus')
-    M.connect_material_expressions(heat, '', inv, '')
-    view = g.lerp(hot, g.op('Multiply', inv, g.k(0.55)), g.sensor('BlackHot'))
+    view = heat_view(g, heat)
     g.out(g.lerp(color, des, th), P.MP_BASE_COLOR)
     g.out(g.lerp(g.op('Multiply', color, glow), view, th), P.MP_EMISSIVE_COLOR)
     g.out(g.k(1.0), P.MP_ROUGHNESS)
@@ -182,11 +189,9 @@ surface(g, col, heat, g.n('PerInstanceCustomData', data_index=4))
 # Same picture, plus firelight underneath in daylight.
 th = g.sensor('Thermal')
 lit = g.op('Add', g.op('Multiply', col, g.n('PerInstanceCustomData', data_index=4)), custom(g, GLOW, F3, Pk=pk(), Nrm=g.n('VertexNormalWS')))
-hot = g.n('Power', const_exponent=2.4)
-M.connect_material_expressions(heat, '', hot, 'Base')
-inv = g.n('OneMinus')
-M.connect_material_expressions(heat, '', inv, '')
-g.out(g.lerp(lit, g.lerp(hot, g.op('Multiply', inv, g.k(.55)), g.sensor('BlackHot')), th), P.MP_EMISSIVE_COLOR)
+# Flash and fire stay hot; smoke and dust drop to scenery level, so the dead show against them.
+cooled = custom(g, 'return H * lerp(.55, 1, smoothstep(.6, .9, H));', u.CustomMaterialOutputType.CMOT_FLOAT1, H=heat)
+g.out(g.lerp(lit, heat_view(g, cooled), th), P.MP_EMISSIVE_COLOR)
 g.done()
 
 # Flames: pale yellow at the root, orange, then deep red at the tip.

@@ -160,6 +160,7 @@ void AZvARides::Burst(FRide& R, bool bBang)
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	R.Hp = 0;
 	R.bBurnt = true;
+	R.Warm = .8f;
 	R.bFire = true;
 	bStale = true;
 	++BlownUp;
@@ -651,6 +652,12 @@ void AZvARides::Tick(float Dt)
 	TickHulks(Dt);
 	// Moved as solid bodies, so loose wreckage and ragdolls are pushed along rather than driven through.
 	for (const FRide& R : Rides) R.Body->SetWorldLocationAndRotation(R.Middle(), R.R, false, nullptr, ETeleportType::None);
+	// Wrecks cool over most of a minute, a step at a time so the still ones are seldom redrawn.
+	if ((CoolIn -= Dt) <= 0)
+	{
+		CoolIn = 2;
+		for (FRide& R : Hulks) if (R.bBurnt && R.Warm > .3f) { R.Warm = FMath::Max(R.Warm - .02f, .3f); bStale = true; }
+	}
 	Boxes.Begin();
 	for (const FRide& R : Rides) Draw(R, Boxes);
 	for (const FRide& R : Hulks) if (R.bLoose) Draw(R, Boxes);
@@ -678,7 +685,7 @@ void AZvARides::Draw(const FRide& R, FZvAInstances& To)
 			if (P.Role != EZvARole::Frame) C *= .55f + .45f * FMath::Clamp(R.Parts[i] / P.Hp, 0.f, 1.f); // dents and soot
 			if (P.Swing == EZvASwing::Beacon && bLive) C = FMath::Fmod(Clock * 3, 1.0) < .5 ? C * 1.6f : FLinearColor(.05f, .12f, .6f);
 		}
-		const float Heat = bLive ? P.Heat : R.bBurnt ? .8f : P.Role == EZvARole::Engine ? R.Warm + .12f : R.Warm;
+		const float Heat = bLive ? P.Heat : P.Role == EZvARole::Engine ? R.Warm + .12f : R.Warm;
 		const FTransform T = PartAt(R, i);
 		if (P.Role != EZvARole::Wheel) { To.Add(FTransform(T.GetRotation(), T.GetLocation(), P.S / 100), C * (1 - Worn), Heat, 0); continue; }
 		// Two flat boxes across each other look round enough.
