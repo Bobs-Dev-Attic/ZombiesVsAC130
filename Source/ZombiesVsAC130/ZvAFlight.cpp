@@ -151,7 +151,7 @@ void AZvAFlight::BuildCabin()
 	FZvASoup S;
 	const FLinearColor Wall(.050f, .060f, .058f), Rib(.085f, .095f, .09f), Floor(.035f, .036f, .038f), Desk(.10f, .11f, .115f), Dark(.016f, .018f, .02f), Cloth(.07f, .085f, .05f);
 	// Before the 1990s every screen was a green tube.
-	const bool bTube = AZvAGameMode::Get(this)->Gunship->Era == EZvAPlane::AC130H;
+	const bool bTube = AZvAGameMode::Get(this)->Gunship->Era != EZvAPlane::Pick;
 	auto Glow = [bTube](float R, float G, float B) { const float L = R * .35f + G * .55f + B * .25f; return bTube ? FLinearColor(L * .25f, L * 1.25f, L * .35f, 0) : FLinearColor(R, G, B, 0); };
 	S.Box(FVector(-60, 0, -4), FVector(330, 190, 4), Floor);
 	S.Box(FVector(-60, 0, 244), FVector(330, 190, 4), Wall);

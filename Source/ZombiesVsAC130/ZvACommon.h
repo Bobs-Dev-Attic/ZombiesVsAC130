@@ -80,7 +80,7 @@ bool ZvASoftBodies();
 /** Landscapes. A mission names the one it is flown over. */
 enum class EZvAPlace : uint8 { Town, Valley, Pass, Delta, Island, Count };
 /** Missions set in a real year are flown in that year's gunship. Pick: the player's choice from the hangar. See Design/ERAS.md. */
-enum class EZvAPlane : uint8 { Pick, AC47, AC130H };
+enum class EZvAPlane : uint8 { Pick, AC47, AC130A, AC130H };
 struct FZvAPlaneSpec { const TCHAR *Name, *Guns; const TCHAR* Sensors[3]; };
 const FZvAPlaneSpec& ZvAPlane(EZvAPlane P);
 /** The one that is loaded. Set before the world is made. */

@@ -83,6 +83,7 @@ public:
 	FString Objective, Progress, Hint, FailReason, Grade;
 	TArray<FMarker> Markers;
 	const FZvALine* Current() const { return bTalking ? &Now : nullptr; }
+	float Crow = 0; // how strongly the truck finder hears an engine near the aim, 0-1
 	bool bVoiced = false; // the line being said has a recording
 	float PhaseTime = 0, LiveTime = 0, HoldFrac = 0;
 	int32 CivTotal = 0;
@@ -168,6 +169,9 @@ private:
 	void TickDelta(float Dt);
 	void TickField(float Dt);
 	UPROPERTY() TObjectPtr<class AZvATransport> Transport;
+	TArray<int32> Engines;                  // trucks left running in the trees beside the Trail
+	int32 EnginesOn = 0;
+	float NextDraw = 0, Tick_ = 0;
 	TArray<int32> Blocks[3];                // vehicles left across the runway
 	int32 Cleared = 0;
 	float Work = 0, LandIn = 0, Waited = 0, Holed = 0; // Holed: what big shells have taken off the runway, 0-100

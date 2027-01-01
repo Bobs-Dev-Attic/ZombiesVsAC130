@@ -43,6 +43,36 @@ void AZvAHUD::Ln(float X0, float Y0, float X1, float Y1, const FLinearColor& C, 
 	Canvas->DrawItem(I);
 }
 
+/** The round view of a telescope: everything outside the circle is black. */
+void AZvAHUD::Eyepiece()
+{
+	const FVector2D C(W / 2, H / 2);
+	auto Ring = [&](float R0, float R1, const FLinearColor& Col)
+	{
+		constexpr int32 N = 72;
+		TArray<FCanvasUVTri> Tris;
+		for (int32 i = 0; i < N; ++i)
+		{
+			const double A = i * 2 * UE_DOUBLE_PI / N, B = (i + 1) * 2 * UE_DOUBLE_PI / N;
+			const FVector2D Da(FMath::Cos(A), FMath::Sin(A)), Db(FMath::Cos(B), FMath::Sin(B));
+			const FVector2D P[4] = {C + Da * R0, C + Db * R0, C + Db * R1, C + Da * R1};
+			for (int32 k = 0; k < 2; ++k)
+			{
+				FCanvasUVTri T;
+				T.V0_Pos = P[0]; T.V1_Pos = P[1 + k]; T.V2_Pos = P[2 + k];
+				T.V0_Color = T.V1_Color = T.V2_Color = Col;
+				Tris.Add(T);
+			}
+		}
+		FCanvasTriangleItem I(Tris, GWhiteTexture);
+		I.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(I);
+	};
+	// Darker in steps towards the rim
+	for (int32 i = 0; i < 6; ++i) Ring(H * (.455f + i * .008f), H * .505f, FLinearColor(0, .004f, 0, .22f));
+	Ring(H * .503f, H * 1.3f, FLinearColor(0, .003f, 0, 1));
+}
+
 void AZvAHUD::Fill(float X, float Y, float SX, float SY, const FLinearColor& C)
 {
 	FCanvasTileItem I(FVector2D(X, Y), FVector2D(SX, SY), C);
@@ -414,6 +444,11 @@ void AZvAHUD::DrawHUD()
 	{
 		// The lines of a 1983 picture tube
 		if (S->Era == EZvAPlane::AC130H && !S->bExternal) for (float Y = 0; Y < H; Y += 5 * K) Fill(0, Y, W, 1.6f * K, FLinearColor(0, .02f, 0, .22f));
+		if (S->Era == EZvAPlane::AC130A && !S->bExternal)
+		{
+			if (S->Sensor == EZvASensor::Day) Eyepiece();
+			else for (float Y = 0; Y < H; Y += 9 * K) Fill(0, Y, W, 3.5f * K, FLinearColor(0, 0, 0, .30f)); // few lines to a picture
+		}
 		World(G);
 		if (!S->bExternal) Reticle(G);
 		Weapons(G);
@@ -427,7 +462,15 @@ void AZvAHUD::DrawHUD()
 		Text(FString::Printf(TEXT("ALT %5.0f FT"), S->GetActorLocation().Z / 30.48), R, 58 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("SLANT %4.0f M"), S->SlantRange() / 100), R, 80 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("HDG %03d"), ZvAHeading(S->GetActorRotation().Yaw)), R, 102 * K, 13, White, 1);
-		if (FZvAFun::Now().bOn) Text(TEXT("FUN MODE"), R, 124 * K, 13, Amber, 1);
+		if (S->Era == EZvAPlane::AC130A)
+		{
+			// The truck finder: a bar that fills as the aim nears a running engine
+			const float Bw = 190 * K, By = 158 * K;
+			Text(Ms->Crow > .8f ? TEXT("TRUCK FINDER: ENGINE") : TEXT("TRUCK FINDER"), R, 134 * K, 13, Ms->Crow > .8f ? Amber : White, 1);
+			Fill(R - Bw, By, Bw, 9 * K, FLinearColor(1, 1, 1, .16f));
+			Fill(R - Bw, By, Bw * FMath::Clamp(Ms->Crow, 0.f, 1.f), 9 * K, Ms->Crow > .8f ? Amber : Green);
+		}
+		if (FZvAFun::Now().bOn) Text(TEXT("FUN MODE"), R, (S->Era == EZvAPlane::AC130A ? 176 : 124) * K, 13, Amber, 1);
 		if (!Ms->Hint.IsEmpty() && Ms->PhaseTime < 16) Text(Ms->Hint, W / 2, 150 * K, 15, Amber, .5f, TEXT("Regular"));
 	}
 	const AZvAPlayerController* Mine = Cast<AZvAPlayerController>(GetOwningPlayerController());

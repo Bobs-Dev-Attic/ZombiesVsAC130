@@ -15,8 +15,8 @@ Everything has a stand-in, so the game runs with none, some or all of these. Do 
 | - | Squad and wave calls | squads-radio.csv | 21 | done, from the second radio2 pack |
 | - | Extra radio calls | extra-radio.csv | 45 | done, from the radio1, radio2 and voices2 packs |
 | 8b | **Ground forces radio** | allies-radio.csv | 20 | to record, War Game Radio Traffic workflow |
-| 8c | **Mountain pass radio** | laos-radio.csv | 14 | to record, War Game Radio Traffic workflow |
-| 8d | **Mountain pass crew voices** | laos-voices.csv | 7 | to record, War Game Voices workflow |
+| 8c | **Mountain pass radio** | laos-radio.csv | 17 | to record, War Game Radio Traffic workflow |
+| 8d | **Mountain pass crew voices** | laos-voices.csv | 14 | to record, War Game Voices workflow |
 | 8e | **Mountain pass sounds** | laos-sounds.csv | 3 | to make: `jungle_night`, `river_flow`, `tree_fall` |
 | 8f | **Opening flight briefings** | briefing-radio.csv | 18 | to record, War Game Radio Traffic workflow |
 | 8g | **Opening flight sounds** | briefing-sounds.csv | 3 | to make: `space_drift`, `cloud_rush`, `plane_pass` |

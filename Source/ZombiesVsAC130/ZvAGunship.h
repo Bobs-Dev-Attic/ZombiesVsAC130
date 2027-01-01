@@ -70,6 +70,7 @@ public:
 	int32 AmmoType[(int32)EZvAWeapon::Count] = {};
 	static constexpr int32 ZoomSteps = 6;
 	int32 ZoomLevel = 1;
+	float Flash = 0;      // light in the telescope from big shells close to the aim
 	float Heat = 0;       // 25 mm barrel, 0-1
 	bool bJammedHot = false;
 	float SinceShot = 10;
@@ -88,6 +89,7 @@ private:
 	FVector OrbitCentre = FVector::ZeroVector, OrbitGoal = FVector::ZeroVector;
 	float InFor = 0, InLeft = 0;
 	double InDist = 0;
+	float Glare = 0;
 	double Theta = 1.2, ShakeAmt = 0, Clock = 0;
 	FVector2D Look = FVector2D(35, -14);
 	FVector ClampAim(const FVector& P) const;

@@ -113,7 +113,7 @@ void AZvAMission::TickCrewTalk(float Dt)
 	const int32 Dead = U->CountZombies();
 	StillFor = Dead == 0 ? StillFor + .5f : 0;
 	if (LiveTime > 12 && StillFor > 5 && Chat({TEXT("CTK_060"), TEXT("CTK_062"), TEXT("CTK_104")}, 30)) Talk({TEXT("CTK_061")}, 8);
-	if (!bGreenAsked && LiveTime > 62 && Index > 0 && Index != (int32)EZvAJob::Convoy && Index != (int32)EZvAJob::Field && Quiet() && ChatRest <= 0) { bGreenAsked = true; Talk({TEXT("CTK_007"), TEXT("CTK_008")}, 15); }
+	if (!bGreenAsked && LiveTime > 62 && Index > 0 && Index != (int32)EZvAJob::Convoy && Index < (int32)EZvAJob::Pass && Quiet() && ChatRest <= 0) { bGreenAsked = true; Talk({TEXT("CTK_007"), TEXT("CTK_008")}, 15); }
 
 	// Point out a group outside the picture, in the gunner's own terms: left, right, top or bottom of the screen.
 	if (S->bExternal || !Quiet() || ChatRest > 0 || LiveTime < 10) return;
