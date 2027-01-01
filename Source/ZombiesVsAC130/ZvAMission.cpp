@@ -161,7 +161,8 @@ void AZvAMission::TickTalk(float Dt)
 	++Said.FindOrAdd(Id);
 	// Remarks about guns and cameras that the AC-47 has never had
 	static const TMap<FName, FName> Old = {{TEXT("SQD_015"), TEXT("DLT_015")}, {TEXT("CTK_043"), TEXT("DLT_028")}, {TEXT("CTK_062"), TEXT("CTK_060")}};
-	const FName* Alt = G->Gunship->bOld ? Old.Find(Id) : nullptr;
+	static const TMap<FName, FName> First = {{TEXT("CTK_062"), TEXT("CTK_060")}, {TEXT("CTK_063"), TEXT("LAO_008")}};
+	const FName* Alt = G->Gunship->bOld ? Old.Find(Id) : G->Gunship->Era == EZvAPlane::AC130A ? First.Find(Id) : nullptr;
 	const FZvALine* L = Lines.Find(Alt ? *Alt : Id);
 	if (!L) { ++MissingLines; UE_LOG(LogZvA, Error, TEXT("Voice line %s is not in the sheet"), *Id.ToString()); return; }
 	Now = *L;
@@ -533,6 +534,7 @@ void AZvAMission::Bot(float Dt)
 	{
 		if (Phase == EZvAPhase::Thermal && S->Sensor == EZvASensor::Day && PhaseTime > 2) S->SetSensor(EZvASensor::WhiteHot);
 		if (Phase == EZvAPhase::Live && Index < (int32)EZvAJob::Crash && S->Sensor != EZvASensor::Day && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook="))) S->SetSensor(EZvASensor::Day);
+		if (Index == (int32)EZvAJob::Pass) { const EZvASensor Use = FMath::Fmod(LiveTime, 60.f) < 30 ? EZvASensor::Day : EZvASensor::WhiteHot; if (S->Sensor != Use) S->SetSensor(Use); }
 		// Prefer zombies close to people, and lead them by the shell's flight time.
 		double Near = 1e12;
 		const EZvAWeapon Light = S->Load[0];
@@ -568,6 +570,9 @@ void AZvAMission::Bot(float Dt)
 		if (bHoles && Index == (int32)EZvAJob::Field) { T = FVector(60 * M, 0, 0); W = S->Cooldown[2] <= 0 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun40; bGot = true; }
 		if (G->Rides->bHeld && (!bGot || Near > 30 * M))
 			for (int32 B : G->Rides->Roadblocks) if (G->Rides->Integrity(B) >= .5f) { T = G->Rides->Where(B); T.Z = 0; W = S->bOld ? Light : S->Load.Contains(EZvAWeapon::Gun40) ? EZvAWeapon::Gun40 : S->Ammo[(int32)EZvAWeapon::Griffin] > 0 ? EZvAWeapon::Griffin : S->bGhost ? Light : EZvAWeapon::Gun105; bGot = true; break; }
+		// With nothing close, go by the truck finder.
+		if (Index == (int32)EZvAJob::Pass && (!bGot || Near > 75 * M))
+			for (int32 E : Engines) if (G->Rides->Integrity(E) >= .5f) { T = G->Rides->Where(E); T.Z = 0; W = EZvAWeapon::Gun40; bGot = true; break; }
 		// Something is riding the laser: keep it where it is, with the light gun meanwhile.
 		TArray<TPair<FVector, float>> Air;
 		G->Combat->Guided(Air, true);

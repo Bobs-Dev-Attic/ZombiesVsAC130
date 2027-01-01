@@ -59,6 +59,12 @@ void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard, EZvAPlane InEra)
 		Rig.Guns = {EZvAWeapon::Mini};
 		Load = {EZvAWeapon::Mini, EZvAWeapon::Flare};
 	}
+	else if (InEra == EZvAPlane::AC130A)
+	{
+		// The refit of late 1969: two of each, no miniguns, and no howitzer until 1972
+		Rig = FZvARig::Standard(false);
+		Rig.Guns = Load = {EZvAWeapon::Gun20, EZvAWeapon::Gun40};
+	}
 	else if (InEra == EZvAPlane::AC130H)
 	{
 		Rig = FZvARig::Standard(false);
@@ -104,7 +110,8 @@ void AZvAGunship::BuildHull()
 	if (UStaticMesh* Custom = (bGhost ? Art->Ghostrider : Art->Gunship).LoadSynchronous()) { AddPart(Custom, FVector::ZeroVector); return; }
 
 	// The Ghostrider is one flat, darker grey.
-	const FLinearColor Grey = bGhost ? FLinearColor(.215f, .225f, .245f) : FLinearColor(.36f, .38f, .42f), Dark(.13f, .135f, .15f), Mid = bGhost ? FLinearColor(.18f, .19f, .21f) : FLinearColor(.30f, .32f, .355f), Glass(.05f, .07f, .10f), Steel(.09f, .09f, .10f);
+	const bool bFirst = Era == EZvAPlane::AC130A; // painted near black, with three-bladed propellers
+	const FLinearColor Grey = bFirst ? FLinearColor(.085f, .09f, .085f) : bGhost ? FLinearColor(.215f, .225f, .245f) : FLinearColor(.36f, .38f, .42f), Dark(.13f, .135f, .15f), Mid = bFirst ? FLinearColor(.065f, .07f, .065f) : bGhost ? FLinearColor(.18f, .19f, .21f) : FLinearColor(.30f, .32f, .355f), Glass(.05f, .07f, .10f), Steel(.09f, .09f, .10f);
 	FZvASoup S;
 	S.Loft({{1500, 0, -62, 14, 14}, {1465, 0, -60, 55, 52}, {1395, 0, -52, 92, 84}, {1330, 0, -44, 112, 104}}, 12, Dark);
 	S.Loft({{1330, 0, -44, 112, 104}, {1270, 0, -22, 145, 140}, {1190, 0, 6, 180, 188}, {1090, 0, 0, 212, 214}, {-330, 0, 0, 214, 214}, {-620, 0, 22, 204, 192},
@@ -198,11 +205,12 @@ void AZvAGunship::BuildHull()
 	AddPart(S.Build(this, Mat), FVector::ZeroVector);
 
 	FZvASoup P;
-	for (int32 b = 0; b < 6; ++b)
+	for (int32 b = 0; b < (bFirst ? 3 : 6); ++b)
 	{
-		const FRotator R(0, 0, b * 60);
-		P.Box(R.RotateVector(FVector(0, 0, 112)), FVector(4, 15, 92), Dark, FRotator(0, 24, b * 60));
-		P.Box(R.RotateVector(FVector(0, 0, 200)), FVector(4.4, 14, 5), FLinearColor(.62f, .52f, .18f), FRotator(0, 24, b * 60));
+		const double Turn = b * (bFirst ? 120 : 60);
+		const FRotator R(0, 0, Turn);
+		P.Box(R.RotateVector(FVector(0, 0, 112)), FVector(4, 15, 92), Dark, FRotator(0, 24, Turn));
+		P.Box(R.RotateVector(FVector(0, 0, 200)), FVector(4.4, 14, 5), FLinearColor(.62f, .52f, .18f), FRotator(0, 24, Turn));
 	}
 	UStaticMesh* Prop = P.Build(this, Mat);
 	for (double Y : {-1010.0, -500.0, 500.0, 1010.0}) Props.Add(AddPart(Prop, FVector(470, Y, 176)));
@@ -380,7 +388,7 @@ static const float ZoomSteps_[AZvAGunship::ZoomSteps] = {.6f, 1.f, 1.5f, 2.2f, 3
 
 float AZvAGunship::Magnification() const { const int32 L = bZoom ? ZoomSteps - 1 : ZoomLevel; return ZoomSteps_[L] * (L == ZoomSteps - 1 ? TopZoom : 1.f); }
 
-float AZvAGunship::Wait(EZvAWeapon W) const { return ZvASpec(W).Interval() * (W == EZvAWeapon::Mini && AmmoType[(int32)W] == 1 ? 2 : 1) / (FZvAFun::Now().FireRate() * Rate); }
+float AZvAGunship::Wait(EZvAWeapon W) const { return ZvASpec(W).Interval() * (W == EZvAWeapon::Mini && AmmoType[(int32)W] == 1 ? 2 : W == EZvAWeapon::Gun40 && Era == EZvAPlane::AC130A ? .6f : 1) / (FZvAFun::Now().FireRate() * Rate); }
 
 void AZvAGunship::ZoomBy(int32 Steps)
 {
@@ -413,7 +421,7 @@ void AZvAGunship::SetExternal(bool bOn)
 
 void AZvAGunship::SetSensor(EZvASensor S)
 {
-	if (bOld) S = EZvASensor::Day; // nothing else aboard
+	if (bOld || (Era == EZvAPlane::AC130A && S == EZvASensor::BlackHot)) S = EZvASensor::Day; // nothing else aboard
 	Sensor = S;
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	const bool bTh = S != EZvASensor::Day;
@@ -571,12 +579,19 @@ void AZvAGunship::PlaceCamera(float Dt)
 	if (bTube) PP.ColorSaturation = FVector4(0, 0, 0, 1);
 	PP.bOverride_ColorGain = true;
 	PP.ColorGain = bTube ? bTh ? FVector4(.86, 1.04, .88, 1) : FVector4(.66, 1.12, .70, 1) : FVector4(1, 1, 1, 1);
+	const bool bEarly = Era == EZvAPlane::AC130A && !bExternal, bScope = bEarly && !bTh;
+	// Shells bursting in view wash the telescope out. It swells and fades slowly, so steady fire does not flicker.
+	Flash *= FMath::Exp(-Dt * 1.6f);
+	Glare = FMath::FInterpTo(Glare, Flash, Dt, 4);
+	PP.bOverride_ColorContrast = true;
+	PP.ColorContrast = bEarly && bTh ? FVector4(.72, .72, .72, 1) : FVector4(1, 1, 1, 1);
+	if (bScope) { PP.ColorSaturation = FVector4(0, 0, 0, 1); PP.ColorGain = FVector4(.75, 1.9, .70, 1) * (1 + Glare * .9); PP.ColorGain.W = 1; }
 	PP.bOverride_FilmGrainIntensity = true;
-	PP.FilmGrainIntensity = bExternal ? 0.f : bTube ? .8f : bTh ? .45f : .12f;
+	PP.FilmGrainIntensity = bExternal ? 0.f : bEarly ? 1.f : bTube ? .8f : bTh ? .45f : .12f;
 	PP.bOverride_VignetteIntensity = true;
 	PP.VignetteIntensity = bExternal ? .3f : .75f;
 	PP.bOverride_BloomIntensity = true;
-	PP.BloomIntensity = bTube ? 1.5f : bTh ? .5f : .8f;
+	PP.BloomIntensity = bTube || bScope ? 1.5f : bTh ? .5f : .8f;
 	PP.bOverride_SceneFringeIntensity = true;
 	PP.SceneFringeIntensity = bExternal ? 0.f : FMath::Min(4.f, .4f + (float)Jolt * 3);
 	Camera->PostProcessBlendWeight = 1;

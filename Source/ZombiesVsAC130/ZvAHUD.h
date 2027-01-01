@@ -15,6 +15,7 @@ private:
 	float Text(const FString& S, float X, float Y, float Size, const FLinearColor& C, float Align = 0, const TCHAR* Face = TEXT("Mono"));
 	FVector2D Measure(const FString& S, float Size, const TCHAR* Face) const;
 	void Ln(float X0, float Y0, float X1, float Y1, const FLinearColor& C, float T = 1.6f);
+	void Eyepiece();
 	void Fill(float X, float Y, float SX, float SY, const FLinearColor& C);
 	void Box(float X, float Y, float SX, float SY, const FLinearColor& C, float T = 1.4f);
 	bool Spot(const FVector& P, FVector2D& Out) const;

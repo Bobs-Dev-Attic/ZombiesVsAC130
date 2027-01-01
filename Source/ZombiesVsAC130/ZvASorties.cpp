@@ -32,8 +32,8 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Escort the convoy through town"), TEXT("Clear the road ahead. When the column stops, break the roadblock with something heavier than bullets"), TEXT("CONVOY THROUGH"), TEXT("The column reached the highway"), EZvALook::Dusk},
 		{TEXT("Dustoff at midnight"), TEXT("North woods, night"), TEXT("A rescue helicopter is down in the woods with ten people around it. Hold the tree line in thermal until the next one can land."),
 			TEXT("Protect the crash site until rescue arrives"), TEXT("T changes the camera. People show hotter than the dead. Trees hide what is close"), TEXT("CREW RECOVERED"), TEXT("Everyone who could walk is aboard"), EZvALook::Night},
-		{TEXT("Over the top"), TEXT("Ho Chi Minh Trail, Laos, 1970, night"), TEXT("The dead own the Trail, and one mountain pass is the only way out for five trucks. Clear the road, then keep it clear while they drive over."),
-			TEXT("Clear the pass, then get the trucks over it"), TEXT("The crowds stand still until they are shot at. The relay at the top must not fall. T changes the camera"), TEXT("PASS OPEN"), TEXT("The trucks are down in the valley"), EZvALook::Moon, EZvAPlace::Pass},
+		{TEXT("Over the top"), TEXT("Ho Chi Minh Trail, Laos, 1970, night"), TEXT("The dead own the Trail, and one mountain pass is the only way out for five trucks. Clear it in an AC-130A, the first Spectre, which sees by night telescope and can hear engines."),
+			TEXT("Clear the pass, then get the trucks over it"), TEXT("T swaps telescope and infrared. The truck finder ticks faster near a running engine"), TEXT("PASS OPEN"), TEXT("The trucks are down in the valley"), EZvALook::Moon, EZvAPlace::Pass, EZvAPlane::AC130A},
 		{TEXT("Until first light"), TEXT("Mekong Delta, South Vietnam, 1965, night"), TEXT("A small camp is surrounded in the dark. Fly the first Spooky, an AC-47 with three miniguns. It has no night camera, so you bring the light."),
 			TEXT("Hold the camp until first light"), TEXT("2 drops a flare where you aim. The camp's guns need the light as much as you do"), TEXT("THE CAMP HELD"), TEXT("The sun is up over the delta"), EZvALook::Night, EZvAPlace::Delta, EZvAPlane::AC47},
 		{TEXT("Morning at Salines"), TEXT("Point Salines, Grenada, 1983, dawn"), TEXT("Trucks are parked across the only runway. Cover the Rangers in an AC-130H Spectre while they move them, then bring in the transport for the students."),
@@ -469,8 +469,19 @@ void AZvAMission::StartSortie()
 		Rd->Clear(Trail(0, Ry), 12 * M);
 		for (int32 n = -1; n <= 1; ++n) Roadblock[0].Add(Rd->Park(EZvARide::ArmyTruck, FVector2D(Trail(n * 5.5, Ry + (n & 1) * 2.5)), 90 + n * 9, FLinearColor(.07f, .06f, .05f), .2f));
 		Rd->Roadblocks.Append(Roadblock[0]);
-		G->Gunship->SetSensor(EZvASensor::WhiteHot);
-		Say({TEXT("LAO_001"), TEXT("LAO_002"), TEXT("LAO_003"), TEXT("LAO_004"), TEXT("LAO_005"), TEXT("LAO_006")});
+		// Abandoned trucks with their engines still going, off the road under the trees
+		Engines.Reset();
+		const double Idle[3][2] = {{-25, -172}, {-27, 76}, {-24, 214}};
+		for (const auto& E : Idle)
+		{
+			Rd->Clear(Trail(E[0], E[1]), 6 * M);
+			Engines.Add(Rd->Park(EZvARide::ArmyTruck, FVector2D(Trail(E[0], E[1])), 70 + E[1] * .2, FLinearColor(.10f, .12f, .07f), .62f));
+		}
+		EnginesOn = Engines.Num();
+		NextDraw = 30;
+		Crow = Tick_ = 0;
+		G->Gunship->SetSensor(EZvASensor::Day);
+		Say({TEXT("LAO_001"), TEXT("LAO_005"), TEXT("LAO_006"), TEXT("LAO_013"), TEXT("LAO_002"), TEXT("LAO_003"), TEXT("LAO_007"), TEXT("LAO_004")});
 		break;
 	}
 	case EZvAJob::Delta:
@@ -536,6 +547,7 @@ void AZvAMission::StartSortie()
 	if (Index == (int32)EZvAJob::Convoy) return;
 	// Each year has its own way of saying who is friendly.
 	if (Index == (int32)EZvAJob::Delta) Talk({TEXT("DLT_050"), TEXT("DLT_051"), TEXT("DLT_052")}, 29);
+	else if (Index == (int32)EZvAJob::Pass) Talk({TEXT("LAO_050"), TEXT("LAO_051"), TEXT("LAO_052")}, 36);
 	else if (Index == (int32)EZvAJob::Field) Talk({TEXT("GRN_050"), TEXT("GRN_051"), TEXT("GRN_052")}, 29);
 	else if (G->Gunship->bGhost) Talk({TEXT("GST_001"), TEXT("GST_002"), TEXT("GST_003")}, 29);
 	else if (Index % 2) Talk({TEXT("CTK_001"), TEXT("CTK_002"), TEXT("CTK_003")}, 29);
@@ -908,7 +920,26 @@ void AZvAMission::TickPass(float Dt)
 	{
 		const int32 N = U->CountGroup(30 + c);
 		if (N > 0 && N < 17) Wake(30 + c);
+		if (N < 17) { Queue.Remove(TEXT("LAO_005")); Queue.Remove(TEXT("LAO_006")); } // no longer true
 		Standing += N;
+	}
+	// The truck finder hears spark plugs. Every engine left running brings more of them in from that end.
+	int32 On = 0;
+	float Heard = 0;
+	for (int32 E : Engines)
+	{
+		if (Rd->Integrity(E) < .5f) continue;
+		++On;
+		Heard = FMath::Max(Heard, 1 - (float)(FVector::Dist2D(Rd->Where(E), G->Gunship->Aim) / (130 * M)));
+	}
+	Crow = FMath::FInterpTo(Crow, FMath::Max(Heard, 0.f), Dt, 5);
+	if (Crow > .12f && (Tick_ -= Dt) <= 0) { Tick_ = FMath::Lerp(1.1f, .14f, Crow); G->Sound(TEXT("click"), .22f, 1.6f); }
+	if (Crow > .45f) Call(TEXT("LAO_023"), 70);
+	if (On < EnginesOn) { Talk({On ? TEXT("LAO_024") : TEXT("LAO_025")}, 12); EnginesOn = On; }
+	if (LiveTime > NextDraw && !bDone)
+	{
+		NextDraw += 42;
+		for (int32 E : Engines) if (Rd->Integrity(E) >= .5f) Come(Z, 3, Rd->Where(E).Y < 0 ? -Ends : Ends, 14, 1);
 	}
 	const bool bRolling = RolledAt >= 0;
 	if (!bRolling)
@@ -917,7 +948,7 @@ void AZvAMission::TickPass(float Dt)
 		if (Called == 1 && LiveTime > 52) { Called = 2; Say({TEXT("LAO_020")}); Come(Z, 10, Ends, 16, 1); Come(Rn, 4, -Ends, 12, 1); }
 		if ((Standing == 0 && LiveTime > 30) || LiveTime > Patience)
 		{
-			Say({Standing ? TEXT("LAO_011") : TEXT("LAO_010"), TEXT("LAO_012")});
+			Say({Standing ? TEXT("LAO_011") : TEXT("LAO_010"), TEXT("LAO_012"), TEXT("LAO_014")});
 			for (int32 c = 0; c < 3; ++c) Wake(30 + c);
 			RolledAt = LiveTime;
 			Rd->StartConvoy(G->WorldGen->PassRoad(), {EZvARide::GunTruck, EZvARide::ArmyTruck, EZvARide::Fuel, EZvARide::ArmyTruck, EZvARide::GunTruck}, 62 * M);
@@ -948,8 +979,8 @@ void AZvAMission::TickPass(float Dt)
 	FSite& Home = Sites[0];
 	if (Home.Hp < 50) Bark(TEXT("LAO_032"), 50);
 	const int32 Left = Rd->Trucks(), Safe = bRolling ? Left + Rd->Arrived : 5;
-	Progress = bRolling ? FString::Printf(TEXT("TRUCKS %d/5   NEED %d   ROUTE %.0f%%   RELAY %.0f%%%s"), Safe, ConvoyMinLeft, Left ? FMath::Min(100.0, 100 * S * M / FMath::Max(Rd->RoadLength(), 1.0)) : 100.0, Home.Hp, Rd->bHeld ? TEXT("   STOPPED: CLEAR THE ROADBLOCK") : TEXT(""))
-		: FString::Printf(TEXT("CLEAR THE PASS: %d LEFT   TRUCKS LEAVE IN %.0f   RELAY %.0f%%"), Standing, FMath::Max(Patience - LiveTime, 0.f), Home.Hp);
+	Progress = bRolling ? FString::Printf(TEXT("TRUCKS %d/5   NEED %d   ROUTE %.0f%%   RELAY %.0f%%   ENGINES %d%s"), Safe, ConvoyMinLeft, Left ? FMath::Min(100.0, 100 * S * M / FMath::Max(Rd->RoadLength(), 1.0)) : 100.0, Home.Hp, On, Rd->bHeld ? TEXT("   STOPPED: CLEAR THE ROADBLOCK") : TEXT(""))
+		: FString::Printf(TEXT("CLEAR THE PASS: %d LEFT   TRUCKS LEAVE IN %.0f   RELAY %.0f%%   ENGINES %d"), Standing, FMath::Max(Patience - LiveTime, 0.f), Home.Hp, On);
 	Markers.Add({Home.P + FVector(0, 0, 600), FString::Printf(TEXT("RELAY %.0f%%"), Home.Hp), Home.Hp < 40 ? Red : Green});
 	if (!bRolling)
 		for (int32 c = 0; c < 3; ++c)
@@ -960,7 +991,7 @@ void AZvAMission::TickPass(float Dt)
 			if (N) Markers.Add({Sum / N + FVector(0, 0, 300), FString::Printf(TEXT("CROWD %d"), N), Amber});
 		}
 	for (int32 B : Roadblock[0]) if (Rd->Integrity(B) >= .5f) Markers.Add({Rd->Where(B), TEXT("ROADBLOCK"), Rd->bHeld ? Red : Amber});
-	Results = {{TEXT("Trucks through"), FString::Printf(TEXT("%d of 5"), Rd->Arrived)}, {TEXT("Relay"), FString::Printf(TEXT("%.0f%%"), Home.Hp)}};
+	Results = {{TEXT("Trucks through"), FString::Printf(TEXT("%d of 5"), Rd->Arrived)}, {TEXT("Relay"), FString::Printf(TEXT("%.0f%%"), Home.Hp)}, {TEXT("Engines found"), FString::Printf(TEXT("%d of %d"), Engines.Num() - On, Engines.Num())}};
 	if (Home.Hp <= 0) Fail(TEXT("The relay was overrun"));
 	if (Safe < ConvoyMinLeft) Fail(TEXT("The trucks were lost"));
 	if (FailReason.IsEmpty() && bRolling && bDone && Left == 0 && (U->CountZombies() <= 8 || LiveTime > RolledAt + 175))
@@ -1043,6 +1074,8 @@ float AZvAMission::RunwayLeft() const { return FMath::Max(0.f, 100 - Holed); }
 
 void AZvAMission::OnBlast(const FVector& P, EZvAWeapon W)
 {
+	AZvAGunship* S = AZvAGameMode::Get(this)->Gunship;
+	if (ZvASpec(W).Punch != EZvAPunch::Small && FVector::Dist2D(P, S->Aim) < 70 * M) S->Flash = FMath::Min(S->Flash + .45f, 1.f);
 	if (Phase != EZvAPhase::Live || Index != (int32)EZvAJob::Field || ZvASpec(W).Punch == EZvAPunch::Small) return;
 	if (FMath::Abs(P.Y) < 17 * M && FMath::Abs(P.X) < 272 * M)
 	{
