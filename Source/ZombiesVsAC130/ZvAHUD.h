@@ -24,4 +24,5 @@ private:
 	void World(class AZvAGameMode* G);
 	void Radio(class AZvAGameMode* G);
 	void Menus(class AZvAGameMode* G);
+	void Options(const class FZvAOptionsPage& Page);
 };

@@ -1,8 +1,10 @@
 #include "ZvAAudio.h"
 #include "ZvACommon.h"
 #include "ZvAMission.h"
+#include "ZvAOptions.h"
 #include "ZvAVehicle.h"
 #include "ZvAWorld.h"
+#include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -195,6 +197,31 @@ bool FZvAWav::RunTest(const FString&)
 	TestTrue(TEXT("24-bit mono"), FZvAClip::ParseWav(Make(1, 1, 24, {0, 0, 0xC0}), C) && C.Pcm.Num() == 1 && FMath::Abs(C.Pcm[0] + 16383) < 3);
 	TestTrue(TEXT("float mono"), FZvAClip::ParseWav(Make(3, 1, 32, {0, 0, 0, 0x3F}), C) && FMath::Abs(C.Pcm[0] - 16383) < 3);
 	TestFalse(TEXT("junk rejected"), FZvAClip::ParseWav({1, 2, 3}, C));
+	return true;
+}
+
+ZVA_TEST(Settings)
+bool FZvASettings::RunTest(const FString&)
+{
+	const FString Ini = FZvAStore::Path(TEXT("ZvATestOptions.txt"));
+	IFileManager::Get().Delete(*Ini, false, true, true);
+	FZvAOptions A, B, Fresh;
+	A.Aim = 1.7f; A.Voices = .4f; A.bInvert = true; A.Subs = 2; A.View = 3;
+	A.Bind(&FZvAOptions::Fire, EKeys::G);
+	A.Bind(&FZvAOptions::Sensor, EKeys::V);
+	TestTrue(TEXT("a key in use swaps places"), A.Sensor == EKeys::V && A.Outside == EKeys::T);
+	TestTrue(TEXT("a first save makes the file"), A.Save(Ini) && IFileManager::Get().FileExists(*Ini));
+	TestTrue(TEXT("and a second replaces it"), A.Save(Ini));
+	B.Load(Ini);
+	TestTrue(TEXT("numbers come back"), FMath::IsNearlyEqual(B.Aim, 1.7f, .001f) && FMath::IsNearlyEqual(B.Voices, .4f, .001f) && B.bInvert && B.Subs == 2 && B.View == 3);
+	TestTrue(TEXT("keys come back"), B.Fire == EKeys::G && B.Sensor == EKeys::V && B.Outside == EKeys::T && B.Zoom == Fresh.Zoom && B.Shell == Fresh.Shell);
+	// A file somebody has edited badly must not make the game unplayable.
+	FZvAStore::Save(Ini, {{TEXT("Aim"), TEXT("900")}, {TEXT("Shake"), TEXT("lots")}, {TEXT("Subtitles"), TEXT("-4")}, {TEXT("KeyFire"), TEXT("Nonsense")}});
+	FZvAOptions C;
+	C.Load(Ini);
+	TestTrue(TEXT("bad values are put right"), C.Aim == 3 && C.Shake == 1 && C.Subs == 0 && C.Fire == Fresh.Fire);
+	TestFalse(TEXT("weapon and pause keys are kept"), FZvAOptions::CanBind(EKeys::One) || FZvAOptions::CanBind(EKeys::P) || FZvAOptions::CanBind(EKeys::Escape) || FZvAOptions::CanBind(EKeys::SpaceBar) || FZvAOptions::CanBind(EKeys::MouseX));
+	IFileManager::Get().Delete(*Ini, false, true, true);
 	return true;
 }
 #endif

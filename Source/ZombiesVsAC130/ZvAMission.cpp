@@ -17,7 +17,8 @@
 static const FVector RangeC(AZvAWorld::RangeX, 0, 0);
 static const FLinearColor Amber(1.f, .72f, .2f), Red(1.f, .25f, .18f), Green(.35f, 1.f, .5f);
 
-static FString ProgressFile() { return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("ZvAProgress.ini")); }
+static FString ProgressFile() { return FZvAStore::Path(TEXT("ZvAProgress.txt")); }
+static FString GradeKey(int32 Mission) { return FString::Printf(TEXT("Mission%d"), Mission); }
 
 AZvAMission::AZvAMission() { PrimaryActorTick.bCanEverTick = true; }
 
@@ -71,13 +72,14 @@ bool AZvAMission::LoadSheets(TArray<FZvALine>& Out, FString& Error)
 void AZvAMission::Setup(int32 InMission, int32 StartPhase, bool bInBot)
 {
 	Index = Choice = FMath::Clamp(InMission, 0, NumMissions - 1);
-	for (int32 i = 0; i < NumMissions; ++i) GConfig->GetString(TEXT("Grades"), *FString::Printf(TEXT("Mission%d"), i), Best[i], ProgressFile());
+	const TMap<FString, FString> Kept = FZvAStore::Load(ProgressFile());
+	for (int32 i = 0; i < NumMissions; ++i) Best[i] = Kept.FindRef(GradeKey(i));
 	bBot = bInBot;
 	// -ZvAPlane=0/1 forces an aircraft. The last pick also lives here, because every mission reloads the map.
 	static int32 Picked = -1;
 	LastPick = &Picked;
 	int32 Plane = Picked;
-	if (Plane < 0 && !FParse::Value(FCommandLine::Get(), TEXT("ZvAPlane="), Plane)) GConfig->GetInt(TEXT("Aircraft"), TEXT("Ghostrider"), Plane, ProgressFile());
+	if (Plane < 0 && !FParse::Value(FCommandLine::Get(), TEXT("ZvAPlane="), Plane)) Plane = Kept.FindRef(TEXT("Ghostrider")) == TEXT("1");
 	bPickGhost = Plane > 0;
 	FString Error;
 	TArray<FZvALine> All;
@@ -95,9 +97,10 @@ void AZvAMission::PickAircraft(bool bGhost)
 	bPickGhost = bGhost;
 	*LastPick = bGhost;
 	AZvAGameMode::Get(this)->Gunship->SetAircraft(bGhost);
-	if (bBot || FParse::Param(FCommandLine::Get(), TEXT("ZvAMenuTest"))) return;
-	GConfig->SetInt(TEXT("Aircraft"), TEXT("Ghostrider"), bGhost, ProgressFile());
-	GConfig->Flush(false, ProgressFile());
+	if (FZvAOptions::IsTest()) return;
+	TMap<FString, FString> Kept = FZvAStore::Load(ProgressFile());
+	Kept.Add(TEXT("Ghostrider"), bGhost ? TEXT("1") : TEXT("0"));
+	FZvAStore::Save(ProgressFile(), Kept);
 }
 
 void AZvAMission::Say(std::initializer_list<const TCHAR*> Ids) 
@@ -119,7 +122,8 @@ void AZvAMission::Bark(const TCHAR* Id, float Cd)
 
 bool AZvAMission::Pressed(std::initializer_list<FKey> Keys) const
 {
-	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const AZvAPlayerController* PC = Cast<AZvAPlayerController>(GetWorld()->GetFirstPlayerController());
+	if (PC && PC->bPageHadKeys) return false;
 	for (const FKey& K : Keys) if (PC && PC->WasInputKeyJustPressed(K)) return true;
 	return false;
 }
@@ -149,6 +153,7 @@ void AZvAMission::TickTalk(float Dt)
 	Now = *L;
 	bTalking = true;
 	const float Voice = G->Audio->PlayVoice(L->File);
+	bVoiced = Voice > 0;
 	TalkLeft = Voice > 0 ? Voice + .25f : 1.1f + L->Text.Len() / 15.5f;
 	if (!L->bRadio || Voice <= 0) G->Sound(TEXT("squelch"), .5f);
 	UE_LOG(LogZvA, Verbose, TEXT("[%s] %s"), *L->Speaker, *L->Text);
@@ -198,13 +203,13 @@ void AZvAMission::Go(EZvAPhase P)
 		break;
 	case EZvAPhase::Slew:
 		Objective = TEXT("Hold the crosshair on each marker");
-		Hint = TEXT("MOUSE slews the camera    MOUSE WHEEL zooms    V outside view");
+		Hint = TEXT("MOUSE slews the camera    MOUSE WHEEL zooms    ") + FZvAOptions::Label(FZvAOptions::Get().Outside) + TEXT(" outside view");
 		Points = {RangeC + FVector(-45, 40, 0) * M, RangeC + FVector(60, 25, 0) * M, RangeC + FVector(5, -65, 0) * M};
 		Say({TEXT("TRN_010")});
 		break;
 	case EZvAPhase::Gun25:
 		Objective = TEXT("Cut down the dummies with the 25mm");
-		Hint = TEXT("HOLD LEFT MOUSE to fire. Short bursts keep the barrels cool.  1 again loads armour piercing");
+		Hint = TEXT("HOLD ") + FZvAOptions::Label(FZvAOptions::Get().Fire) + TEXT(" to fire. Short bursts keep the barrels cool.  1 again loads armour piercing");
 		S->Select(EZvAWeapon::Gun25);
 		for (int32 i = 0; i < 12; ++i) G->Units->Spawn(EZvAUnit::Dummy, RangeC + FVector(-30 + (i % 4) * 6 + (i / 4) * 22, -30 + (i / 4) * 28, 0) * M, 1, true);
 		Say({TEXT("TRN_020"), TEXT("TRN_021")});
@@ -224,7 +229,7 @@ void AZvAMission::Go(EZvAPhase P)
 		break;
 	case EZvAPhase::Thermal:
 		Objective = TEXT("Switch to thermal and clear the infected");
-		Hint = TEXT("T cycles DAY, WHITE HOT, BLACK HOT");
+		Hint = FZvAOptions::Label(FZvAOptions::Get().Sensor) + TEXT(" cycles DAY, WHITE HOT, BLACK HOT");
 		for (int32 i = 0; i < 9; ++i) G->Units->Spawn(i % 3 ? EZvAUnit::Zombie : EZvAUnit::Runner, G->WorldGen->FindOpen(RangeC, 25 * M, 85 * M), 3, true);
 		for (int32 i = 0; i < 3; ++i) G->Units->Spawn(EZvAUnit::Soldier, RangeC + FVector(-92, -6 + i * 6, 0) * M, 4, true);
 		Say({TEXT("TRN_050"), TEXT("TRN_051")});
@@ -305,10 +310,11 @@ void AZvAMission::Finish(float Main, float Health)
 void AZvAMission::SaveGrade()
 {
 	auto Rank = [](const FString& S) { int32 I = -1; FString(TEXT("CBAS")).FindChar(S.IsEmpty() ? TEXT('?') : S[0], I); return I; };
-	if (bBot || Rank(Grade) <= Rank(Best[Index])) return;
+	if (FZvAOptions::IsTest() || Rank(Grade) <= Rank(Best[Index])) return;
 	Best[Index] = Grade;
-	GConfig->SetString(TEXT("Grades"), *FString::Printf(TEXT("Mission%d"), Index), *Grade, ProgressFile());
-	GConfig->Flush(false, ProgressFile());
+	TMap<FString, FString> Kept = FZvAStore::Load(ProgressFile());
+	Kept.Add(GradeKey(Index), Grade);
+	FZvAStore::Save(ProgressFile(), Kept);
 }
 
 float AZvAMission::Accuracy() const

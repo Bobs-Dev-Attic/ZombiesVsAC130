@@ -1,4 +1,5 @@
 #include "ZvAAudio.h"
+#include "ZvAOptions.h"
 #include "Async/ParallelFor.h"
 #include "ZvACommon.h"
 #include "Components/AudioComponent.h"
@@ -189,6 +190,8 @@ void FZvAClip::MakeLoop()
 	Pcm.SetNum(Keep);
 }
 
+static constexpr float EngineLevel = .32f;
+
 void UZvAAudio::Init(UWorld* InWorld)
 {
 	World = InWorld;
@@ -243,18 +246,23 @@ void UZvAAudio::Init(UWorld* InWorld)
 	UE_LOG(LogZvA, Display, TEXT("ZVA_SOUND loading took %.2f s"), FPlatformTime::Seconds() - T0);
 	UE_LOG(LogZvA, Display, TEXT("ZVA_SOUNDS %d of %d sound files in use"), Used, Files.Num());
 	Kept = Clips;
-	KeepLoop(TEXT("engine"), .32f, 1e9f);
+	KeepLoop(TEXT("engine"), EngineLevel, 1e9f);
 }
+
+/** Never quite nothing: the mixer drops a silent sound, and a loop would not come back when turned up again. */
+static float Level(FName Loop, float Volume) { const FZvAOptions& O = FZvAOptions::Get(); return FMath::Max(Volume * (Loop == TEXT("engine") ? O.Engine : O.Effects), .001f); }
+
+void UZvAAudio::ApplyVolumes() { for (FZvAVoice& L : Loops) if (L.Loop == TEXT("engine") && L.Comp) L.Comp->SetVolumeMultiplier(Level(L.Loop, EngineLevel)); }
 
 void UZvAAudio::KeepLoop(FName Name, float Volume, float For, FName Tail)
 {
 	const TArray<FZvAClip>* Takes = Clips.Find(Name);
 	if (!Takes || !World.IsValid()) return;
 	const double Until = World->GetTimeSeconds() + For;
-	for (FZvAVoice& L : Loops) if (L.Loop == Name) { L.StopAt = Until; if (L.Comp) L.Comp->SetVolumeMultiplier(Volume); return; }
+	for (FZvAVoice& L : Loops) if (L.Loop == Name) { L.StopAt = Until; if (L.Comp) L.Comp->SetVolumeMultiplier(Level(Name, Volume)); return; }
 	++Plays.FindOrAdd(Name);
 	const int32 T = FMath::RandHelper(Takes->Num());
-	FZvAVoice V = Start((*Takes)[T], Volume, 1.f);
+	FZvAVoice V = Start((*Takes)[T], Level(Name, Volume), 1.f);
 	V.Loop = Name; V.Take = T; V.StopAt = Until;
 	Loops.Add(V);
 	Tails.Add(Name, Tail);
@@ -343,7 +351,7 @@ void UZvAAudio::Play(FName Name, float Volume, float Pitch, float Delay)
 		if (Voices[0].Comp) Voices[0].Comp->Stop();
 		Voices.RemoveAt(0);
 	}
-	Voices.Add(Start(*Clip, Volume, Pitch));
+	Voices.Add(Start(*Clip, FMath::Max(Volume * FZvAOptions::Get().Effects, .001f), Pitch));
 }
 
 void UZvAAudio::PlaySparse(FName Name, float Gap, float Volume, float Pitch, float Delay)
@@ -382,7 +390,7 @@ float UZvAAudio::PlayVoice(const FString& Id)
 	StopVoice();
 	const TSharedFuture<FZvAClip>* F = Speeches.Find(Id);
 	if (!F || F->Get().Pcm.IsEmpty()) return 0.f;
-	Speech = Start(F->Get(), 1.25f, 1.f);
+	Speech = Start(F->Get(), FMath::Max(1.25f * FZvAOptions::Get().Voices, .001f), 1.f);
 	return F->Get().Seconds();
 }
 

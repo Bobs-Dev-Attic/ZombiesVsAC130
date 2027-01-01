@@ -1,4 +1,5 @@
 #include "ZvAGunship.h"
+#include "ZvAOptions.h"
 #include "ZvAAudio.h"
 #include "ZvACombat.h"
 #include "ZvAFx.h"
@@ -309,11 +310,12 @@ void AZvAGunship::ReadInput(float Dt)
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !bInputOn) return;
+	const FZvAOptions& Opt = FZvAOptions::Get();
 	// Number keys pick the weapon; the same number again changes its shell or fuze.
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
 	for (int32 i = 0; i < Load.Num(); ++i)
 		if (PC->WasInputKeyJustPressed(Keys[i])) { if (Weapon == Load[i]) CycleAmmo(); else Select(Load[i]); }
-	if (PC->WasInputKeyJustPressed(EKeys::F) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right)) CycleAmmo();
+	if (PC->WasInputKeyJustPressed(Opt.Shell) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right)) CycleAmmo();
 	const bool bUp = PC->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder), bDn = PC->WasInputKeyJustPressed(EKeys::Gamepad_LeftShoulder);
 	if (bUp || bDn)
 		for (int32 k = 1; k < Load.Num(); ++k)
@@ -323,18 +325,19 @@ void AZvAGunship::ReadInput(float Dt)
 		}
 	if (PC->WasInputKeyJustPressed(EKeys::MouseScrollUp) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up)) ZoomBy(1);
 	if (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Down)) ZoomBy(-1);
-	if (PC->WasInputKeyJustPressed(EKeys::T) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))
+	if (PC->WasInputKeyJustPressed(Opt.Sensor) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))
 	{
 		SetSensor((EZvASensor)(((int32)Sensor + 1) % 3));
 		AZvAGameMode::Get(this)->Sound(TEXT("click"), .6f, .8f);
 	}
-	if (PC->WasInputKeyJustPressed(EKeys::V) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right)) SetExternal(!bExternal);
-	bZoom = PC->IsInputKeyDown(EKeys::RightMouseButton) || PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis) > .4f;
+	if (PC->WasInputKeyJustPressed(Opt.Outside) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right)) SetExternal(!bExternal);
+	bZoom = PC->IsInputKeyDown(Opt.Zoom) || PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis) > .4f;
 
 	float MX = 0, MY = 0;
 	PC->GetInputMouseDelta(MX, MY);
 	auto Stick = [&](FKey K) { const float V = PC->GetInputAnalogKeyState(K); return FMath::Abs(V) < .16f ? 0.f : V * FMath::Abs(V); };
-	const FVector2D Turn(MX * 1.6 + Stick(EKeys::Gamepad_RightX) * Dt * 75, MY * 1.6 + Stick(EKeys::Gamepad_RightY) * Dt * 75);
+	const double Sens = Opt.Aim * (!bExternal && Magnification() > 1.01f ? Opt.ZoomAim : 1.f);
+	const FVector2D Turn((MX * 1.6 + Stick(EKeys::Gamepad_RightX) * Dt * 75) * Sens, (MY * 1.6 + Stick(EKeys::Gamepad_RightY) * Dt * 75) * Sens * (Opt.bInvert ? -1 : 1));
 	if (bExternal)
 	{
 		Look.X += Turn.X * 1.3;
@@ -352,13 +355,13 @@ void AZvAGunship::ReadInput(float Dt)
 		AimAt(O + D * ((O.Z - Aim.Z) / -D.Z));
 	}
 	// Guns fire while the trigger is held. Missiles and bombs are few, so each one takes its own pull.
-	const bool bPulled = PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis) > .4f, bNew = bPulled && !bTrigger;
+	const bool bPulled = PC->IsInputKeyDown(Opt.Fire) || PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis) > .4f, bNew = bPulled && !bTrigger;
 	bTrigger = bPulled;
 	if (bPulled && ZvASpec(Weapon).Guide != EZvAGuide::None) { if (bNew && !TryFire()) AZvAGameMode::Get(this)->Sound(TEXT("click"), .5f); }
 	else if (bPulled)
 	{
 		for (int32 n = 0; n < 4 && TryFire(); ++n) {}
-		if (Ammo[(int32)Weapon] <= 0 && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)) AZvAGameMode::Get(this)->Sound(TEXT("click"), .5f);
+		if (Ammo[(int32)Weapon] <= 0 && PC->WasInputKeyJustPressed(Opt.Fire)) AZvAGameMode::Get(this)->Sound(TEXT("click"), .5f);
 	}
 }
 
@@ -367,6 +370,7 @@ void AZvAGunship::PlaceCamera(float Dt)
 	for (int32 i = Kicks.Num() - 1; i >= 0; --i)
 		if ((Kicks[i].Delay -= Dt) <= 0) { ShakeAmt = FMath::Max(ShakeAmt, (double)Kicks[i].Amount); Kicks.RemoveAtSwap(i); }
 	ShakeAmt *= FMath::Exp(-Dt * 3.6);
+	const double Jolt = ShakeAmt * FZvAOptions::Get().Shake;
 	const FVector O = GetActorLocation();
 	const double T = Clock * 23;
 	const FVector N(FMath::PerlinNoise1D(T), FMath::PerlinNoise1D(T + 71.3), FMath::PerlinNoise1D(T + 139.7));
@@ -375,13 +379,13 @@ void AZvAGunship::PlaceCamera(float Dt)
 	{
 		const FRotator L(Look.Y, GetActorRotation().Yaw + Look.X, 0);
 		const FVector P = O - L.Vector() * FMath::Clamp(5200 / Magnification(), 2600.f, 8600.f) + FVector(0, 0, 350);
-		Camera->SetWorldLocationAndRotation(P, L + FRotator(N.X, N.Y, N.Z) * ShakeAmt * 1.2);
+		Camera->SetWorldLocationAndRotation(P, L + FRotator(N.X, N.Y, N.Z) * Jolt * 1.2);
 	}
 	else
 	{
 		FRotator R = (Aim - O).Rotation();
-		const double K = Fov / 24.0 * ShakeAmt * 1.5 + Fov * .0009;
-		R += FRotator(N.X * K, N.Y * K, N.Z * ShakeAmt * 2.2);
+		const double K = Fov / 24.0 * Jolt * 1.5 + Fov * .0009;
+		R += FRotator(N.X * K, N.Y * K, N.Z * Jolt * 2.2);
 		Camera->SetWorldLocationAndRotation(O + FVector(0, 0, -420), R);
 	}
 	Camera->SetFieldOfView(Fov);
@@ -397,7 +401,7 @@ void AZvAGunship::PlaceCamera(float Dt)
 	PP.bOverride_BloomIntensity = true;
 	PP.BloomIntensity = bTh ? .5f : .8f;
 	PP.bOverride_SceneFringeIntensity = true;
-	PP.SceneFringeIntensity = bExternal ? 0.f : FMath::Min(4.f, .4f + (float)ShakeAmt * 3);
+	PP.SceneFringeIntensity = bExternal ? 0.f : FMath::Min(4.f, .4f + (float)Jolt * 3);
 	Camera->PostProcessBlendWeight = 1;
 }
 

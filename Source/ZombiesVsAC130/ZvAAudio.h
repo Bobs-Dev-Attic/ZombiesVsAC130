@@ -68,6 +68,8 @@ public:
 	/** Returns the length, or 0 when nothing has been recorded for this Id. */
 	float PlayVoice(const FString& Id);
 	void StopVoice();
+	/** After the player has changed a volume: the sounds that go on and on follow at once. */
+	void ApplyVolumes();
 	void Shutdown();
 	TMap<FName, int32> Plays; // how often each sound has been used, for the test log
 private:
