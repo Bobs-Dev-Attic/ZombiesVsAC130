@@ -60,8 +60,12 @@ public:
 	void Setup();
 	virtual void Tick(float Dt) override;
 
-	/** Corner points of the road, in cm. The column starts with its first vehicle Lead cm along. */
-	void StartConvoy(const TArray<FVector2D>& Road, const TArray<EZvARide>& Order, double Lead);
+	/** Corner points of the road, in cm. The column starts with its first vehicle Lead cm along. More: another group on the same road, behind the first. */
+	void StartConvoy(const TArray<FVector2D>& Road, const TArray<EZvARide>& Order, double Lead, bool bMore = false);
+	/** The road ends here, this far along. Whatever has not got past it stops short. */
+	double StopAt = 1e12;
+	/** Anything driving where the bridge has gone from under it is lost. */
+	void Sink();
 	/** Sends a tank or a carrier along a way, in cm. It stops at the end and fights from there. */
 	int32 SendAlly(EZvARide Type, const TCHAR* Call, int32 Crew, const TArray<FVector2D>& Way);
 	/** From where it is now. */

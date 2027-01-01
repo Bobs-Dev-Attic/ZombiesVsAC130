@@ -23,7 +23,7 @@ static const FVector GlobeC(0, 0, 100000 * M), CabinC(0, 20000 * M, 100000 * M);
 static constexpr float RiseFor = 3, SpaceFor = 6.5f, DiveFor = 6, ArriveFor = 10, InFor = 8, SeatFor = 3.6f, CabinFor = 4;
 
 static float Ease(float X) { return FMath::SmoothStep(0.f, 1.f, X); }
-static bool IsDark(EZvALook L) { return L == EZvALook::Night || L == EZvALook::Moon; }
+static bool IsDark(EZvALook L) { return L == EZvALook::Night || L == EZvALook::Moon || L == EZvALook::Mist; }
 
 AZvAFlight::AZvAFlight()
 {

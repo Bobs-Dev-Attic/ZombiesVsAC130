@@ -28,7 +28,7 @@ struct FZvAMatSpec
 };
 const FZvAMatSpec& ZvAMat(EZvAMat M);
 /** Time of day and weather. */
-enum class EZvALook : uint8 { Dusk, Dawn, Overcast, Noon, Night, Moon };
+enum class EZvALook : uint8 { Dusk, Dawn, Overcast, Noon, Night, Moon, Mist };
 /** Speed (cm/s) left after a piece goes through a wall layer, or -1 when it cannot. Area is its leading face in square metres. */
 double ZvAPunch(EZvAMat Wall, double MassKg, double Speed, double Area);
 /** Leading face of a box flying along Dir, in square metres. */
@@ -78,6 +78,8 @@ public:
 		int32 Alive = 0;
 		bool bIndestructible = false, bBridge = false;
 		float Thick = 1; // divides the damage it takes
+		TArray<int32, TInlineAllocator<4>> Feet; // or on these lengths only, if it has any
+		int32 Seam = -1; // a drawbridge: the two halves meet after this length, and neither holds the other
 		int32 Piers = 0; // a long bridge stands on a pier under every this many lengths
 		// Coming down as one piece: tips over an edge or drops, breaking up from the first contact.
 		bool bFalling = false, bTopple = false;
@@ -146,10 +148,16 @@ public:
 	void HideSky(bool bHide);
 	/** Hands tearing at a wall near P. */
 	void Claw(const FVector& P) { Hurt(P, 260, 24, 90); }
-	/** A building of any outline: Has says which cells are there. Glassy is the share of outside walls with a window. */
-	int32 AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> Has, float Glassy = .78f);
+	/** A building of any outline: Has says which cells are there. Floor puts it on something other than the ground. Glassy is the share of outside walls with a window. */
+	int32 AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> Has, float Glassy = .78f, double Floor = 1e9);
 	// Big structures, in ZvAPlaces.cpp
 	int32 AddGreatBridge(double X0, double X1, double Y);
+	/** Tower Bridge, from south to north across X = 0. Its towers go in TowerN and TowerS. */
+	int32 AddTowerBridge(double Reach);
+	int32 TowerN = -1, TowerS = -1;
+	static FVector QuayAt() { return FVector(74, -64, 0) * M; }
+	/** Where a broken bridge has its first gap, going south to north, or false if it can be crossed. */
+	bool FindGap(int32 B, FVector& Out) const;
 	int32 AddStadium(const FVector2D& At, double Yaw);
 	int32 AddControlTower(const FVector2D& At);
 	/** Drops any stretch of a long bridge left with neither a pier nor a bank. */
@@ -289,6 +297,7 @@ private:
 	void BuildIsland();
 	void BuildAnLoc();
 	void BuildPanama();
+	void BuildLondon();
 	/** A pitched roof in two slabs over a building two rooms wide. It goes with the rooms under it. */
 	void Gable(int32 B, const FLinearColor& Col);
 	/** Something too solid to break. */
