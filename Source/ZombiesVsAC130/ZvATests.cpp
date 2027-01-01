@@ -129,7 +129,7 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 264);
+	TestEqual(TEXT("line count"), L.Num(), 278);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());
@@ -303,14 +303,14 @@ bool FZvASettings::RunTest(const FString&)
 	const FString Ini = FZvAStore::Path(TEXT("ZvATestOptions.txt"));
 	IFileManager::Get().Delete(*Ini, false, true, true);
 	FZvAOptions A, B, Fresh;
-	A.Aim = 1.7f; A.Voices = .4f; A.bInvert = true; A.Subs = 2; A.View = 3;
+	A.Aim = 1.7f; A.Voices = .4f; A.bInvert = true; A.Subs = 2; A.View = 3; A.bFlight = false;
 	A.Bind(&FZvAOptions::Fire, EKeys::G);
 	A.Bind(&FZvAOptions::Sensor, EKeys::V);
 	TestTrue(TEXT("a key in use swaps places"), A.Sensor == EKeys::V && A.Outside == EKeys::T);
 	TestTrue(TEXT("a first save makes the file"), A.Save(Ini) && IFileManager::Get().FileExists(*Ini));
 	TestTrue(TEXT("and a second replaces it"), A.Save(Ini));
 	B.Load(Ini);
-	TestTrue(TEXT("numbers come back"), FMath::IsNearlyEqual(B.Aim, 1.7f, .001f) && FMath::IsNearlyEqual(B.Voices, .4f, .001f) && B.bInvert && B.Subs == 2 && B.View == 3);
+	TestTrue(TEXT("numbers come back"), FMath::IsNearlyEqual(B.Aim, 1.7f, .001f) && FMath::IsNearlyEqual(B.Voices, .4f, .001f) && B.bInvert && !B.bFlight && B.Subs == 2 && B.View == 3);
 	TestTrue(TEXT("keys come back"), B.Fire == EKeys::G && B.Sensor == EKeys::V && B.Outside == EKeys::T && B.Zoom == Fresh.Zoom && B.Shell == Fresh.Shell);
 	// A file somebody has edited badly must not make the game unplayable.
 	FZvAFun Off, Fun, Again;

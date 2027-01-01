@@ -4,7 +4,7 @@
 #include "ZvAOptions.h"
 #include "ZvAGameMode.generated.h"
 
-class AZvAWorld; class AZvAFx; class AZvAUnits; class AZvACombat; class AZvAGunship; class AZvAMission; class AZvARides; class AZvAWorks; class UZvAAudio;
+class AZvAWorld; class AZvAFx; class AZvAUnits; class AZvACombat; class AZvAGunship; class AZvAMission; class AZvARides; class AZvAWorks; class UZvAAudio; class AZvAFlight;
 
 UCLASS()
 class AZvAPlayerController : public APlayerController
@@ -40,15 +40,18 @@ public:
 	UPROPERTY() TObjectPtr<AZvAWorks> Works;
 	UPROPERTY() TObjectPtr<AZvAMission> Mission;
 	UPROPERTY() TObjectPtr<UZvAAudio> Audio;
+	UPROPERTY() TObjectPtr<AZvAFlight> Flight; // only while the opening flight plays
 	bool bReady = false;
 	/** One big shell took out a crowd. Slows time for a moment when fun mode asks for it. */
 	void BigHit();
 	bool IsLeaving() const { return Leaving > 0; }
 	/** Rebuilds the world from scratch, then starts a mission in it (or shows the menu for -1). */
-	void Restart(int32 InMission, int32 Phase = 0);
+	void Restart(int32 InMission, int32 Phase = 0, bool bFly = false); // bFly: starts with the opening flight, from space
+	void StartFlight(int32 InMission, bool bFromSpace);
 	virtual void InitGame(const FString& Map, const FString& Options, FString& Error) override;
 private:
 	int32 StartMission = -1, StartPhase = 0, Leaving = 0;
+	bool bStartFly = false;
 	FString NextOptions;
 	double SlowFrom = -100; // real time the last slow motion began
 	bool bSlowed = false;

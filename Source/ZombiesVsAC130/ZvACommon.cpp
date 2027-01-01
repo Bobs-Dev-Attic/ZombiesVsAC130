@@ -185,7 +185,7 @@ UStaticMesh* FZvASoup::Build(UObject* Outer, UMaterialInterface* Mat, bool bColl
 			I[k] = B.AppendInstance(B.AppendVertex(P[k]));
 			B.SetInstanceTangentSpace(I[k], N, Tan, 1.f);
 			B.SetInstanceUV(I[k], FVector2D(k == 1, k == 2), 0);
-			B.SetInstanceColor(I[k], FVector4f(Cols[k].R, Cols[k].G, Cols[k].B, 1.f));
+			B.SetInstanceColor(I[k], FVector4f(Cols[k].R, Cols[k].G, Cols[k].B, Cols[k].A));
 		}
 		B.AppendTriangle(I[0], I[1], I[2], G);
 	}

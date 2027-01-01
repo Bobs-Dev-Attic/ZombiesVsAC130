@@ -43,7 +43,7 @@ static constexpr int32 RescueMaxLost = 14, BridgeMaxLost = 15, TownMaxLost = 16,
 void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
-	if (PhaseTime < .4f) return;
+	if (PhaseTime < .4f || G->Flight) return;
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven};
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
@@ -53,11 +53,43 @@ void AZvAMission::TickMenu()
 	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); }
 	// Not the mouse button: the click that gives the editor's game window focus would start training.
 	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
+	Depart();
+}
+
+void AZvAMission::Depart()
+{
+	if (FZvAOptions::Get().bFlight && !bBot) AZvAGameMode::Get(this)->StartFlight(Choice, false);
+	else Launch();
+}
+
+void AZvAMission::Launch()
+{
 	// Nothing has been damaged while the menu was up, so this world will do.
-	if (ZvAMissionDef(Choice).Land != ZvAPlace()) { G->Restart(Choice, 0); return; } // unless it is the wrong landscape
+	if (ZvAMissionDef(Choice).Land != ZvAPlace()) { AZvAGameMode::Get(this)->Restart(Choice, 0); return; } // unless it is the wrong landscape
 	Index = Choice;
 	Go(Index > 0 ? EZvAPhase::Live : EZvAPhase::Intro);
 }
+
+FVector AZvAMission::Ground(int32 I) const
+{
+	const AZvAGameMode* G = AZvAGameMode::Get(this);
+	const AZvAWorld* World = G->WorldGen;
+	const bool bPass = (EZvAJob)I == EZvAJob::Pass;
+	G->Gunship->Climb = bPass ? 150 * M : 0;
+	G->Gunship->Tuck = bPass ? 60 * M : 0;
+	switch ((EZvAJob)I)
+	{
+	case EZvAJob::Training: return FVector(AZvAWorld::RangeX, 0, 0);
+	case EZvAJob::Rescue: return World->Buildings[World->Clinic].Centre;
+	case EZvAJob::Bridge: return World->Buildings[World->Bridges[1]].Centre;
+	case EZvAJob::Convoy: return FVector(-200, 128, 0) * M;
+	case EZvAJob::Crash: return CrashC;
+	case EZvAJob::Pass: return FVector(AZvATerrain::PassX(0), 0, 0);
+	default: return FVector::ZeroVector;
+	}
+}
+
+void AZvAMission::Brief(int32 I) { for (int32 k = 1; k <= 2; ++k) Queue.Add(*FString::Printf(TEXT("BRF_%03d"), I * 10 + k)); }
 
 void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, int32 Goal)
 {

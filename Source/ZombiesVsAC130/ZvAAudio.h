@@ -70,6 +70,7 @@ public:
 	void StopVoice();
 	/** After the player has changed a volume: the sounds that go on and on follow at once. */
 	void ApplyVolumes();
+	float Hush = 1; // the engines are not heard in space
 	void Shutdown();
 	TMap<FName, int32> Plays; // how often each sound has been used, for the test log
 private:

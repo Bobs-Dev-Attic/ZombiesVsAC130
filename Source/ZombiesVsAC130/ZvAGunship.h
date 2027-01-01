@@ -47,6 +47,12 @@ public:
 	void AimAt(const FVector& P) { Aim = ClampAim(P); }
 	void Shake(float Amount, float Delay = 0.f);
 	void Rearm();
+	/** Comes in straight and level from Dist away and slides into the turn after Seconds. */
+	void Arrive(float Seconds, double Dist) { InFor = InLeft = Seconds; InDist = Dist; }
+	/** Where it joins the turn. Out points away from the target, which is its right-hand side. */
+	FVector JoinPoint(FVector& Out, FVector& Fwd) const;
+	const TArray<TObjectPtr<UStaticMeshComponent>>& Parts() const { return HullParts; }
+	bool IsProp(const UStaticMeshComponent* C) const { return Props.Contains(C); }
 	FVector MuzzlePos(EZvAWeapon W) const;
 
 	EZvAWeapon Weapon = EZvAWeapon::Gun25;
@@ -76,6 +82,8 @@ private:
 	struct FKick { float Amount, Delay; };
 	TArray<FKick> Kicks;
 	FVector OrbitCentre = FVector::ZeroVector, OrbitGoal = FVector::ZeroVector;
+	float InFor = 0, InLeft = 0;
+	double InDist = 0;
 	double Theta = 1.2, ShakeAmt = 0, Clock = 0;
 	FVector2D Look = FVector2D(35, -14);
 	FVector ClampAim(const FVector& P) const;

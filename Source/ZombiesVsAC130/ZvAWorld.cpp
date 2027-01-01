@@ -268,6 +268,12 @@ void AZvAWorld::SetLook(EZvALook L)
 	Amb->RecaptureSky();
 }
 
+void AZvAWorld::HideSky(bool bHide)
+{
+	Fog->SetVisibility(!bHide);
+	Dome->SetVisibility(!bHide);
+}
+
 void AZvAWorld::SetSensorLook(bool bThermal)
 {
 	if (Fog) Fog->SetVisibility(!bThermal);

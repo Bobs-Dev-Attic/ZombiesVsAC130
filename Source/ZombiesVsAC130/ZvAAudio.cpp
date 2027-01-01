@@ -220,7 +220,7 @@ void UZvAAudio::Init(UWorld* InWorld)
 		FJob& J = Jobs[n];
 		if (!(J.bRead = FZvAClip::Load(J.Path, J.Clip))) return;
 		J.Clip.Tidy();
-		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow")) J.Clip.MakeLoop();
+		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow") || J.Name == TEXT("space_drift")) J.Clip.MakeLoop();
 		else J.Clip.Trim(Longest.FindRef(J.Name) > 0 ? Longest.FindRef(J.Name) : 5.f);
 	});
 	const float GunLevel = Clips[TEXT("gun25")][0].Punch();
@@ -252,7 +252,7 @@ void UZvAAudio::Init(UWorld* InWorld)
 /** Never quite nothing: the mixer drops a silent sound, and a loop would not come back when turned up again. */
 static float Level(FName Loop, float Volume) { const FZvAOptions& O = FZvAOptions::Get(); return FMath::Max(Volume * (Loop == TEXT("engine") ? O.Engine : O.Effects), .001f); }
 
-void UZvAAudio::ApplyVolumes() { for (FZvAVoice& L : Loops) if (L.Loop == TEXT("engine") && L.Comp) L.Comp->SetVolumeMultiplier(Level(L.Loop, EngineLevel)); }
+void UZvAAudio::ApplyVolumes() { for (FZvAVoice& L : Loops) if (L.Loop == TEXT("engine") && L.Comp) L.Comp->SetVolumeMultiplier(Level(L.Loop, EngineLevel * Hush)); }
 
 void UZvAAudio::KeepLoop(FName Name, float Volume, float For, FName Tail)
 {
