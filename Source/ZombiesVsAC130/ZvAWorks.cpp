@@ -3,6 +3,7 @@
 #include "ZvAAudio.h"
 #include "ZvAFx.h"
 #include "ZvAGameMode.h"
+#include "ZvAGunship.h"
 #include "ZvAUnits.h"
 #include "ZvAWorld.h"
 
@@ -38,7 +39,7 @@ AZvAWorks::AZvAWorks()
 
 void AZvAWorks::Setup()
 {
-	Boxes.Init(this, ZvACube(), ZvAMaterial(TEXT("M_Inst")), 1600, true);
+	Boxes.Init(this, ZvACube(), ZvAMaterial(TEXT("M_Inst")), 3600, true);
 	Guns.Init(this, ZvACube(), ZvAMaterial(TEXT("M_Inst")), 60, true);
 }
 
@@ -177,7 +178,9 @@ void AZvAWorks::Tick(float Dt)
 		if ((N.Look -= Dt) <= 0)
 		{
 			N.Look = .5f;
-			N.Target = G->Units->Pick(Muzzle, 2.5 * M, NestRange, N.Yaw, NestArc);
+			// In the dark they only see what is nearly on them, unless a flare is up.
+			const bool bBlind = G->Gunship->bOld && !G->Fx->IsLit(N.P + FRotator(0, N.Yaw, 0).Vector() * 40 * M);
+			N.Target = G->Units->Pick(Muzzle, 2.5 * M, bBlind ? NestRange * .35 : NestRange * (G->Gunship->bOld ? 1.3 : 1.), N.Yaw, NestArc);
 		}
 		const AZvAUnits::FUnit* T = N.Target ? G->Units->Units.FindByPredicate([&](const AZvAUnits::FUnit& U) { return U.Id == N.Target; }) : nullptr;
 		if (!T) { N.Target = 0; N.Burst = FMath::Max(N.Burst, .5f); continue; }

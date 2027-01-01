@@ -33,9 +33,9 @@ float FZvARig::Weight(bool bGhost) const
 }
 
 //                                                25mm  40mm  105mm  30mm  Griffin  Hellfire  glide  small bomb
-float FZvAHangar::KgOf(EW W) { static const float Kg[] = {.5f, 2.5f, 19.f, .75f, 20.f, 50.f, 27.f, 130.f}; static_assert(UE_ARRAY_COUNT(Kg) == NumW); return Kg[(int32)W]; }
-int32 FZvAHangar::StepOf(EW W) { static const int32 N[] = {500, 32, 10, 100, 1, 1, 1, 1}; return N[(int32)W]; }
-int32 FZvAHangar::MostOf(EW W) { static const int32 N[] = {6000, 512, 200, 1800, 10, 8, 10, 8}; return N[(int32)W]; }
+float FZvAHangar::KgOf(EW W) { static const float Kg[] = {.5f, 2.5f, 19.f, .75f, 20.f, 50.f, 27.f, 130.f, .03f, 12.f}; static_assert(UE_ARRAY_COUNT(Kg) == NumW); return Kg[(int32)W]; }
+int32 FZvAHangar::StepOf(EW W) { static const int32 N[] = {500, 32, 10, 100, 1, 1, 1, 1, 1000, 1}; static_assert(UE_ARRAY_COUNT(N) == NumW); return N[(int32)W]; }
+int32 FZvAHangar::MostOf(EW W) { static const int32 N[] = {6000, 512, 200, 1800, 10, 8, 10, 8, 24000, 20}; static_assert(UE_ARRAY_COUNT(N) == NumW); return N[(int32)W]; }
 
 float FZvAHangar::Limit(bool bInGhost) const { return FMath::RoundToFloat((bInGhost ? 3800.f : 4200.f) * (1 + .12f * Level[Racks])); }
 

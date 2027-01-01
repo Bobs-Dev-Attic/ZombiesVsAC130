@@ -13,6 +13,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "PipelineStateCache.h"
 
 void ZvAGlobeSoup(FZvASoup& S, double R, bool bCities); // in ZvAGlobe.cpp
 
@@ -232,6 +233,8 @@ void AZvAFlight::Begin(int32 InMission, bool bFromSpace)
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	Mission = InMission;
 	const EZvALook Look = ZvAMissionDef(Mission).Look;
+	G->Mission->Choice = Mission;
+	G->Mission->Dress();
 	G->WorldGen->SetLook(Look == EZvALook::Night ? EZvALook::Moon : Look); // or the aircraft would hardly show. The mission sets its own again
 	Cam = GetWorld()->SpawnActor<ACameraActor>();
 	Cam->GetCameraComponent()->SetConstraintAspectRatio(false);
@@ -246,6 +249,28 @@ void AZvAFlight::Begin(int32 InMission, bool bFromSpace)
 	PC->SetViewTarget(Cam);
 	UE_LOG(LogZvA, Display, TEXT("ZVA_FLIGHT mission %d begins%s"), Mission, bFromSpace ? TEXT(" in space") : TEXT(""));
 	Next(bFromSpace ? EStage::Space : EStage::Rise);
+}
+
+void AZvAFlight::Warm(UWorld* W)
+{
+	// Two specks far out of sight, made of the same stuff as the Earth and its air.
+	AActor* A = W->SpawnActor<AActor>();
+	USceneComponent* Root = NewObject<USceneComponent>(A);
+	A->SetRootComponent(Root);
+	Root->RegisterComponent();
+	FZvASoup Speck;
+	Speck.Box(FVector::ZeroVector, FVector(1), FLinearColor::Black);
+	for (const TCHAR* Name : {TEXT("M_Space"), TEXT("M_Air")})
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
+		C->SetupAttachment(Root);
+		UMaterialInterface* Mat = ZvAMaterial(Name);
+		C->SetStaticMesh(Speck.Build(A, Mat));
+		C->SetCastShadow(false);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->RegisterComponent();
+	}
+	A->SetActorLocation(GlobeC);
 }
 
 void AZvAFlight::Put(const FVector& P, const FVector& At, float Fov)
@@ -392,6 +417,13 @@ void AZvAFlight::Tick(float Dt)
 	{
 		const FZvAPin& Pin = ZvAPin(Mission);
 		const bool bDive = Stage == EStage::Dive;
+		if (!bDive && T - Dt <= 0)
+		{
+			// The Earth has just been built. Stay dark until every part of it can be drawn, but never for long.
+			bWaiting = Held < HoldMost && (Held < .1f || PipelineStateCache::NumActivePrecacheRequests() > 0);
+			if (bWaiting) { Held += Dt; T = 0; }
+			else if (Held > .2f) UE_LOG(LogZvA, Display, TEXT("ZVA_FLIGHT waited %.1f s for the Earth"), Held);
+		}
 		const float U = FMath::Min(T / (bDive ? DiveFor : SpaceFor), 1.f), All = (bDive ? SpaceFor : 0) + T;
 		const double Back = bDive ? 0 : FMath::Square(1 - U);
 		Turn(FMath::Lerp(Pin.Lat, 12.0, FMath::Min(Back * 2, 1.0)), Pin.Lon + 300 * Back);
@@ -437,12 +469,13 @@ void AZvAFlight::Tick(float Dt)
 	case EStage::Seat:
 	{
 		const float U = Ease(T / SeatFor);
-		const FVector Window(1150, -160, 138), B(2350, -2100, 620), C(1235, -262, 168);
+		const bool bOld = S->bOld;
+		const FVector Window = bOld ? FVector(560, -92, 104) : FVector(1150, -160, 138), B = bOld ? FVector(1500, -1500, 480) : FVector(2350, -2100, 620), C = bOld ? FVector(632, -180, 130) : FVector(1235, -262, 168);
 		const FVector L = FMath::Lerp(FMath::Lerp(SeatFrom, B, U), FMath::Lerp(B, C, U), U);
 		const FTransform X = S->GetActorTransform();
 		Put(X.TransformPosition(L), FMath::Lerp(Eyes(X.TransformPosition(SeatFrom), 1), X.TransformPosition(Window), (double)Ease(U * 1.6f)), FMath::Lerp(52.f, 42.f, U));
 		Veil(FLinearColor::Black, (T - SeatFor + .45f) / .4f);
-		if (T >= SeatFor) { Veil(FLinearColor::Black, 1); Next(EStage::Cabin); }
+		if (T >= SeatFor) { Veil(FLinearColor::Black, 1); if (bOld) Finish(); else Next(EStage::Cabin); } // the AC-47 was aimed through the pilot's own side window
 		break;
 	}
 	case EStage::Cabin:

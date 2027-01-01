@@ -89,7 +89,7 @@ void AZvAMission::TickCrewTalk(float Dt)
 	{
 		const FZvAWeaponSpec& Sp = ZvASpec(W);
 		const int32 Bit = 1 << (int32)W, A = S->Ammo[(int32)W];
-		if (Sp.Guide != EZvAGuide::None) continue;
+		if (Sp.Guide != EZvAGuide::None || W == EZvAWeapon::Flare) continue;
 		if (A == 0 && !(SaidEmpty & Bit)) { if (Chat({TEXT("CTK_043")}, 0)) SaidEmpty |= Bit; }
 		else if (A > 0 && A < S->Full[(int32)W] * .15f && !(SaidLow & Bit)) { if (Chat({TEXT("CTK_042")}, 0)) SaidLow |= Bit; }
 	}

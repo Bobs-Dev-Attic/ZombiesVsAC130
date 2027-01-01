@@ -15,7 +15,7 @@ struct FZvALine
 
 enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
 
-enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Count };
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Count };
 
 /** What the menu, the briefing and the results say about a mission. */
 struct FZvAMissionDef
@@ -40,6 +40,13 @@ public:
 	void OnUnitDied(EZvAUnit T, int32 Group, int32 Weapon);
 	void OnImpact(const FVector& P, EZvAWeapon W, float Scale = 1.f);
 	void OnGuidedAway(EZvAWeapon W);
+	void OnFlare();
+	/** The player asked for a night camera that this aircraft does not have. */
+	void OnNoSensor() { Bark(TEXT("DLT_024"), 12); }
+	/** Missions set before there was an AC-130 are flown in the AC-47. */
+	static bool IsOld(int32 I) { return I == (int32)EZvAJob::Delta; }
+	/** Puts up the aircraft for the mission picked in the menu. */
+	void Dress();
 	void OnAllyHurt(int32 Id, bool bTank, float Was, float Now, bool bYou);
 	/** Within Margin of a building that is being defended. */
 	bool NearSite(const FVector& P, double Margin) const;
@@ -155,6 +162,8 @@ private:
 	void TickConvoy(float Dt);
 	void TickCrash(float Dt);
 	void TickPass(float Dt);
+	void TickDelta(float Dt);
+	float DarkFor = 0;
 	void Wake(int32 Group);
 	float RolledAt = -1; // when the trucks set off over the pass
 	bool bDone = false;

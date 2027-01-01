@@ -8,6 +8,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 
+static constexpr float FlarePower = 2.4f;
 static float Rnd(float A, float B) { return FMath::FRandRange(A, B); }
 static const FLinearColor Blood(.085f, .005f, .004f), Meat(.20f, .028f, .02f), Bone(.52f, .47f, .36f);
 static const FLinearColor Hot(1.f, .82f, .42f), Flame(1.f, .36f, .06f), Ember(.55f, .10f, .02f), Soot(.055f, .05f, .048f), Smoke(.17f, .16f, .15f), Dirt(.40f, .33f, .24f);
@@ -81,6 +82,22 @@ void AZvAFx::Setup()
 		LightPeak.Add(0);
 		LightAge.Add(10);
 	}
+	for (int32 i = 0; i < MaxFlares; ++i)
+	{
+		UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+		L->SetupAttachment(RootComponent);
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetCastShadows(false);
+		L->SetIntensityUnits(ELightUnits::Unitless);
+		L->SetUseInverseSquaredFalloff(false);
+		L->SetLightFalloffExponent(2.2f);
+		L->SetAttenuationRadius(235 * M);
+		L->SetLightColor(FLinearColor(1.f, .80f, .52f));
+		L->SetIntensity(0);
+		L->RegisterComponent();
+		L->SetVisibility(false);
+		FlareLights.Add(L);
+	}
 }
 
 void AZvAFx::Puff(const FVector& P, const FVector& V, float S0, float S1, float Life, FLinearColor C0, FLinearColor C1, float Glow, float Heat, float Drag, float Grav)
@@ -129,6 +146,15 @@ void AZvAFx::Explosion(const FVector& P, EZvAWeapon W, EZvASurf Surf, bool bGrou
 	const FZvAWeaponSpec& Spec = ZvASpec(W);
 	TGuardValue<float> Sized(PuffScale, Spec.Size);
 	Scale *= Spec.Size;
+	if (W == EZvAWeapon::Mini)
+	{
+		// Dozens of these land every second, so each is only a spark and a kick of dirt.
+		if (bWater) { if (FMath::RandBool()) Splash(P, .22f); return; }
+		if (FMath::RandBool()) Puff(P + FVector(0, 0, 25), FVector(0, 0, 90), 30, 80, .12f, Hot, Flame, 7, 1, 2, 0);
+		Puff(P, Up(.5f, Rnd(300, 700)), 20, Rnd(70, 130), Rnd(.45f, .8f), Spray, Spray * .7f, 0, .35f, 3, -300);
+		if (bGround && FMath::FRand() < .2f) Land->Decal(P, Rnd(30, 55), Clod * .55f, .34f);
+		return;
+	}
 	if (Spec.Punch == EZvAPunch::Small)
 	{
 		if (bWater) { Splash(P, .45f); return; }
@@ -278,15 +304,49 @@ void AZvAFx::Exhaust(const FVector& P, const FVector& Dir, const FVector& Was)
 
 void AZvAFx::Muzzle(const FVector& P, const FVector& Dir, EZvAWeapon W)
 {
-	const float S = W == EZvAWeapon::Gun105 ? 210 : W == EZvAWeapon::Gun40 ? 95 : W == EZvAWeapon::Gun25 ? 42 : 60;
+	const float S = W == EZvAWeapon::Gun105 ? 210 : W == EZvAWeapon::Gun40 ? 95 : ZvARunsHot(W) ? 42 : 60;
 	for (int32 i = 0; i < 3; ++i) Puff(P + Dir * S * (.5 + i * .9), Dir * S * 5, S * (1 - i * .22f), S * (1.3f - i * .3f), .09f, Hot, Flame, 14, 1, 0, 0);
-	if (W != EZvAWeapon::Gun25) for (int32 i = 0; i < 5; ++i) Puff(P + Dir * S * 2, Dir * Rnd(500, 1900) + FMath::VRand() * 150, S * .5f, S * 1.5f, Rnd(.6f, 1.3f), Smoke * 2, Smoke * 1.5f, 0, .5f, 2.5f, 60);
+	if (!ZvARunsHot(W)) for (int32 i = 0; i < 5; ++i) Puff(P + Dir * S * 2, Dir * Rnd(500, 1900) + FMath::VRand() * 150, S * .5f, S * 1.5f, Rnd(.6f, 1.3f), Smoke * 2, Smoke * 1.5f, 0, .5f, 2.5f, 60);
 	Flash(P, S * .06f, S * 12);
 }
 
 void AZvAFx::Streak(const FVector& A, const FVector& B, float Width, const FLinearColor& Col, float Glow, float Life)
 {
 	Lines.Add({A, B, Width, Glow, Life, Col});
+}
+
+void AZvAFx::AddFlare(const FVector& From, const FVector& At)
+{
+	if (Flares.Num() >= MaxFlares) Flares.RemoveAt(0);
+	Flares.Add({From, From, At + FVector(0, 0, 125 * M)});
+}
+
+void AZvAFx::TickFlares(float Dt)
+{
+	for (int32 i = Flares.Num() - 1; i >= 0; --i)
+	{
+		FFlare& F = Flares[i];
+		const bool bWas = F.IsLit();
+		F.Age += Dt;
+		if (F.Age < FallFor) { const double U = F.Age / FallFor; F.P = FMath::Lerp(F.From, F.Top, U) + FVector(0, 0, 25 * M * 4 * U * (1 - U) * .4); continue; }
+		if (!F.IsLit()) { Flares.RemoveAt(i); continue; }
+		if (!bWas) { AZvAGameMode* G = AZvAGameMode::Get(this); G->Sound(G->Audio->Has(TEXT("flare_pop")) ? TEXT("flare_pop") : TEXT("ignite"), .6f, 1.f, .3f); }
+		F.P += FVector(110, 45, -165) * Dt; // the wind takes it while it sinks
+		// The lamp itself, and the canopy it hangs from, lit from below
+		Streak(F.P - FVector(0, 0, 70), F.P + FVector(0, 0, 70), 150, FLinearColor(1.f, .93f, .78f), 60);
+		Streak(F.P + FVector(-190, 0, 640), F.P + FVector(190, 0, 640), 330, FLinearColor(.8f, .76f, .66f), 1.2f);
+		if ((F.Next -= Dt) <= 0) { F.Next = .22f; Puff(F.P + FVector(0, 0, 260), FVector(Rnd(-40, 40), Rnd(-40, 40), 130), 90, Rnd(260, 380), Rnd(4.f, 6.f), FLinearColor(.5f, .48f, .44f), FLinearColor(.3f, .3f, .3f), 0, .3f, .4f, 12); }
+	}
+	for (int32 i = 0; i < FlareLights.Num(); ++i)
+	{
+		const bool bOn = Flares.IsValidIndex(i) && Flares[i].IsLit();
+		FlareLights[i]->SetVisibility(bOn);
+		if (!bOn) continue;
+		const FFlare& F = Flares[i];
+		const float T = F.Age - FallFor, Beat = .93f + .07f * FMath::PerlinNoise1D(Clock * 9 + i * 31.7);
+		FlareLights[i]->SetWorldLocation(F.P);
+		FlareLights[i]->SetIntensity(FlarePower * Beat * FMath::Min3(T / .5f, (FlareFor - T) / 4.f, 1.f));
+	}
 }
 
 void AZvAFx::AddFire(const FVector& P, float Size, float Seconds, int32 B, int32 I)
@@ -343,6 +403,7 @@ void AZvAFx::Tick(float Dt)
 	AZvAGameMode* Game = AZvAGameMode::Get(this);
 	FlameInst.Begin();
 	HazeInst.Begin();
+	TickFlares(Dt);
 	for (int32 i = Fires.Num() - 1; i >= 0; --i)
 	{
 		FFireSpot& F = Fires[i];

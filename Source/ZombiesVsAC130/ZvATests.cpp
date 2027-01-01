@@ -129,11 +129,11 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 278);
+	TestEqual(TEXT("line count"), L.Num(), 307);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());
-		TestTrue(X.Id.ToString() + TEXT(" goes through the right workflow"), X.bRadio == !(!X.File.Contains(TEXT("_1")) && !X.File.Contains(TEXT("gunner")) && (X.Speaker == TEXT("Pilot") || X.Speaker == TEXT("Sensor") || X.Speaker == TEXT("Fire Control"))));
+		TestTrue(X.Id.ToString() + TEXT(" goes through the right workflow"), X.bRadio == !(!X.File.Contains(TEXT("_1")) && !X.File.Contains(TEXT("gunner")) && (X.Speaker == TEXT("Pilot") || X.Speaker == TEXT("Sensor") || X.Speaker == TEXT("Loadmaster") || X.Speaker == TEXT("Fire Control"))));
 	}
 	L.Reset();
 	TestTrue(TEXT("other column order and quoted commas"), AZvAMission::ParseLines(TEXT("Quote,Seconds,Id\n\"Two, three\",3,vo_trn_010_fire_control\n"), L, Err) && L.Num() == 1 && L[0].Text == TEXT("Two, three") && L[0].Id == TEXT("TRN_010") && L[0].Speaker == TEXT("Fire Control"));

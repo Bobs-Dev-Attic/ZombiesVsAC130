@@ -33,6 +33,8 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Protect the crash site until rescue arrives"), TEXT("T changes the camera. People show hotter than the dead. Trees hide what is close"), TEXT("CREW RECOVERED"), TEXT("Everyone who could walk is aboard"), EZvALook::Night},
 		{TEXT("Over the top"), TEXT("Ho Chi Minh Trail, Laos, 1970, night"), TEXT("The dead own the Trail, and one mountain pass is the only way out for five trucks. Clear the road, then keep it clear while they drive over."),
 			TEXT("Clear the pass, then get the trucks over it"), TEXT("The crowds stand still until they are shot at. The relay at the top must not fall. T changes the camera"), TEXT("PASS OPEN"), TEXT("The trucks are down in the valley"), EZvALook::Moon, EZvAPlace::Pass},
+		{TEXT("Until first light"), TEXT("Mekong Delta, South Vietnam, 1965, night"), TEXT("A small camp is surrounded in the dark. Fly the first Spooky, an AC-47 with three miniguns. It has no night camera, so you bring the light."),
+			TEXT("Hold the camp until first light"), TEXT("2 drops a flare where you aim. The camp's guns need the light as much as you do"), TEXT("THE CAMP HELD"), TEXT("The sun is up over the delta"), EZvALook::Night, EZvAPlace::Delta},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
 }
@@ -44,13 +46,14 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f || G->Flight) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+	static_assert(UE_ARRAY_COUNT(Keys) >= NumMissions);
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
 	if (Pressed({EKeys::Down, EKeys::S, EKeys::MouseScrollDown, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down})) Choice = (Choice + 1) % NumMissions;
 	if (Pressed({EKeys::Up, EKeys::W, EKeys::MouseScrollUp, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up})) Choice = (Choice + NumMissions - 1) % NumMissions;
-	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); }
-	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); }
+	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { if (IsOld(Choice)) G->Sound(TEXT("warn"), .25f); else { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); } }
+	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); if (IsOld(Choice) != G->Gunship->bOld) Dress(); }
 	// Not the mouse button: the click that gives the editor's game window focus would start training.
 	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
 	Depart();
@@ -85,6 +88,7 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::Convoy: return FVector(-200, 128, 0) * M;
 	case EZvAJob::Crash: return CrashC;
 	case EZvAJob::Pass: return FVector(AZvATerrain::PassX(0), 0, 0);
+	case EZvAJob::Delta: return FVector(-20, 0, 0) * M;
 	default: return FVector::ZeroVector;
 	}
 }
@@ -95,7 +99,8 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1};
+	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
 	for (int32 i = 0; i < N; ++i) G->Units->Spawn(T, G->WorldGen->FindOpen(FVector(X, Y, 0) * M, 0, Spread * M), 10, false, Goal);
@@ -463,6 +468,30 @@ void AZvAMission::StartSortie()
 		Say({TEXT("LAO_001"), TEXT("LAO_002"), TEXT("LAO_003"), TEXT("LAO_004"), TEXT("LAO_005"), TEXT("LAO_006")});
 		break;
 	}
+	case EZvAJob::Delta:
+	{
+		AddSite(TEXT("COMMAND BUNKER"), World->Bunker, 1);
+		World->SetGoal(2, FVector(-24, 0, 0) * M, 5 * M); // just inside the gate
+		U->TurnGoal = 1;
+		DarkFor = 0;
+		Orbit = FVector(-20, 0, 0) * M;
+		Guard(Sites[0].P, 11 * M, 5);
+		AddSquad(TEXT("HAMMER"), FVector(-20, 6, 0) * M, FVector(-25, 4, 0) * M, 1, 6);
+		// A machine gun on each corner of the wall, wire outside the ditch
+		const FVector Corner[3] = {FVector(-31, -53, 0) * M, FVector(60, 0, 0) * M, FVector(-31, 53, 0) * M};
+		const double Out[3] = {240, 0, 120};
+		for (int32 k = 0; k < 3; ++k)
+		{
+			Wk->AddNest(Corner[k], Out[k]);
+			const FVector A = Corner[k], B = Corner[(k + 1) % 3], Along = (B - A).GetSafeNormal2D(), Side(Along.Y, -Along.X, 0);
+			const double L = FVector::Dist2D(A, B);
+			if (k == 2) { Wk->Line(EZvAWork::Wire, A + Side * 25 * M, A + Side * 25 * M + Along * (L / 2 - 10 * M), 3); Wk->Line(EZvAWork::Wire, B + Side * 25 * M - Along * (L / 2 - 10 * M), B + Side * 25 * M, 3); }
+			else Wk->Line(EZvAWork::Wire, A + Side * 25 * M, B + Side * 25 * M, 3);
+		}
+		for (int32 s = -1; s <= 1; s += 2) Wk->Line(EZvAWork::Bags, FVector(-27, s * 5, 0) * M, FVector(-27, s * 14, 0) * M);
+		Say({TEXT("DLT_001"), TEXT("DLT_002"), TEXT("DLT_003"), TEXT("DLT_004"), TEXT("DLT_005"), TEXT("DLT_006")});
+		break;
+	}
 	default: break;
 	}
 	G->Gunship->SetOrbit(Orbit, true);
@@ -512,6 +541,7 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::Town: TickTown(Dt); break;
 	case EZvAJob::Convoy: TickConvoy(Dt); break;
 	case EZvAJob::Pass: TickPass(Dt); break;
+	case EZvAJob::Delta: TickDelta(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -897,5 +927,73 @@ void AZvAMission::TickPass(float Dt)
 		Finish(Rd->Arrived / 5.f, Home.Hp);
 		Go(EZvAPhase::Debrief);
 		Say({Rd->Arrived == 5 ? TEXT("LAO_090") : TEXT("LAO_091"), TEXT("LAO_092")});
+	}
+}
+
+void AZvAMission::OnFlare()
+{
+	if (Phase != EZvAPhase::Live) return;
+	const int32 Left = AZvAGameMode::Get(this)->Gunship->Ammo[(int32)EZvAWeapon::Flare];
+	if (Left == 0) Say({TEXT("DLT_023")});
+	else if (Left == 8) Talk({TEXT("DLT_022")}, 10);
+	else Chat({TEXT("DLT_020"), TEXT("DLT_021")}, 18);
+}
+
+/** The camp in the delta: bring the villagers in along the causeway, then hold until the sun is up. */
+void AZvAMission::TickDelta(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	constexpr float Dawn = 212;
+	constexpr int32 MaxLost = 18;
+	if (G->Audio) G->Audio->KeepLoop(G->Audio->Has(TEXT("paddy_night")) ? TEXT("paddy_night") : TEXT("jungle_night"), .10f, 1.f);
+	auto Villagers = [&](int32 N)
+	{
+		const FVector C = G->WorldGen->FindOpen(AZvAWorld::HamletAt() + FVector(8, 0, 0) * M, 0, 8 * M);
+		for (int32 i = 0; i < N; ++i) if (U->Spawn(EZvAUnit::Civilian, G->WorldGen->FindOpen(C, 0, 7 * M), 11, false, 2)) ++CivTotal;
+	};
+	const FEvent Events[] = {
+		{5,   [&] { Wave(Z, 10, -120, -190, 20, 1); }},
+		{18,  [&] { Wave(Z, 10, 30, 210, 22, 1); }},
+		{34,  [&] { Say({TEXT("DLT_011")}); Villagers(8); Wave(Z, 11, -262, 60, 18, 2); }},
+		{48,  [&] { Wave(Rn, 5, -150, 170, 14, 2); }},
+		{56,  [&] { Villagers(8); Wave(Z, 11, -262, -70, 18, 2); }},
+		{74,  [&] { Say({TEXT("DLT_026")}); Wave(Z, 18, -10, 250, 26, 1); }},
+		{94,  [&] { Say({TEXT("DLT_025")}); Wave(Z, 15, 214, -20, 20, 1); Wave(Br, 1, 214, 10, 8, 1); }},
+		{114, [&] { Say({TEXT("DLT_027")}); Wave(Z, 20, -40, -270, 26, 1); Wave(Rn, 6, 60, -240, 16, 1); }},
+		{134, [&] { Wave(Z, 14, -230, 0, 20, 1); Wave(Br, 2, -210, 0, 8, 1); }},
+		{148, [&] { Say({TEXT("DLT_040")}); Wave(Z, 28, 20, -280, 28, 1); }},
+		{154, [&] { Say({TEXT("CTK_106")}); }},
+		{160, [&] { Wave(Z, 14, 212, 30, 20, 1); Wave(Rn, 7, 20, 250, 16, 1); }},
+		{176, [&] { Wave(Z, 20, -80, 250, 26, 1); Wave(Br, 2, -60, 230, 8, 1); }},
+		{190, [&] { Wave(Rn, 9, -200, -160, 18, 1); }},
+	};
+	Run(Events);
+	const int32 Walking = U->CountType(EZvAUnit::Civilian), Lit = G->Fx->LitFlares();
+	// What the camp says about the light
+	if (Lit && Told == 0) { Told = 1; Say({TEXT("DLT_010")}); }
+	DarkFor = Lit ? 0 : DarkFor + Dt;
+	if (DarkFor > 14 && LiveTime > 30 && U->CountZombies() > 5 && G->Gunship->Ammo[(int32)EZvAWeapon::Flare] > 0) Bark(TEXT("DLT_012"), 35);
+	if (NextEvent > 4 && Walking == 0 && Called == 0) { Called = 1; if (U->CiviliansSaved) Say({TEXT("DLT_013")}); }
+	int32 Inside = 0;
+	for (const AZvAUnits::FUnit& X : U->Units) Inside += X.IsZombie() && AZvATerrain::CampEdge(X.P.X, X.P.Y) < -5 * M;
+	if (Inside > 2) Bark(TEXT("DLT_030"), 45);
+	FSite& Home = Sites[0];
+	if (Home.Hp < 55) Bark(TEXT("DLT_031"), 50);
+	const int32 Left = FMath::Max(0, FMath::CeilToInt32(Dawn - LiveTime));
+	Progress = FString::Printf(TEXT("FIRST LIGHT IN %d:%02d   BUNKER %.0f%%   VILLAGERS SAFE %d/16   LOST %d/%d"), Left / 60, Left % 60, Home.Hp, U->CiviliansSaved, Casualties(), MaxLost);
+	Markers.Add({Home.P + FVector(0, 0, 600), FString::Printf(TEXT("COMMAND BUNKER %.0f%%"), Home.Hp), Home.Hp < 40 ? Red : Green});
+	if (Walking) Markers.Add({FVector(-32 * M, 0, 300), TEXT("GATE"), Amber});
+	else if (LiveTime < 56) Markers.Add({AZvAWorld::HamletAt() + FVector(0, 0, 500), TEXT("HAMLET"), Amber});
+	Results = {{TEXT("Villagers safe"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("Command bunker"), FString::Printf(TEXT("%.0f%%"), Home.Hp)}};
+	if (Home.Hp <= 0) Fail(TEXT("The command bunker was overrun"));
+	if (Casualties() >= MaxLost) Fail(TEXT("Too many people were lost"));
+	if (FailReason.IsEmpty() && bDone && LiveTime >= Dawn && Walking == 0)
+	{
+		Finish(CivTotal ? (float)U->CiviliansSaved / CivTotal : 0, Home.Hp);
+		Go(EZvAPhase::Debrief);
+		G->WorldGen->SetLook(EZvALook::Dawn);
+		Say({Casualties() < 6 ? TEXT("DLT_090") : TEXT("DLT_091"), TEXT("DLT_092")});
 	}
 }
