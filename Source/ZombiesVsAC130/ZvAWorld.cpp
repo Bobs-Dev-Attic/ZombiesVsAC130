@@ -168,7 +168,7 @@ void AZvAWorld::Generate()
 	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
-	BuildTown();
+	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else BuildTown();
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
 		UPhysicalMaterial* Pm = NewObject<UPhysicalMaterial>(this);
@@ -301,6 +301,14 @@ void AZvAWorld::Finish(FBuilding& B)
 
 int32 AZvAWorld::AddBuilding(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, float Ruin, EZvAMat Skin)
 {
+	TArray<int32> Heights;
+	for (int32 i = 0; i < Dim.X * Dim.Y; ++i) Heights.Add(Rng.FRand() < Ruin ? Rng.RandRange(FMath::Min(1, Dim.Z), Dim.Z) : Dim.Z);
+	return AddShape(At, Yaw, Dim, Col, Skin, [&](int32 x, int32 y, int32 z) { return z < Heights[x * Dim.Y + y]; });
+}
+
+int32 AZvAWorld::AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> In, float Glassy)
+{
+	auto Has = [&](int32 x, int32 y, int32 z) { return x >= 0 && y >= 0 && x < Dim.X && y < Dim.Y && z < Dim.Z && In(x, y, z); };
 	const int32 Id = Buildings.AddDefaulted();
 	FBuilding& B = Buildings[Id];
 	B.Rot = FRotator(0, Yaw, 0).Quaternion();
@@ -318,30 +326,26 @@ int32 AZvAWorld::AddBuilding(const FVector2D& At, double Yaw, FIntVector Dim, co
 	AddInst(BaseIsm, FTransform(B.Rot, FVector(At, (Lo + Hi) / 2 - 40), FVector(Dim.X * S.X + 50, Dim.Y * S.Y + 50, Hi - Lo + 112) / 100.0), FLinearColor(.25f, .24f, .225f), .17f, 3);
 
 	const bool bSnow = Terrain->SurfaceAt(Base) == EZvASurf::Snow;
-	TArray<int32> Heights;
-	for (int32 i = 0; i < Dim.X * Dim.Y; ++i) Heights.Add(Rng.FRand() < Ruin ? Rng.RandRange(FMath::Min(1, Dim.Z), Dim.Z) : Dim.Z);
 	const FLinearColor Glass = ZvAMat(EZvAMat::Glass).Col * .45f, Roof = bSnow ? FLinearColor(.6f, .64f, .7f) : ZvAMat(EZvAMat::Roofing).Col;
 	for (int32 z = 0; z < Dim.Z; ++z)
 		for (int32 x = 0; x < Dim.X; ++x)
 			for (int32 y = 0; y < Dim.Y; ++y)
 			{
-				const int32 H = Heights[x * Dim.Y + y];
-				if (z >= H) continue;
+				if (!Has(x, y, z)) continue;
 				const FVector L((x - (Dim.X - 1) / 2.0) * S.X, (y - (Dim.Y - 1) / 2.0) * S.Y, (z + .5) * S.Z);
 				const int32 I = AddBlock(B, FIntVector(x, y, z), Base + B.Rot.RotateVector(L), S, Col * Rng.FRandRange(.93f, 1.06f), 95.f, Skin);
 				FBlock& K = B.Blocks[I];
-				auto Tall = [&](int32 a, int32 b) { return a < 0 || b < 0 || a >= Dim.X || b >= Dim.Y ? 0 : Heights[a * Dim.Y + b]; };
-				const int32 Nb[4] = {Tall(x + 1, y), Tall(x - 1, y), Tall(x, y + 1), Tall(x, y - 1)};
+				const bool Nb[4] = {Has(x + 1, y, z), Has(x - 1, y, z), Has(x, y + 1, z), Has(x, y - 1, z)};
 				for (int32 f = 0; f < 4; ++f)
 				{
-					if (Nb[f] > z) continue;
+					if (Nb[f]) continue;
 					K.Faces |= 1 << f;
-					if (Rng.FRand() < .22f) continue;
+					if (Rng.FRand() < 1 - Glassy) continue;
 					K.Windowed |= 1 << f;
 					const FVector Sz = FaceDir[f].X != 0 ? FVector(14, 170, 130) : FVector(170, 14, 130);
 					K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot, K.P + B.Rot.RotateVector(FaceDir[f] * 2 * M + FVector(0, 0, 20)), Sz / 100.0), Glass, .2f));
 				}
-				if (z == H - 1)
+				if (!Has(x, y, z + 1))
 				{
 					K.bRoof = true;
 					K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot, K.P + FVector(0, 0, S.Z / 2 + 8), FVector(4.14, 4.14, .24)), Roof * Rng.FRandRange(.9f, 1.1f), .16f, bSnow ? 0 : 4));
@@ -1121,6 +1125,7 @@ void AZvAWorld::Break(int32 BI, int32 I, const FVector& From, float Push)
 	for (FPiece& Pc : K.Pieces) DropPiece(B, K, Pc, From, Push);
 	if (K.Cell.Z == 0 && !B.bBridge && !B.bFalling) MarkSolid(K, B.Rot, -1);
 	if (B.bBridge) TerrainChanged(K.P, K.Size.X);
+	if (B.Piers) DropSpans(BI, From);
 	// A storey coming down flattens whatever is under it when it lands.
 	const double Drop = FMath::Max(K.P.Z - HeightAt(K.P.X, K.P.Y), 0.0);
 	if (K.Skin != EZvAMat::Metal) Crushes.Add({FVector(K.P.X, K.P.Y, HeightAt(K.P.X, K.P.Y)), 270, (float)FMath::Sqrt(2 * Drop / 980) + .05f});

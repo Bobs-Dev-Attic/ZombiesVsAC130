@@ -77,6 +77,7 @@ public:
 		double Radius = 0;
 		int32 Alive = 0;
 		bool bIndestructible = false, bBridge = false;
+		int32 Piers = 0; // a long bridge stands on a pier under every this many lengths
 		// Coming down as one piece: tips over an edge or drops, breaking up from the first contact.
 		bool bFalling = false, bTopple = false;
 		FVector Vel = FVector::ZeroVector, Axis = FVector::XAxisVector, Pivot = FVector::ZeroVector;
@@ -142,6 +143,16 @@ public:
 	void SetLook(EZvALook L);
 	/** Hands tearing at a wall near P. */
 	void Claw(const FVector& P) { Hurt(P, 260, 24, 90); }
+	/** A building of any outline: Has says which cells are there. Glassy is the share of outside walls with a window. */
+	int32 AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> Has, float Glassy = .78f);
+	// Big structures, in ZvAPlaces.cpp
+	int32 AddGreatBridge(double X0, double X1, double Y);
+	int32 AddStadium(const FVector2D& At, double Yaw);
+	int32 AddControlTower(const FVector2D& At);
+	/** Drops any stretch of a long bridge left with neither a pier nor a bank. */
+	void DropSpans(int32 B, const FVector& From);
+	void AddRadioMast(const FVector2D& At, double High);
+	int32 Terminal = -1, Tower = -1, Mall = -1, Stadium = -1;
 	int32 AddCrash(const FVector2D& At, double Yaw);
 	/** Strength left in the weakest span, 0 to 1. */
 	float BridgeHealth(int32 B) const;
@@ -259,6 +270,9 @@ private:
 	int32 SolvingField = -1;
 	static int32 CellAt(double V) { return FMath::FloorToInt32(V / CellSize) + GridN / 2; }
 	void BuildTown();
+	void BuildValley();
+	/** Something too solid to break. */
+	void Fixed(const FVector& P, const FVector& Size, const FRotator& R, const FLinearColor& Col);
 	void BuildLights();
 	UFUNCTION() void OnDebrisHit(UPrimitiveComponent* Me, AActor* Other, UPrimitiveComponent* OtherComp, FVector Impulse, const FHitResult& Hit);
 };

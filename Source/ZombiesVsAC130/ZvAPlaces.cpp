@@ -1,0 +1,277 @@
+// Landscapes other than the town, and the big structures that stand in them.
+#include "ZvAWorld.h"
+#include "ZvACombat.h"
+#include "ZvAGameMode.h"
+#include "ZvARides.h"
+#include "ZvATerrain.h"
+#include "ZvAUnits.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "HighResScreenshot.h"
+#include "Misc/Paths.h"
+
+static const FLinearColor Asphalt(.115f, .117f, .122f), Lines(.55f, .53f, .46f), Conc(.31f, .30f, .28f), Steel(.20f, .115f, .085f);
+
+EZvAPlace& ZvAPlace() { static EZvAPlace P = EZvAPlace::Town; return P; }
+
+void AZvAWorld::Fixed(const FVector& P, const FVector& Size, const FRotator& R, const FLinearColor& Col)
+{
+	AddInst(BaseIsm, FTransform(R, P, Size / 100), Col, .15f);
+}
+
+int32 AZvAWorld::AddGreatBridge(double X0, double X1, double Y)
+{
+	const int32 Id = Buildings.AddDefaulted();
+	FBuilding& B = Buildings[Id];
+	B.bBridge = true;
+	const int32 N = FMath::RoundToInt32((X1 - X0) / (8.5 * M));
+	const double L = (X1 - X0) / N, Z0 = HeightAt(X0, Y), Z1 = HeightAt(X1, Y), Tall = 6.4 * M, Side = 6.3 * M;
+	for (int32 n = 0; n < N; ++n)
+	{
+		const double T = (n + .5) / N, X = FMath::Lerp(X0, X1, T), Z = FMath::Lerp(Z0, Z1, T) + 2.6 * M * FMath::Sin(UE_DOUBLE_PI * T) - 18;
+		Decks.Add({Id, AddBlock(B, {n, 0, 0}, FVector(X, Y, Z), FVector(L + 10, 12 * M, 80), Conc * .9f, 150.f, EZvAMat::Concrete)});
+		FBlock& K = B.Blocks.Last();
+		auto Bar = [&](const FVector& P, const FVector& S, double Pitch) { K.Trim.Add(AddInst(TrimIsm, FTransform(FRotator(Pitch, 0, 0), K.P + P, S / 100), Steel * Rng.FRandRange(.9f, 1.12f), .15f)); };
+		// A girder on each side: posts, a top rail and a slanting brace in every length.
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			Bar(FVector(0, s * Side, 75), FVector(L, 22, 90), 0);
+			if (n == 0 || n == N - 1) { const double Up = n ? -1 : 1; Bar(FVector(0, s * Side, Tall / 2 + 20), FVector(FVector2D(L, Tall).Size(), 44, 44), Up * FMath::RadiansToDegrees(FMath::Atan2(Tall, L))); continue; }
+			Bar(FVector(-L / 2, s * Side, Tall / 2 + 20), FVector(38, 38, Tall), 0);
+			Bar(FVector(0, s * Side, Tall + 30), FVector(L + 20, 48, 48), 0);
+			Bar(FVector(0, s * Side, Tall / 2 + 20), FVector(FVector2D(L, Tall).Size(), 28, 28), (n * 2 < N ? -1 : 1) * FMath::RadiansToDegrees(FMath::Atan2(Tall, L)));
+		}
+		if (n > 0 && n < N - 1) Bar(FVector(-L / 2, 0, Tall + 30), FVector(34, Side * 2, 34), 0); // across the top
+		if (n % 3 == 1)
+		{
+			const double Bed = HeightAt(X, Y) - 3 * M, Top = Z - 42;
+			Fixed(FVector(X, Y, (Bed + Top) / 2), FVector(240, 9.5 * M, Top - Bed), FRotator::ZeroRotator, Conc * .8f);
+			Fixed(FVector(X, Y, Bed + 3.2 * M), FVector(420, 12 * M, 2.4 * M), FRotator::ZeroRotator, Conc * .7f);
+		}
+	}
+	B.Piers = 3;
+	Finish(B);
+	ReinforceBridge(Id, 700);
+	return Id;
+}
+
+void AZvAWorld::DropSpans(int32 BI, const FVector& From)
+{
+	FBuilding& B = Buildings[BI];
+	const int32 N = B.Blocks.Num();
+	for (int32 i = 0; i < N;)
+	{
+		if (!B.Blocks[i].bAlive) { ++i; continue; }
+		int32 End = i;
+		bool bHeld = i == 0;
+		for (; End < N && B.Blocks[End].bAlive; ++End) bHeld |= End % B.Piers == 1 || End == N - 1;
+		if (!bHeld) { Break(BI, i, From, 40); return; } // each break looks again, so the rest follows
+		i = End;
+	}
+}
+
+int32 AZvAWorld::AddStadium(const FVector2D& At, double Yaw)
+{
+	const FIntVector D(27, 21, 4);
+	const int32 Id = AddShape(At, Yaw, D, FLinearColor(.40f, .39f, .37f), EZvAMat::Concrete, [&](int32 x, int32 y, int32 z)
+	{
+		const double U = (x - (D.X - 1) / 2.) / (D.X / 2.), V = (y - (D.Y - 1) / 2.) / (D.Y / 2.), R = FMath::Max3(FMath::Abs(U), FMath::Abs(V), (FMath::Abs(U) + FMath::Abs(V)) * .68);
+		// Stands that rise towards the outside, with a way in on each side.
+		if (R > 1.01 || R < .58 || FMath::Abs(x - D.X / 2) < 2 || FMath::Abs(y - D.Y / 2) < 1) return false;
+		return z < 1 + (int32)((R - .58) / .42 * 3.5);
+	}, .2f);
+	FBuilding& B = Buildings[Id];
+	// Rows of seats on every step, in two colours.
+	for (FBlock& K : B.Blocks)
+		if (!B.Map.Contains(K.Cell + FIntVector(0, 0, 1)))
+			for (int32 r = -1; r <= 1; ++r)
+			{
+				const bool bEnd = FMath::Abs(K.Cell.X - D.X / 2) * D.Y > FMath::Abs(K.Cell.Y - D.Y / 2) * D.X;
+				const FVector Off = bEnd ? FVector(r * 125, 0, K.Size.Z / 2 + 24) : FVector(0, r * 125, K.Size.Z / 2 + 24);
+				K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot, K.P + B.Rot.RotateVector(Off), bEnd ? FVector(.6, 3.6, .5) : FVector(3.6, .6, .5)), (K.Cell.X + K.Cell.Y) % 5 ? FLinearColor(.08f, .17f, .36f) : FLinearColor(.55f, .52f, .44f), .17f));
+			}
+	double Low = 1e9;
+	for (const FBlock& K : B.Blocks) Low = FMath::Min(Low, K.P.Z - K.Size.Z / 2);
+	const FRotator R(0, Yaw, 0);
+	const FVector C(At, Low);
+	auto Put = [&](double X, double Y, double Z, const FVector& S, const FLinearColor& Col) { Fixed(C + R.RotateVector(FVector(X * M, Y * M, Z)), S, R, Col); };
+	for (int32 n = -3; n <= 3; ++n) Put(n * 7.2, 0, -8, FVector(720, 38 * M, 24), n & 1 ? FLinearColor(.11f, .21f, .075f) : FLinearColor(.135f, .25f, .09f)); // mown stripes
+	for (int32 n = -1; n <= 1; ++n) Put(n * 24., 0, 6, FVector(24, 36 * M, 4), Lines * 1.3f);
+	for (int32 s = -1; s <= 1; s += 2) { Put(0, s * 18., 6, FVector(48 * M, 24, 4), Lines * 1.3f); Put(s * 23.5, 0, 130, FVector(12, 7.3 * M, 14), FLinearColor(.7f, .7f, .7f)); for (int32 k = -1; k <= 1; k += 2) Put(s * 23.5, k * 3.6, 70, FVector(14, 14, 130), FLinearColor(.7f, .7f, .7f)); }
+	for (int32 k = 0; k < 4; ++k)
+	{
+		const double X = (k & 1 ? 1 : -1) * 47., Y = (k & 2 ? 1 : -1) * 37.;
+		Put(X, Y, 13 * M, FVector(70, 70, 26 * M), FLinearColor(.28f, .29f, .30f));
+		Put(X, Y, 26.5 * M, FVector(120, 6 * M, 3.2 * M), FLinearColor(.75f, .74f, .66f));
+	}
+	return Id;
+}
+
+int32 AZvAWorld::AddControlTower(const FVector2D& At)
+{
+	// A narrow shaft with a wider cab on top, all windows.
+	const int32 Id = AddShape(At, 0, FIntVector(4, 4, 9), FLinearColor(.47f, .46f, .43f), EZvAMat::Concrete, [](int32 x, int32 y, int32 z)
+	{
+		const bool bShaft = x > 0 && x < 3 && y > 0 && y < 3;
+		return z < 1 || bShaft || z == 8;
+	}, .4f);
+	FBuilding& B = Buildings[Id];
+	for (FBlock& K : B.Blocks)
+		if (K.Cell.Z == 8)
+			for (int32 f = 0; f < 4; ++f)
+				if (K.Faces & (1 << f))
+				{
+					const FVector Out = f == 0 ? FVector(1, 0, 0) : f == 1 ? FVector(-1, 0, 0) : f == 2 ? FVector(0, 1, 0) : FVector(0, -1, 0);
+					K.Trim.Add(AddInst(TrimIsm, FTransform(FQuat::Identity, K.P + Out * 2.02 * M + FVector(0, 0, 25), (f < 2 ? FVector(12, 396, 190) : FVector(396, 12, 190)) / 100), FLinearColor(.06f, .13f, .16f), .2f));
+				}
+	if (const int32* I = B.Map.Find(FIntVector(1, 1, 8)))
+	{
+		B.Blocks[*I].Trim.Add(AddInst(TrimIsm, FTransform(FQuat::Identity, B.Blocks[*I].P + FVector(0, 0, 5.2 * M), FVector(.2, .2, 7)), FLinearColor(.6f, .08f, .05f), .2f));
+		B.Blocks[*I].Trim.Add(AddInst(TrimIsm, FTransform(FQuat::Identity, B.Blocks[*I].P + FVector(150, 150, 2.9 * M), FVector(3.2, .5, 1.1)), FLinearColor(.55f, .55f, .52f), .2f));
+	}
+	return Id;
+}
+
+void AZvAWorld::AddRadioMast(const FVector2D& At, double High)
+{
+	// Lattice: four legs that lean in, and a brace across each face of every stage.
+	const double Z = HeightAt(At.X, At.Y) - 40, Stage = 5 * M;
+	const int32 N = FMath::RoundToInt32(High / Stage);
+	auto Half = [&](int32 n) { return FMath::Lerp(3.2 * M, .5 * M, (double)n / N); };
+	auto Beam = [&](const FVector& A, const FVector& B, double W, const FLinearColor& C) { Fixed((A + B) / 2, FVector((B - A).Size(), W, W), (B - A).Rotation(), C); };
+	for (int32 n = 0; n < N; ++n)
+	{
+		const FLinearColor C = n & 1 ? FLinearColor(.60f, .58f, .54f) : FLinearColor(.50f, .07f, .045f);
+		const double A = Half(n), B = Half(n + 1), ZA = Z + n * Stage, ZB = ZA + Stage;
+		for (int32 k = 0; k < 4; ++k)
+		{
+			auto Corner = [&](int32 c, double R, double H) { c &= 3; return FVector(At.X + (c == 0 || c == 3 ? R : -R), At.Y + (c < 2 ? R : -R), H); };
+			Beam(Corner(k, A, ZA), Corner(k, B, ZB), 24, C);
+			Beam(Corner(k, A, ZA), Corner(k + 1, B, ZB), 12, C * .9f);
+			Beam(Corner(k, B, ZB), Corner(k + 1, B, ZB), 12, C * .9f);
+		}
+	}
+	Obstruct(FVector(At, Z + 100), FVector(7 * M, 7 * M, 200), FQuat::Identity, 1);
+}
+
+/** A broad river between two walls of mountains: a small airport, a mall and a stadium on the flat side, one bridge over. */
+void AZvAWorld::BuildValley()
+{
+	Fields[0].P = FVector(120 * M, 0, 0);
+	auto Road = [&](double X0, double Y0, double X1, double Y1, double W)
+	{
+		const FVector2D A = FVector2D(X0, Y0) * M, B = FVector2D(X1, Y1) * M, D = (B - A).GetSafeNormal();
+		Terrain->Pave(A, B, W * M, 5.5 * M, Asphalt);
+		for (double s = 5 * M; s < (B - A).Size(); s += 10 * M) Terrain->PaintMark(FVector(A + D * s, 17), FVector(400, 34, 8), FVector(D, 0).Rotation().Yaw, Lines);
+	};
+	Bridges[1] = AddGreatBridge(-64 * M, 64 * M, 0);
+	Road(64, 0, 176, 0, 11);
+	Road(-64, 0, -106, 0, 11);
+	Road(98, -330, 98, 330, 11);
+	Road(-106, -330, -106, 330, 9);
+
+	// Airport
+	Terrain->Pave(FVector2D(262, -300) * M, FVector2D(262, 300) * M, 32 * M, 8 * M, Asphalt * .9f);
+	Terrain->Pave(FVector2D(216, -90) * M, FVector2D(216, 90) * M, 60 * M, 10 * M, Conc);
+	for (int32 d = -14; d <= 14; ++d) Terrain->PaintMark(FVector(262 * M, d * 20 * M, 17), FVector(1100, 70, 8), 90, Lines * 1.2f);
+	for (int32 e = -1; e <= 1; e += 2) for (int32 k = -4; k <= 4; ++k) if (k) Terrain->PaintMark(FVector((262 + k * 3) * M, e * 290 * M, 17), FVector(1600, 130, 8), 90, Lines * 1.2f);
+	Terminal = AddShape(FVector2D(182, 0) * M, 0, FIntVector(4, 22, 3), FLinearColor(.46f, .47f, .47f), EZvAMat::Concrete, [](int32 x, int32 y, int32 z) { return z < 2 || (y > 7 && y < 14 && x < 3); }, .95f);
+	Tower = AddControlTower(FVector2D(182, -66) * M);
+	for (int32 k = 0; k < 2; ++k) AddShape(FVector2D(206, 92 + k * 34) * M, 0, FIntVector(7, 6, 3), FLinearColor(.34f, .37f, .36f), EZvAMat::Plywood, [](int32 x, int32 y, int32 z) { return z < 2 || (y > 0 && y < 5); }, 0);
+
+	// Mall: two floors of shops round a lower arcade
+	Mall = AddShape(FVector2D(146, 168) * M, 0, FIntVector(13, 17, 2), FLinearColor(.50f, .43f, .33f), EZvAMat::Concrete, [](int32 x, int32 y, int32 z)
+	{
+		if ((x < 2 && FMath::Abs(y - 8) < 2) || (y < 2 && FMath::Abs(x - 6) < 2)) return false; // ways in
+		return z < 1 || (FMath::Abs(x - 6) > 1 && FMath::Abs(y - 8) > 1);
+	}, .45f);
+	Terrain->Pave(FVector2D(146, 210) * M, FVector2D(146, 262) * M, 54 * M, 9 * M, Asphalt);
+	Stadium = AddStadium(FVector2D(160, -176) * M, 90);
+
+	// Houses along the far bank and by the road
+	const FLinearColor Walls[] = {{.33f, .125f, .075f}, {.42f, .40f, .33f}, {.21f, .28f, .31f}, {.36f, .32f, .19f}};
+	for (int32 n = 0; n < 9; ++n)
+	{
+		const double Y = -250 + n * 62.;
+		if (FMath::Abs(Y) < 24) continue;
+		AddBuilding(FVector2D(-127, Y) * M, Rng.FRandRange(-4.f, 4.f), FIntVector(Rng.RandRange(3, 4), Rng.RandRange(3, 5), Rng.RandRange(1, 2)), Walls[n % 4], .15f, n & 1 ? EZvAMat::Plywood : EZvAMat::Brick);
+	}
+	AddRadioMast(FVector2D(-150, 40) * M, 45 * M);
+	AddRadioMast(FVector2D(312, -40) * M, 30 * M);
+
+	auto Leave = [&](EZvARide T, double X, double Y, double Yaw, const FLinearColor& C) { Parked.Add({T, FVector2D(X, Y) * M, Yaw, C}); };
+	for (int32 k = 0; k < 3; ++k) Leave(EZvARide::Airliner, 218, -44 + k * 44., 180, ZvAKit(EZvARide::Airliner).Paint);
+	Leave(EZvARide::Semi, 104, 62, 90, FLinearColor(.35f, .06f, .04f));
+	Leave(EZvARide::Semi, 103, -58, 84, FLinearColor(.08f, .16f, .28f));
+	Leave(EZvARide::Semi, -30, 3, 4, FLinearColor(.45f, .40f, .28f));
+	Leave(EZvARide::Bus, 130, -4, 176, ZvAKit(EZvARide::Bus).Paint);
+	const FLinearColor Cars[] = {{.30f, .085f, .06f}, {.10f, .15f, .22f}, {.31f, .30f, .28f}, {.21f, .13f, .075f}};
+	for (int32 r = 0; r < 3; ++r) for (int32 n = 0; n < 9; ++n) if (Rng.FRand() < .62f) Leave(Rng.FRand() < .7f ? EZvARide::Car : EZvARide::Pickup, 125 + n * 5.2, 220 + r * 15., 90 + Rng.FRandRange(-4.f, 4.f), Cars[Rng.RandRange(0, 3)]);
+
+	// Woods: thin on the flat, thick up the sides
+	for (int32 n = 0; n < 2300; ++n)
+	{
+		const FVector2D P(Rng.FRandRange(-600.f, 600.f) * M, Rng.FRandRange(-620.f, 620.f) * M);
+		const double High = HeightAt(P.X, P.Y);
+		if (IsBlocked(FVector(P, 0)) || (P.X > 76 * M && P.X < 330 * M && (FMath::Abs(P.Y) < 320 * M) && Rng.FRand() < .9f)) continue;
+		const float Pick = Rng.FRand();
+		Terrain->Plant(High > 85 * M ? 2 : Pick < .1f ? 0 : Pick < .72f ? 1 : Pick < .8f ? 2 : 3, P, Rng.FRandRange(.8f, 1.9f));
+	}
+}
+
+/** -ZvATour: photographs the landmarks of a place, then shells them. Use with -ZvAPlace=1. */
+void AZvAGameMode::Tour()
+{
+	static ACameraActor* Cam = nullptr;
+	static int32 Shown = -1;
+	struct FView { const TCHAR* Name; FVector Eye, At; };
+	static const FView Views[] = {
+		{TEXT("valley"), FVector(40, 560, 150), FVector(60, 0, 0)}, {TEXT("bridge"), FVector(75, 62, 24), FVector(0, 0, 4)}, {TEXT("river"), FVector(-30, -150, 16), FVector(12, -60, 0)},
+		{TEXT("airport"), FVector(300, -120, 48), FVector(200, -10, 4)}, {TEXT("mall"), FVector(70, 255, 42), FVector(146, 172, 2)}, {TEXT("stadium"), FVector(75, -250, 58), FVector(160, -176, 2)},
+		{TEXT("plane"), FVector(244, -34, 14), FVector(218, -44, 3)}, {TEXT("semi"), FVector(116, 78, 8), FVector(104, 62, 2)},
+		{TEXT("after"), FVector(262, -100, 36), FVector(184, -50, 6)}, {TEXT("afterbridge"), FVector(75, 62, 24), FVector(0, 0, 4)}};
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!Cam)
+	{
+		Cam = GetWorld()->SpawnActor<ACameraActor>();
+		Cam->GetCameraComponent()->SetConstraintAspectRatio(false);
+		Cam->GetCameraComponent()->SetFieldOfView(60);
+		if (PC->GetHUD()) PC->GetHUD()->bShowHUD = false;
+	}
+	const int32 K = FMath::FloorToInt32((Clock - 4) / 2);
+	auto Say = [&](const TCHAR* When)
+	{
+		const AZvAWorld* W = WorldGen;
+		const FIntPoint F = W->CountFloating();
+		UE_LOG(LogZvA, Display, TEXT("ZVA_TOUR %s: tower %.2f terminal %.2f mall %.2f stadium %.2f bridge %.2f | collapses %d floating %d/%d buildings %d"), When, W->Buildings[W->Tower].Integrity(), W->Buildings[W->Terminal].Integrity(),
+			W->Buildings[W->Mall].Integrity(), W->Buildings[W->Stadium].Integrity(), W->BridgeHealth(W->Bridges[1]), W->Collapses, F.X, F.Y, W->Buildings.Num());
+	};
+	// The shelling starts after the last undamaged picture and has six seconds to settle.
+	static bool bShelled = false;
+	const float Now = Clock - 4;
+	constexpr int32 Before = 8, Count = UE_ARRAY_COUNT(Views);
+	if (!bShelled && Now > Before * 2)
+	{
+		bShelled = true;
+		Say(TEXT("before"));
+		for (const FVector2D& P : {FVector2D(190, -66), FVector2D(174, -62), FVector2D(194, -12), FVector2D(140, 168), FVector2D(182, -205), FVector2D(6, 0)})
+		{
+			const FVector At(P * M, WorldGen->StandAt(P.X * M, P.Y * M) + 150);
+			Combat->Detonate(At, EZvAWeapon::Gun105);
+		}
+	}
+	const int32 I = K < Before ? K : Now > Before * 2 + 6 ? FMath::FloorToInt32((Now - Before * 2 - 6) / 2) + Before : -1;
+	if (I < 0 || I >= Count) { static bool bSaid = false; if (I >= Count && !bSaid) { bSaid = true; Say(TEXT("after")); } return; }
+	const FView& V = Views[I];
+	auto Up = [&](const FVector& P) { return FVector(P.X * M, P.Y * M, WorldGen->HeightAt(P.X * M, P.Y * M) * .5 + P.Z * M); };
+	FVector Eye = Up(V.Eye);
+	Eye.Z = FMath::Max(Eye.Z, WorldGen->HeightAt(Eye.X, Eye.Y) + 4 * M);
+	Cam->SetActorLocationAndRotation(Eye, (Up(V.At) - Eye).Rotation());
+	PC->SetViewTarget(Cam);
+	static float Since = 0;
+	if (Shown != I) { Shown = I; Since = Clock; return; }
+	if (Since > 0 && Clock - Since > 1.2f) { Since = 0; FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / FString::Printf(TEXT("ZvAShots/tour%d_%s.png"), I, V.Name)), false, false); }
+}

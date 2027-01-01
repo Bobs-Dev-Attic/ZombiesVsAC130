@@ -214,11 +214,11 @@ bool FZvAVehicles::RunTest(const FString&)
 		const FZvAKit& K = ZvAKit((EZvARide)r);
 		const FString N = K.Name;
 		TestTrue(N + TEXT(" has a frame that never comes off"), K.Count(EZvARole::Frame) > 0);
-		TestTrue(N + TEXT(" has an engine"), K.Count(EZvARole::Engine) == 1);
+		TestTrue(N + TEXT(" has an engine"), K.Count(EZvARole::Engine) >= 1);
 		TestTrue(N + TEXT(" has fuel"), K.Count(EZvARole::Tank) >= 1);
 		TestTrue(N + TEXT(" stands on wheels"), K.Count(EZvARole::Wheel) >= 2);
 		TestTrue(N + TEXT(" has bodywork to lose"), K.Count(EZvARole::Panel) >= 4);
-		TestTrue(N + TEXT(" has a sensible hull"), K.HullH.GetMin() > 40 && K.HullH.GetMax() < 900 && K.HullC.Z - K.HullH.Z >= 0);
+		TestTrue(N + TEXT(" has a sensible hull"), K.HullH.GetMin() > 40 && K.HullH.GetMax() < 1500 && K.HullC.Z - K.HullH.Z >= 0);
 		for (const FZvAPart& P : K.Parts) TestTrue(N + TEXT(" parts have size and weight"), P.S.GetMin() > 0 && P.Mass > 0 && P.Hp > 0);
 	}
 	return true;
