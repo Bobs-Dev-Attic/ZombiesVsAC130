@@ -163,6 +163,7 @@ public:
 
 private:
 	struct FDebris { UStaticMeshComponent* C = nullptr; EZvAMat Mat = EZvAMat::Brick; FVector Size, LastV, LastP = FVector::ZeroVector; FLinearColor Col; float Age = 0, Mass = 1, Still = 0, SoundCd = 0; bool bOn = false, bTells = false; };
+	struct FLate { EZvAMat Mat; FTransform T; FVector Size, Vel; FLinearColor Col; float Mass; bool bMust; float Wait; }; // a piece whose body is made in a coming frame
 	struct FRef { int32 B = -1, I = -1; };
 	struct FFall { int32 B, I; float Delay; FVector From; float Push; };
 	struct FGroan { int32 B, I; float Left, Next; };
@@ -205,9 +206,11 @@ private:
 	float FlowTimer = 0;
 	bool bFlowDirty = true;
 	FDebris* FreeDebris(float Mass, bool bMust);
+	void Wake(const FLate& L);
 	static void Tell(FDebris& D, double Speed);
 	void Catch(FDebris& D, FVector& P, FVector& V);
-	int32 NextRubble = 0, NextRest = 0, PhysicsBudget = 0;
+	int32 NextRubble = 0, NextRest = 0, PhysicsBudget = 0, Woken = 0;
+	TArray<FLate> Late;
 	FRandomStream Rng{1130};
 
 	int32 AddInst(UInstancedStaticMeshComponent* C, const FTransform& T, const FLinearColor& Col, float Heat = .14f, float Pattern = 0.f);

@@ -13,6 +13,9 @@ public:
 	virtual void Tick(float Dt) override;
 	void Fire(EZvAWeapon W, const FVector& Muzzle, const FVector& Aim, int32 Type = 0);
 	void Detonate(const FVector& P, EZvAWeapon W, int32 Type = 0);
+	struct FHeld { FVector P; EZvAWeapon W; int32 Type; };
+	TArray<FHeld> Held;   // shells that hit in the same frame as another big one, for the next frame
+	uint64 LastBig = 0;   // frame of the last one
 	int32 InFlight(EZvAWeapon W) const;
 	/** Missiles and bombs on their way: where each is and the seconds it has left. */
 	void Guided(TArray<TPair<FVector, float>>& Out, bool bLaserOnly = false) const;
