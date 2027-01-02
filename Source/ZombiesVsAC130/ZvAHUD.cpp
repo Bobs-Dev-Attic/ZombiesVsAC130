@@ -430,6 +430,41 @@ void AZvAHUD::Options(const FZvAOptionsPage& Page)
 	Text(Page.bListening ? TEXT("Press the new key. 1-6, SPACE, P, O, R, M and N are already in use.      ESC  keep the old key") : TEXT("UP / DOWN  line      LEFT / RIGHT  change      ENTER  choose      ESC  back"), L, H * .935f, 14, Amber);
 }
 
+/** Rain between the aircraft and the ground: one thin layer of streaks that falls the way the wind takes it. */
+void AZvAHUD::Streaks(const AZvAGameMode* G)
+{
+	const FVector Aim = G->Gunship->Aim, Fall = (G->Weather.Air() + FVector(0, 0, -950)) * .8;
+	FVector2D Way = FVector2D(Project(Aim + Fall) - Project(Aim)).GetSafeNormal();
+	if (Way.IsZero()) Way = FVector2D(0, 1);
+	const FVector2D Side(-Way.Y, Way.X);
+	const bool bTh = G->Gunship->Sensor != EZvASensor::Day;
+	const float Rain = G->Weather.Now.Rain;
+	const int32 N = FMath::RoundToInt32(170 * Rain);
+	const double T = GetWorld()->GetTimeSeconds();
+	// Every streak goes in one list, so the whole layer is a single draw.
+	TArray<FCanvasUVTri> Tris;
+	Tris.Reserve(N * 2);
+	for (int32 i = 0; i < N; ++i)
+	{
+		auto Any = [i](double Salt) { return FMath::Frac(FMath::Abs(FMath::Sin(i * 12.9898 + Salt) * 43758.5453)); };
+		const double A = Any(1), B = Any(2), Near = Any(3), Go = T * (1500 + 1500 * Near) * K;
+		auto Wrap = [](double V, double Top) { V = FMath::Fmod(V, Top); return V < 0 ? V + Top : V; };
+		const FVector2D P(Wrap(A * (W + 200) + Way.X * Go, W + 200) - 100, Wrap(B * (H + 200) + Way.Y * Go, H + 200) - 100);
+		const FVector2D Long = Way * (30 + 60 * Near) * K, Wide = Side * FMath::Max(1., (1 + 1.3 * Near) * K);
+		const FLinearColor Tint(.72f, .78f, .84f, (bTh ? .06f : .12f) + .12f * (float)Near * (bTh ? .4f : 1.f));
+		FCanvasUVTri One, Two;
+		One.V0_Pos = P; One.V1_Pos = P + Long; One.V2_Pos = P + Long + Wide;
+		Two.V0_Pos = P; Two.V1_Pos = P + Long + Wide; Two.V2_Pos = P + Wide;
+		for (FCanvasUVTri* Tri : {&One, &Two}) { Tri->V0_Color = Tri->V1_Color = Tri->V2_Color = Tint; Tris.Add(*Tri); }
+	}
+	if (Tris.Num())
+	{
+		FCanvasTriangleItem Layer(Tris, GWhiteTexture);
+		Layer.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Layer);
+	}
+}
+
 void AZvAHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -441,6 +476,7 @@ void AZvAHUD::DrawHUD()
 	const AZvAGunship* S = G->Gunship;
 	const AZvAMission* Ms = G->Mission;
 	Ink = S->Sensor == EZvASensor::BlackHot ? FLinearColor(.08f, .1f, .08f) : White;
+	if (S->bInputOn && G->Weather.Now.Rain > .05f) Streaks(G);
 	if (S->bInputOn)
 	{
 		// The lines of an old picture tube

@@ -9,6 +9,8 @@ struct FZvASky
 	float Gusts = 0;    // how much a gust adds, as a share of the wind
 	float Fog = 0;      // 0 clear to 1 blind
 	float Heat = 0;     // how warm the ground is, 0 to 1. Warm ground hides warm bodies
+	float Rain = 0;     // 0 dry to 1 a downpour. It cools everything to the same grey on thermal
+	float Storm = 0;    // how often lightning comes, and how hard the gusts shake the aircraft
 	FVector Blow() const { return FRotator(0, Yaw, 0).Vector() * Wind * M; }
 };
 
@@ -54,9 +56,15 @@ struct FZvAWeather
 	float See(bool bThermal) const { return See(Now, bThermal); }
 
 	int32 Flown = Planned; // the setting in use, which a change in the options does not touch until the next mission
+	float Mud = 0;      // soft ground, 0 to 1. Builds up in rain and dries slowly
+	/** Light from the last lightning, 0 to 1. */
+	float Flash() const;
+	/** How fast anything moves over soft ground compared with dry ground. */
+	float Going() const { return 1 - .28f * Mud; }
+	int32 Bolts = 0;    // flashes so far, so that others can tell a new one
 	int32 Called = 0; // changes announced so far
 private:
 	float GustAt(float Late) const;
-	float Clock = 0, GustFrom = 9, GustFor = 3;
+	float Clock = 0, GustFrom = 9, GustFor = 3, BoltAt = -100, NextBolt = 6;
 	static int32 Dice;
 };

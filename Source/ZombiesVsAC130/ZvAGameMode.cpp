@@ -419,7 +419,8 @@ void AZvAGameMode::Tick(float Dt)
 		bSlowed = Up < 1;
 	}
 	Weather.Tick(Dt, Mission->Phase == EZvAPhase::Title ? 0 : Mission->LiveTime);
-	WorldGen->SetAir(Weather.Now.Fog);
+	WorldGen->SetAir(FMath::Max(Weather.Now.Fog, .16f * Weather.Now.Rain));
+	WorldGen->SetStorm(Weather.Now.Rain, Weather.Flash());
 	Audio->Tick(Dt);
 	TestHooks(Dt);
 }

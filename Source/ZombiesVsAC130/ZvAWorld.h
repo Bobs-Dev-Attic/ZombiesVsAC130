@@ -185,7 +185,10 @@ public:
 	UMaterialInstanceDynamic* Paint(const FLinearColor& Col, float Heat);
 	/** Fog between the aircraft and the ground, 0 clear to 1 blind, on top of the haze each light has. */
 	void SetAir(float Thick);
-	float AirFog = -1, LookFog = .006f;
+	/** Rain dims the light. Lightning fills the whole map with it. */
+	void SetStorm(float Rain, float Flash);
+	FLinearColor LookFogCol = FLinearColor::Gray;
+	float AirFog = -1, LookFog = .006f, LookPower = 1, LookAmb = 1, StormRain = 0, StormFlash = 0;
 	void SetSensorLook(bool bThermal);
 
 	int32 BlocksOpened = 0, PiecesBroken = 0, DebrisHits = 0, Punched = 0, Bounced = 0, Collapses = 0, Toppled = 0, Overloads = 0, Collateral = 0;

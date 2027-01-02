@@ -661,7 +661,7 @@ void AZvARides::Drive(FRide& R, FRide* Ahead, float Dt)
 	// Flat tyres and a dead engine slow it down; nothing short of losing it stops it.
 	const FZvAKit& Kit = R.Kit();
 	const double Pace = Cruise * FMath::Max(.4, 1 - .1 * (Kit.Count(EZvARole::Wheel) - R.Has(EZvARole::Wheel)) - (R.Has(EZvARole::Engine) ? 0 : .4));
-	double Want = Pace;
+	double Want = Pace * (G->WorldGen->Terrain->SurfaceAt(R.P) <= EZvASurf::Grass ? G->Weather.Going() : 1); // dirt roads turn to mud
 	R.HitCd -= Dt;
 	if (Ahead) Want = FMath::Clamp((Ahead->Along - R.Along - Spacing * .72) * 1.1, 0.0, Pace * 1.25);
 	else

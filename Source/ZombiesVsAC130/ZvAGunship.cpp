@@ -589,6 +589,10 @@ void AZvAGunship::PlaceCamera(float Dt)
 	// Warm ground or very thick fog leaves everything nearly the same grey on thermal.
 	const double Flat = (bEarly && bTh ? .72 : 1) * (bTh && !bExternal ? FMath::Lerp(.42, 1.0, (double)AZvAGameMode::Get(this)->Weather.See(true)) : 1);
 	PP.ColorContrast = FVector4(Flat, Flat, Flat, 1);
+	// Wet ground is darker and a little blue. Lightning whites thermal out for a moment.
+	const FZvAWeather& Sky = AZvAGameMode::Get(this)->Weather;
+	if (!bTh && !bTube && !bScope && Sky.Mud > .01f) { const double U = Sky.Mud; PP.ColorGain = FVector4(1 - .24 * U, 1 - .17 * U, 1 - .08 * U, 1); PP.ColorSaturation = FVector4(1.08 - .22 * U, 1.08 - .22 * U, 1.08 - .22 * U, 1); }
+	if (bTh && !bExternal && Sky.Flash() > .01f) { const double U = Sky.Flash(); PP.ColorGain = PP.ColorGain * (1 + 5 * U); PP.ColorGain.W = 1; const double Pale = FMath::Lerp(Flat, .35, U); PP.ColorContrast = FVector4(Pale, Pale, Pale, 1); }
 	if (bScope) { PP.ColorSaturation = FVector4(0, 0, 0, 1); PP.ColorGain = FVector4(.75, 1.9, .70, 1) * (1 + Glare * .9); PP.ColorGain.W = 1; }
 	PP.bOverride_FilmGrainIntensity = true;
 	PP.FilmGrainIntensity = bExternal ? 0.f : bEarly || (bTube && Era == EZvAPlane::AC130E) ? 1.f : bTube ? .8f : bTh ? .45f : .12f;
@@ -612,5 +616,12 @@ void AZvAGunship::Tick(float Dt)
 	Heat = FMath::Max(0.f, Heat - Dt * (SinceShot > .15f ? .24f : .03f));
 	if (bJammedHot && Heat < .35f) bJammedHot = false;
 	ReadInput(Dt);
+	// Storm gusts push the aircraft about, and the sight with it.
+	const FZvAWeather& Sky = AZvAGameMode::Get(this)->Weather;
+	if (Sky.Now.Storm > .05f && !bExternal && bInputOn)
+	{
+		const double T = GetWorld()->GetTimeSeconds(), Push = Sky.Now.Storm * (Sky.IsGusting() ? 5 : 1.6) * M * Dt;
+		Aim += FVector(FMath::PerlinNoise1D(T * .8), FMath::PerlinNoise1D(T * .8 + 70), 0) * Push;
+	}
 	PlaceCamera(Dt);
 }

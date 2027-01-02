@@ -1,4 +1,5 @@
 #include "ZvAFx.h"
+#include "ZvAMission.h"
 #include "ZvAOptions.h"
 #include "ZvAAudio.h"
 #include "ZvAGunship.h"
@@ -396,6 +397,35 @@ void AZvAFx::Flames(const FVector& P, float Size, int32 Count, float Seed)
 	}
 }
 
+void AZvAFx::Strike()
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	const FVector Aim = G->Gunship->Aim;
+	Bolt.Reset();
+	// One in three comes down where the crew can see it, never near people.
+	double Far = Rnd(700, 2600) * M;
+	static const bool bAll = FParse::Param(FCommandLine::Get(), TEXT("ZvAStorm"));
+	if (bAll || FMath::FRand() < .34f) for (int32 Try = 0; Try < 12; ++Try)
+	{
+		FVector P = Aim + FRotator(0, Rnd(0, 360), 0).Vector() * Rnd(45, 150) * M;
+		if (FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y)) > 280 * M || G->Units->NearestFriendly(P) < 50 * M || G->WorldGen->Terrain->WaterAt(P.X, P.Y) > AZvATerrain::NoWater) continue;
+		if (G->WorldGen->Buildings.ContainsByPredicate([&](const AZvAWorld::FBuilding& B) { return FVector::Dist2D(B.Centre, P) < 45 * M; })) continue;
+		P.Z = G->WorldGen->HeightAt(P.X, P.Y);
+		FVector Q = P;
+		Bolt.Add(Q);
+		for (int32 i = 0; i < 11; ++i) Bolt.Add(Q += FVector(Rnd(-1, 1) * 11 * M, Rnd(-1, 1) * 11 * M, Rnd(24, 38) * M));
+		AddFire(P + FVector(0, 0, 20), 1.1f, 14);
+		G->Units->Burn(P, 6 * M);
+		Far = FVector::Dist(P, G->Gunship->GetActorLocation());
+		G->Mission->OnStruck();
+		break;
+	}
+	UE_LOG(LogZvA, Display, TEXT("ZVA_BOLT at %.1f s, %.0f m, %s"), G->Mission->LiveTime, Far / M, Bolt.Num() ? TEXT("in view") : TEXT("far off"));
+	if (!G->Audio) return;
+	const bool bNear = Far < 900 * M;
+	G->Audio->Play(bNear ? TEXT("thunder_near") : TEXT("thunder_far"), bNear ? .9f : .55f, Rnd(.88f, 1.1f), (float)(Far / (340 * M)));
+}
+
 void AZvAFx::TickAir(float Dt)
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
@@ -403,7 +433,7 @@ void AZvAFx::TickAir(float Dt)
 	const FVector Air = G->Weather.Air();
 	const double Speed = Air.Size2D();
 	auto Spot = [&](double R) { FVector P = G->Gunship->Aim + FVector(Rnd(-1, 1), Rnd(-1, 1), 0) * R; P.Z = G->WorldGen->HeightAt(P.X, P.Y); return P; };
-	if (Speed > 4.5 * M && (NextGrit -= Dt) <= 0)
+	if (Speed > 4.5 * M && G->Weather.Mud < .3f && (NextGrit -= Dt) <= 0)
 	{
 		NextGrit = (float)FMath::Clamp(900 / Speed * .25, .09, .5);
 		const FVector P = Spot(75 * M);
@@ -412,6 +442,21 @@ void AZvAFx::TickAir(float Dt)
 			Puff(P + FVector(0, 0, 40), Air * .45 + FVector(0, 0, 30), 12, Rnd(50, 105), Rnd(1.6f, 2.6f), Dirt * .8f, Dirt * .7f, 0, .22f, 0, 0);
 			if (Parts.Num()) { Last().Shape = FVector(1.9, .8, .45); Last().Q = FRotator(0, G->Weather.Now.Yaw, 0).Quaternion(); Last().Spin = FVector::ZeroVector; }
 		}
+	}
+	const FZvAWeather& Sky = G->Weather;
+	if (Sky.Now.Rain > .1f && (NextDrop -= Dt) <= 0)
+	{
+		NextDrop = .05f / Sky.Now.Rain;
+		const FVector P = Spot(45 * M);
+		const double Wet = G->WorldGen->Terrain->WaterAt(P.X, P.Y);
+		Puff(FVector(P.X, P.Y, FMath::Max(P.Z, Wet) + 15), FVector(0, 0, 90), 8, Rnd(26, 44), .28f, FLinearColor(.5f, .55f, .6f), FLinearColor(.32f, .36f, .4f), 0, 0, 2, -300);
+	}
+	if (Sky.Bolts > BoltsSeen) Strike();
+	BoltsSeen = Sky.Bolts;
+	if (const float Lit = Sky.Flash(); Lit > .12f) for (int32 i = 1; i < Bolt.Num(); ++i)
+	{
+		const FVector D = Bolt[i] - Bolt[i - 1];
+		FlameInst.Add(FTransform(FRotationMatrix::MakeFromZ(D).ToQuat(), Bolt[i - 1], FVector(.9 * Lit, .9 * Lit, D.Size() / 100)), FLinearColor(1, 1, 1), 1, 9 * Lit);
 	}
 	if (const float Warm = G->Weather.Now.Heat; Warm > .45f && (NextShimmer -= Dt) <= 0)
 	{
@@ -435,7 +480,7 @@ void AZvAFx::Tick(float Dt)
 	for (int32 i = Fires.Num() - 1; i >= 0; --i)
 	{
 		FFireSpot& F = Fires[i];
-		F.Left -= Dt;
+		F.Left -= Dt * (1 + 2 * Game->Weather.Now.Rain); // rain puts them out sooner
 		if (F.B >= 0 && !Game->WorldGen->IsStanding(F.B, F.I)) { F.B = -1; F.P.Z = Game->WorldGen->HeightAt(F.P.X, F.P.Y) + 20; } // the floor it was on has gone
 		const float Env = FMath::Min3(1.f, (F.Total - F.Left) * 1.2f + .25f, F.Left / 4), Sz = F.Size * FMath::Max(Env, .05f);
 		Flames(F.P, Sz, 5 + FMath::RoundToInt32(F.Size * 5), F.Seed);

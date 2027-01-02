@@ -50,3 +50,7 @@ surf,loop,12,"steady small waves washing on a sandy beach heard from far off, so
 transport_land,shot,7,"large four-engine propeller transport aircraft touching down, tyres chirp, then propellers roar in reverse and slow down, no voices"
 chute_open,shot,2,"large cargo parachute snapping open high overhead, deep cloth crack and flutter, outdoors, no voices, no music"
 crate_land,shot,2,"heavy wooden supply crate thudding onto packed earth, planks creak and straps rattle, outdoors, no voices, no music"
+rain,loop,12,"steady heavy rain drumming on the metal skin of an aircraft, heard from inside, even volume throughout, no thunder, no voices, no music"
+wind_strong,loop,12,"strong wind rushing and moaning around the outside of a large aircraft, slow swells, no rain, no engine, no voices, no music"
+thunder_near,shot,6,"one close lightning strike, a sharp tearing crack then a deep heavy boom that rolls away, no rain, no voices"
+thunder_far,shot,8,"one distant roll of thunder, low and long, rumbling away over flat country, no rain, no voices"

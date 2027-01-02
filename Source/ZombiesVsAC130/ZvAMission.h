@@ -36,6 +36,8 @@ class AZvAMission : public AActor
 public:
 	/** A big shell was fired that the wind will carry well off the mark. */
 	void OnDrifted() { bDrifted = true; }
+	/** Lightning came down in view. */
+	void OnStruck() { bStruck = true; }
 	struct FMarker { FVector P; FString Label; FLinearColor Col; };
 
 	AZvAMission();
@@ -113,7 +115,7 @@ private:
 	void Say(std::initializer_list<const TCHAR*> Ids);
 	void Bark(const TCHAR* Id, float Cooldown);
 	void TickWeather();
-	bool bDrifted = false, bWindTold = false;
+	bool bDrifted = false, bWindTold = false, bStruck = false;
 	bool Quiet() const { return !bTalking && Queue.IsEmpty() && Chatter.IsEmpty(); }
 	// Crew talk, in ZvACrewTalk.cpp
 	struct FRemark { FName Id; double Until; bool bReply = false; }; // a reply goes unsaid if what it answers did

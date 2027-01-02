@@ -1,5 +1,6 @@
 // What the crew say to each other while they work. Mission lines always go first; these fill the quiet.
 #include "ZvAMission.h"
+#include "ZvAAudio.h"
 #include "ZvACombat.h"
 #include "ZvAGameMode.h"
 #include "ZvAGunship.h"
@@ -144,6 +145,12 @@ void AZvAMission::TickWeather()
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	FZvAWeather& Sky = G->Weather;
 	AZvAGunship* S = G->Gunship;
+	if (G->Audio)
+	{
+		if (Sky.Now.Rain > .05f) G->Audio->KeepLoop(TEXT("rain"), .05f + .16f * Sky.Now.Rain, .5f);
+		const float Blow = (float)Sky.Air().Size2D() / M;
+		if (Blow > 5) G->Audio->KeepLoop(TEXT("wind_strong"), FMath::Min(.22f, (Blow - 4) * .018f), .5f);
+	}
 	if (Index == 0) return;
 	if (Sky.Cast.Changes.IsValidIndex(Sky.Called) && LiveTime > Sky.Cast.Changes[Sky.Called].At - 15) Say({Sky.Cast.Changes[Sky.Called++].Call});
 	if (!bWindTold && LiveTime > 34 && Sky.Now.Wind >= 4.5f)
@@ -152,10 +159,13 @@ void AZvAMission::TickWeather()
 	{
 		const bool bTh = S->Sensor != EZvASensor::Day;
 		const float Mine = Sky.See(bTh), Other = Sky.See(!bTh);
-		if (Mine < .6f && Other > Mine + .2f) Call(bTh ? TEXT("WTH_031") : TEXT("WTH_030"), 60);
+		if (Mine < .6f && Other > Mine + .2f) Call(!bTh ? TEXT("WTH_030") : Sky.Now.Rain > Sky.Now.Heat ? TEXT("WTH_050") : TEXT("WTH_031"), 60);
 	}
 	if (Sky.IsGusting() && Sky.Now.Wind * Sky.Now.Gusts > 4) Call(TEXT("WTH_020"), 55, 2);
 	// The fog has thinned enough to go back to the day camera.
 	if (Sky.Cast.From.Fog > .5f && Sky.Now.Fog < .46f) Call(TEXT("WTH_032"), 9999, 6);
+	if (Sky.Flash() > .4f && S->bOld && G->Units->CountZombies() > 6) Call(TEXT("WTH_051"), 50, 3);
+	if (Sky.Mud > .6f && LiveTime > 20) Call(TEXT("WTH_052"), 9999, 8);
+	if (bStruck) { bStruck = false; Call(TEXT("WTH_053"), 60, 4); }
 	if (bDrifted) { bDrifted = false; Call(TEXT("WTH_021"), 50, 3); }
 }
