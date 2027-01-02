@@ -576,7 +576,8 @@ void AZvAGunship::ReadInput(float Dt)
 	else if (!Turn.IsZero())
 	{
 		// Slew the gimbal, then drop the new line of sight onto the ground.
-		const double K = CurrentFov() / 62.0;
+		// The closer the zoom, the slower the sight, but by less than the picture grows: in full step it felt stuck.
+		const double K = CurrentFov() / 62.0 * FMath::Pow((double)FMath::Max(1.f, Magnification()), .55);
 		const FVector O = GetActorLocation();
 		FRotator R = (Aim - O).Rotation();
 		R.Yaw += Turn.X * K;

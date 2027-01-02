@@ -294,7 +294,12 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Fill(0, 0, 800 * K, H, FLinearColor(.01f, .012f, .012f, .70f));
 		Text(TEXT("ZOMBIES VS AC130"), L, H * .07f, 46, White, 0, TEXT("Black"));
 		float Y = H * .155f;
-		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 23.5f * K)
+		// The list is longer than the space for it, so it moves with the choice.
+		constexpr int32 Shown = 17, All = AZvAMission::NumMissions;
+		const int32 Top0 = FMath::Clamp(Ms->Choice - Shown / 2, 0, All - Shown);
+		if (Top0 > 0) Text(FString::Printf(TEXT("%d more above"), Top0), L + 640 * K, Y - 21 * K, 12, FLinearColor(.6f, .64f, .6f), 1, TEXT("Regular"));
+		if (Top0 + Shown < All) Text(FString::Printf(TEXT("%d more below"), All - Shown - Top0), L + 640 * K, Y + (Shown * 23.5f - 2) * K, 12, FLinearColor(.6f, .64f, .6f), 1, TEXT("Regular"));
+		for (int32 i = Top0; i < Top0 + Shown; ++i, Y += 23.5f * K)
 		{
 			const bool bOn = i == Ms->Choice;
 			if (bOn) { Fill(L - 18 * K, Y - 5 * K, 680 * K, 26 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 5 * K, 4 * K, 26 * K, Amber); }
@@ -327,7 +332,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
 		Text(TEXT("UP / DOWN mission    LEFT / RIGHT aircraft    B build a scene    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
-		if (D.Land >= EZvAPlace::London && D.Land != EZvAPlace::Moscow && D.Land != EZvAPlace::Suburb) Text(TEXT("Street layout from OpenStreetMap. Map data \u00A9 OpenStreetMap contributors: openstreetmap.org/copyright"), L, H * .925f, 12, FLinearColor(.75f, .78f, .75f), 0, TEXT("Regular"));
+		if (D.Land == EZvAPlace::London || D.Land == EZvAPlace::Capitol || D.Land == EZvAPlace::Midtown || D.Land == EZvAPlace::Sydney || D.Land == EZvAPlace::Seattle) Text(TEXT("Street layout from OpenStreetMap. Map data \u00A9 OpenStreetMap contributors: openstreetmap.org/copyright"), L, H * .925f, 12, FLinearColor(.75f, .78f, .75f), 0, TEXT("Regular"));
 		return;
 	}
 	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)
@@ -480,14 +485,25 @@ void AZvAHUD::Streaks(const AZvAGameMode* G)
 	}
 }
 
+void AZvAHUD::Loading(const FString& Name, int32 Percent)
+{
+	const float Bar = 520 * K, X = (W - Bar) / 2, Y = H * .5f;
+	Fill(0, 0, W, H, FLinearColor::Black);
+	Text(Name, W / 2, Y - 64 * K, 30, White, .5f, TEXT("Bold"));
+	Fill(X, Y, Bar, 6 * K, FLinearColor(1, 1, 1, .15f));
+	Fill(X, Y, Bar * Percent / 100, 6 * K, Amber);
+	Text(FString::Printf(TEXT("LOADING %d%%"), Percent), W / 2, Y + 22 * K, 17, Amber, .5f, TEXT("Bold"));
+}
+
 void AZvAHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	AZvAGameMode* G = AZvAGameMode::Get(this);
-	if (!Canvas || !G || !G->bReady) return;
+	if (!Canvas || !G) return;
 	W = Canvas->ClipX;
 	H = Canvas->ClipY;
 	K = H / 1080.f;
+	if (!G->bReady) { Loading(G->Going(), G->Loaded()); return; }
 	const AZvAGunship* S = G->Gunship;
 	const AZvAMission* Ms = G->Mission;
 	Ink = S->Sensor == EZvASensor::BlackHot ? FLinearColor(.08f, .1f, .08f) : White;
@@ -546,8 +562,7 @@ void AZvAHUD::DrawHUD()
 	if (!G->Flight) Radio(G);
 	if (G->Flight) Opening(G); else Menus(G);
 	if (G->Flight && G->Flight->bWaiting && !G->IsLeaving()) Text(TEXT("GETTING READY"), W / 2, H * .9f, 15, Amber, .5f, TEXT("Bold"));
-	if (G->IsLeaving() && G->Flight) { Fill(0, 0, W, H, FLinearColor::Black); Text(TEXT("LOADING"), W / 2, H * .9f, 15, Amber, .5f, TEXT("Bold")); }
-	else if (G->IsLeaving()) { Fill(0, 0, W, H, FLinearColor(0, 0, 0, .85f)); Text(TEXT("LOADING"), W / 2, H * .47f, 26, Amber, .5f, TEXT("Bold")); }
+	if (G->IsLeaving()) Loading(G->Going(), 0);
 	if (GetOwningPlayerController()->IsPaused())
 	{
 		Fill(0, 0, W, H, FLinearColor(0, 0, 0, .6f));

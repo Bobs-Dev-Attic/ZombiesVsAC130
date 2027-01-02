@@ -58,6 +58,8 @@ public:
 	void PaintMark(const FVector& P, const FVector& Size, double Yaw, const FLinearColor& Col);
 	/** Middle of the road through the mountain pass. */
 	static double PassX(double Y);
+	/** The line of the Great Wall along its ridge. */
+	static double WallY(double X) { return -40 * M + 26 * M * FMath::Sin(X / (110 * M)); }
 	/** How far outside the delta camp's three walls a spot is; inside it is negative. */
 	static double CampEdge(double X, double Y) { return FMath::Max3(-X, X * .5 + Y * .866, X * .5 - Y * .866) - 32 * M; }
 	/** How far inland a spot on the island is. Negative at sea. */

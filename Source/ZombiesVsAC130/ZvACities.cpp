@@ -4,6 +4,8 @@
 #include "Cities/London.inl"
 #include "Cities/Capitol.inl"
 #include "Cities/Midtown.inl"
+#include "Cities/Sydney.inl"
+#include "Cities/Seattle.inl"
 
 const FZvACity& FZvACity::Now()
 {
@@ -11,7 +13,9 @@ const FZvACity& FZvACity::Now()
 	static const FZvACity London{LondonRoads, LondonBlocks, LondonWater};
 	static const FZvACity Capitol{CapitolRoads, CapitolBlocks, CapitolWater};
 	static const FZvACity Midtown{MidtownRoads, MidtownBlocks, MidtownWater, 1.6};
-	switch (ZvAPlace()) { case EZvAPlace::London: return London; case EZvAPlace::Capitol: return Capitol; case EZvAPlace::Midtown: return Midtown; default: return None; }
+	static const FZvACity Sydney{SydneyRoads, SydneyBlocks, SydneyWater, 1.3};
+	static const FZvACity Seattle{SeattleRoads, SeattleBlocks, SeattleWater, 1.3};
+	switch (ZvAPlace()) { case EZvAPlace::London: return London; case EZvAPlace::Capitol: return Capitol; case EZvAPlace::Midtown: return Midtown; case EZvAPlace::Sydney: return Sydney; case EZvAPlace::Seattle: return Seattle; default: return None; }
 }
 
 double FZvACity::Dock(double X, double Y) const

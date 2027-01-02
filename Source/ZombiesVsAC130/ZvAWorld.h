@@ -95,7 +95,9 @@ public:
 	static constexpr double CellSize = 4 * M;
 
 	AZvAWorld();
-	void Generate();
+	/** Builds the place in Parts steps, so a loading screen can be drawn in between. */
+	static constexpr int32 Parts = 5;
+	void Generate(int32 Part);
 	virtual void Tick(float Dt) override;
 
 	UPROPERTY() TObjectPtr<AZvATerrain> Terrain;
@@ -338,9 +340,24 @@ private:
 	void BuildSuburb();
 	void BuildCapitol();
 	void BuildMidtown();
+	// In ZvALandmarks.cpp
+	void BuildGiza();
+	void BuildGreatWall();
+	void BuildTibet();
+	void BuildSydney();
+	void BuildSeattle();
+	void MakeDebris();
+	/** Decoration that goes when its block does. L and Size are in metres, L from the middle of the block. */
+	void OnBlock(FBuilding& B, FBlock& K, const FVector& L, const FVector& Size, const FLinearColor& Col, const FRotator& Turn = FRotator::ZeroRotator);
 	void PaintPad(const FVector& P, double R);
 public:
-	static FVector LiftAt() { return ZvAPlace() == EZvAPlace::Midtown ? FVector(-26, 0, 0) * M : FVector(68, 22, 0) * M; } // where the helicopters land
+	static FVector LiftAt(); // where the helicopters land
+	static FVector WharfAt() { return FVector(18, -8, 0) * M; }
+	int32 Sphinx = -1, Temple = -1, Opera = -1, Needle = -1, Power = -1;
+	/** Snow hanging over the valley. T runs from 0 to 1 while it comes down. */
+	struct FShelf { FVector Top, To; int32 Building = -1; float T = -1; };
+	TArray<FShelf> Shelves;
+	void LaySnow(int32 I);
 	int32 Capitol = -1;
 	/** In Midtown, towers that will block an avenue if they come down. */
 	struct FBlockade { FVector At; double Wide; TArray<int32> Towers; bool bShut = false; };

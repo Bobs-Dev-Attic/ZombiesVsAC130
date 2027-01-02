@@ -46,6 +46,10 @@ public:
 	float ShownWhite = -1;
 	FZvAWeather Weather;
 	bool bReady = false;
+	/** How much of the loading is done, 0 to 100, going by how long each step took last time. */
+	int32 Loaded() const;
+	/** The name of what is being loaded. */
+	FString Going() const;
 	/** One big shell took out a crowd. Slows time for a moment when fun mode asks for it. */
 	void BigHit();
 	bool IsLeaving() const { return Leaving > 0; }
@@ -56,9 +60,13 @@ public:
 private:
 	int32 StartMission = -1, StartPhase = 0, Leaving = 0;
 	bool bStartFly = false;
+	int32 BootStep = -1; // one frame with nothing but the loading screen comes first
+	double BootAt = 0, StepAt = 0;
 	FString NextOptions;
+	int32 NextMission = -1;
 	double SlowFrom = -100; // real time the last slow motion began
 	bool bSlowed = false;
+	void Begin();
 	void Boot(APlayerController* PC);
 	void TestHooks(float Dt);
 	float ShotEvery = 0, ShotIn = 0, QuitAt = 0, Clock = 0;

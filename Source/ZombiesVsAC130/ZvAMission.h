@@ -16,7 +16,7 @@ struct FZvALine
 
 enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
 
-enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Moscow, School, Capitol, Midtown, Custom, Count }; // Custom: the scene the player built, always last
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Moscow, School, Capitol, Midtown, Giza, Wall, Tibet, Sydney, Seattle, Custom, Count }; // Custom: the scene the player built, always last
 
 /** What the menu, the briefing and the results say about a mission. */
 struct FZvAMissionDef
@@ -200,6 +200,22 @@ private:
 	void TickSchool(float Dt);
 	void TickCapitol(float Dt);
 	void TickMidtown(float Dt);
+	// Five places built round a landmark, in ZvAFarMissions.cpp
+	void StartFar();
+	void TickGiza(float Dt);
+	void TickWall(float Dt);
+	void TickTibet(float Dt);
+	void TickSydney(float Dt);
+	void TickNeedle(float Dt);
+	/** People who set out for goal 1 from about X, Y (metres). */
+	void Bring(const TCHAR* Line, int32 N, double X, double Y, double Spread = 5);
+	bool EndFar(int32 Left, int32 MaxLost, float Health, const TCHAR* Well, const TCHAR* Badly, const TCHAR* Last);
+	class AZvABoat* SendBoat(bool bDead);
+	void HitBoats(const FVector& P, EZvAWeapon W, float Scale);
+	void BotFar(FVector& T, EZvAWeapon& W, bool& bGot, double Near);
+	UPROPERTY() TObjectPtr<class AZvABoat> Silent; // the ferry that does not answer
+	int32 UpTop = 0;                        // people still at the top of the Space Needle
+	float CarIn = 0;
 	// The player's own scene, in ZvAScene.cpp
 	void Fit(int32 For, bool bMenu);
 	/** What the soldiers on the ground call themselves: our own, or whoever still holds the city. */

@@ -1166,6 +1166,32 @@ void AZvAWorld::Furnish()
 		}
 		break;
 	}
+	case EZvAPlace::Giza:
+		Heap({P::Tent, P::Crate, P::Cot, P::Tent, P::Drum}, -8, -14, 14, 20);                     // the camp
+		Heap({P::Stall, P::Cart, P::Jar, P::Crate, P::Stall}, 206, 92, 16, 20);                   // the market at the gate
+		Heap({P::Luggage, P::Bench, P::Barrier}, 74, 44, 12, 14);                                 // the coach park
+		for (int32 j = -4; j <= 9; ++j) Heap({P::Jar, P::Laundry, P::Crate, P::Bag}, 234, j * 26 - 60, 7, 4);
+		break;
+	case EZvAPlace::Wall:
+		Verge({P::Jar, P::Cart, P::Hay, P::Crate, P::Bike, P::Laundry}, -180, 120, 180, 120, 6, 12, .6f);
+		for (int32 k = 0; k < 26; ++k) Put(P::Hay, Own.FRandRange(-260.f, 260.f), Own.FRandRange(184.f, 240.f), 0);
+		for (const double X : {-150., 10., 170.}) Heap({P::Crate, P::Mixer, P::Crate, P::Drum}, X, AZvATerrain::WallY(X * M) / M + 22, 7, 7); // stone and mortar for the gaps
+		break;
+	case EZvAPlace::Tibet:
+		Heap({P::Crate, P::Drum, P::Tent, P::Crate}, 78, 62, 8, 9);
+		Heap({P::Hay, P::Cart, P::Jar, P::Laundry}, -40, 88, 22, 20);
+		Heap({P::Luggage, P::Crate, P::Jar}, 2, -60, 9, 9);
+		break;
+	case EZvAPlace::Sydney:
+	case EZvAPlace::Seattle:
+	{
+		for (const FCityRoad& R : FZvACity::Now().Roads)
+			for (int32 k = 1; k < R.P.Num(); ++k)
+				if (const FVector2D A = R.P[k - 1], B = R.P[k]; FVector2D::Distance(A, B) > 14 && FMath::Max(A.GetAbsMax(), B.GetAbsMax()) < 290) Verge({P::Bench, P::Can, P::Hydrant, P::Bike, P::Bag, P::Luggage, P::Dumpster}, A.X, A.Y, B.X, B.Y, R.W / 2 + 1, 14, .5f);
+		if (ZvAPlace() == EZvAPlace::Sydney) { Heap({P::Luggage, P::Barrier, P::Bench, P::Luggage}, -4, 2, 20, 26); Heap({P::Stall, P::Bench, P::Can}, -128, 184, 14, 14); }
+		else { Heap({P::Tent, P::Cot, P::Crate, P::Luggage}, -40, 26, 11, 16); Heap({P::Stall, P::Bench, P::Can, P::Bag}, 26, 14, 9, 12); }
+		break;
+	}
 	default: break;
 	}
 }
@@ -1191,6 +1217,11 @@ void AZvAGameMode::Tour()
 	static const FView Maple[] = {{TEXT("pass"), FVector(-215, 150, 120), FVector(0, 0, 0)}, {TEXT("relay"), FVector(36, -61, 6), FVector(-20, -66, 2)}, {TEXT("stream"), FVector(-58, 50, 22), FVector(-20, 4, 3)}, {TEXT("walls"), FVector(92, 34, 14), FVector(60, 0, 4)}};
 	static const FView Hill[] = {{TEXT("pass"), FVector(-190, 170, 130), FVector(0, 0, 0)}, {TEXT("relay"), FVector(-120, -20, 14), FVector(0, 0, 16)}, {TEXT("stream"), FVector(90, -60, 26), FVector(0, 0, 14)}, {TEXT("walls"), FVector(130, 40, 18), FVector(180, -45, 6)}};
 	static const FView Park[] = {{TEXT("pass"), FVector(-190, 210, 210), FVector(0, 0, 0)}, {TEXT("relay"), FVector(-60, 30, 30), FVector(40, -10, 10)}, {TEXT("stream"), FVector(90, -52, 10), FVector(220, -60, 16)}, {TEXT("walls"), FVector(-180, -30, 50), FVector(-76, -70, 10)}};
+	static const FView Sand[] = {{TEXT("pass"), FVector(230, 260, 150), FVector(-70, 0, 10)}, {TEXT("relay"), FVector(196, 84, 20), FVector(140, 84, 18)}, {TEXT("stream"), FVector(70, 70, 30), FVector(-30, -120, 25)}, {TEXT("walls"), FVector(150, -150, 60), FVector(-20, -130, 30)}};
+	static const FView Long[] = {{TEXT("pass"), FVector(-210, 210, 130), FVector(0, -20, 10)}, {TEXT("relay"), FVector(-60, 10, 50), FVector(60, -30, 22)}, {TEXT("stream"), FVector(10, 40, 40), FVector(10, -40, 20)}, {TEXT("walls"), FVector(60, 180, 40), FVector(-20, 110, 2)}};
+	static const FView Snowy[] = {{TEXT("pass"), FVector(190, 210, 110), FVector(0, -50, 10)}, {TEXT("relay"), FVector(50, 10, 40), FVector(0, -90, 30)}, {TEXT("stream"), FVector(-90, 40, 50), FVector(-170, -80, 30)}, {TEXT("walls"), FVector(90, 80, 26), FVector(0, -90, 26)}};
+	static const FView Cove[] = {{TEXT("pass"), FVector(150, 110, 90), FVector(0, -60, 12)}, {TEXT("relay"), FVector(70, -10, 26), FVector(6, -70, 16)}, {TEXT("stream"), FVector(-110, -20, 40), FVector(0, -66, 14)}, {TEXT("walls"), FVector(60, -160, 40), FVector(-190, -380, 40)}};
+	static const FView Spire[] = {{TEXT("pass"), FVector(-190, 170, 150), FVector(0, 0, 40)}, {TEXT("relay"), FVector(-60, 40, 20), FVector(0, 0, 50)}, {TEXT("stream"), FVector(40, -30, 95), FVector(0, 0, 86)}, {TEXT("walls"), FVector(60, -90, 24), FVector(6, -40, 4)}};
 	static_assert(UE_ARRAY_COUNT(Maple) == UE_ARRAY_COUNT(Over));
 	static_assert(UE_ARRAY_COUNT(Thames) == UE_ARRAY_COUNT(Over) && UE_ARRAY_COUNT(Moskva) == UE_ARRAY_COUNT(Over));
 	static_assert(UE_ARRAY_COUNT(City) == UE_ARRAY_COUNT(Over) && UE_ARRAY_COUNT(Ford) == UE_ARRAY_COUNT(Over));
@@ -1230,7 +1261,7 @@ void AZvAGameMode::Tour()
 	if (bPass && K >= UE_ARRAY_COUNT(Over)) return;
 	const int32 I = K < Before ? K : Now > Before * 2 + 6 ? FMath::FloorToInt32((Now - Before * 2 - 6) / 2) + Before : -1;
 	if (I < 0 || I >= Count) { static bool bSaid = false; if (I >= Count && !bSaid) { bSaid = true; Say(TEXT("after")); } return; }
-	const FView& V = ZvAPlace() == EZvAPlace::Delta ? Low[I] : ZvAPlace() == EZvAPlace::Island ? Sea[I] : ZvAPlace() == EZvAPlace::AnLoc ? City[I] : ZvAPlace() == EZvAPlace::Panama ? Ford[I] : ZvAPlace() == EZvAPlace::London ? Thames[I] : ZvAPlace() == EZvAPlace::Capitol ? Hill[I] : ZvAPlace() == EZvAPlace::Midtown ? Park[I] : ZvAPlace() == EZvAPlace::Suburb ? Maple[I] : ZvAPlace() == EZvAPlace::Moscow ? Moskva[I] : bPass ? Over[I] : Views[I];
+	const FView& V = ZvAPlace() == EZvAPlace::Delta ? Low[I] : ZvAPlace() == EZvAPlace::Island ? Sea[I] : ZvAPlace() == EZvAPlace::AnLoc ? City[I] : ZvAPlace() == EZvAPlace::Panama ? Ford[I] : ZvAPlace() == EZvAPlace::London ? Thames[I] : ZvAPlace() == EZvAPlace::Giza ? Sand[I] : ZvAPlace() == EZvAPlace::Wall ? Long[I] : ZvAPlace() == EZvAPlace::Tibet ? Snowy[I] : ZvAPlace() == EZvAPlace::Sydney ? Cove[I] : ZvAPlace() == EZvAPlace::Seattle ? Spire[I] : ZvAPlace() == EZvAPlace::Capitol ? Hill[I] : ZvAPlace() == EZvAPlace::Midtown ? Park[I] : ZvAPlace() == EZvAPlace::Suburb ? Maple[I] : ZvAPlace() == EZvAPlace::Moscow ? Moskva[I] : bPass ? Over[I] : Views[I];
 	auto Up = [&](const FVector& P) { return FVector(P.X * M, P.Y * M, WorldGen->HeightAt(P.X * M, P.Y * M) * .5 + P.Z * M); };
 	FVector Eye = Up(V.Eye);
 	Eye.Z = FMath::Max(Eye.Z, WorldGen->HeightAt(Eye.X, Eye.Y) + 4 * M);

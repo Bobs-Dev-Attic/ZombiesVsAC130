@@ -55,7 +55,10 @@ class UZvAAudio : public UObject
 {
 	GENERATED_BODY()
 public:
-	void Init(UWorld* InWorld);
+	/** Reads the recordings a few at a time. Call it until it returns true. */
+	bool Init(UWorld* InWorld);
+	/** How much of Init is done, 0 to 1. */
+	float Read() const { return Jobs.Num() ? (float)JobAt / Jobs.Num() : 0.f; }
 	void Tick(float Dt);
 	void Play(FName Name, float Volume = 1.f, float Pitch = 1.f, float Delay = 0.f);
 	/** Same, but never more often than every Gap seconds: for debris, where hundreds of pieces land at once. */
@@ -74,6 +77,11 @@ public:
 	void Shutdown();
 	TMap<FName, int32> Plays; // how often each sound has been used, for the test log
 private:
+	struct FJob { FName Name; FString Path; FZvAClip Clip; bool bRead = false; };
+	TArray<FJob> Jobs;
+	TArray<FName> Names;
+	int32 JobAt = 0, NumFiles = 0;
+	double ReadFrom = 0;
 	struct FPending { FName Name; float Volume, Pitch, Delay; };
 	UPROPERTY() TArray<FZvAVoice> Voices;
 	UPROPERTY() FZvAVoice Speech;

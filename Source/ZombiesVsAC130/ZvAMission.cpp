@@ -1,4 +1,5 @@
 #include "ZvAMission.h"
+#include "ZvABoat.h"
 #include "ZvAOptions.h"
 #include "ZvAAudio.h"
 #include "ZvACombat.h"
@@ -166,10 +167,10 @@ void AZvAMission::TickTalk(float Dt)
 	static const TMap<FName, FName> Old = {{TEXT("SQD_015"), TEXT("DLT_015")}, {TEXT("CTK_043"), TEXT("DLT_028")}, {TEXT("CTK_062"), TEXT("CTK_060")}};
 	static const TMap<FName, FName> First = {{TEXT("CTK_062"), TEXT("CTK_060")}, {TEXT("CTK_063"), TEXT("LAO_008")}};
 	const FName* Alt = G->Gunship->bOld ? Old.Find(Id) : G->Gunship->Era == EZvAPlane::AC130A ? First.Find(Id) : nullptr;
-	// British and Russian squads have their own voices for what every squad calls in: SQD_014 is LON_114 in London.
+	// Squads from the country itself have their own voices for what every squad calls in: SQD_014 is LON_114 in London.
 	FName Ours = Alt ? *Alt : Id;
 	if (const FString Name = Id.ToString(); Name.StartsWith(TEXT("SQD_01")) || Name.StartsWith(TEXT("SQD_02")))
-		if (const TCHAR* City = ZvAPlace() == EZvAPlace::London ? TEXT("LON_1") : ZvAPlace() == EZvAPlace::Moscow ? TEXT("MOS_1") : nullptr) Ours = *(City + Name.Right(2));
+		if (const TCHAR* City = ZvAPlace() == EZvAPlace::London ? TEXT("LON_1") : ZvAPlace() == EZvAPlace::Moscow ? TEXT("MOS_1") : ZvAPlace() == EZvAPlace::Giza ? TEXT("GIZ_1") : ZvAPlace() == EZvAPlace::Wall ? TEXT("WAL_1") : ZvAPlace() == EZvAPlace::Tibet ? TEXT("TIB_1") : ZvAPlace() == EZvAPlace::Sydney ? TEXT("SYD_1") : nullptr) Ours = *(City + Name.Right(2));
 	const FZvALine* L = Lines.Find(Ours);
 	if (!L) { ++MissingLines; UE_LOG(LogZvA, Error, TEXT("Voice line %s is not in the sheet"), *Id.ToString()); return; }
 	Now = *L;
@@ -389,7 +390,7 @@ void AZvAMission::OnUnitDied(EZvAUnit T, int32 Group, int32 Weapon)
 void AZvAMission::OnImpact(const FVector& P, EZvAWeapon W, float Scale)
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
-	if (Phase == EZvAPhase::Live) G->Rides->Blast(P, W, Scale);
+	if (Phase == EZvAPhase::Live) { G->Rides->Blast(P, W, Scale); if (Boats.Num()) HitBoats(P, W, Scale); }
 	const FZvAWeaponSpec& Sp = ZvASpec(W);
 	if (Phase == EZvAPhase::Live && Sp.Punch != EZvAPunch::Small && (Watch.In <= 0 || W != EZvAWeapon::Gun40))
 	{
@@ -610,6 +611,7 @@ void AZvAMission::Bot(float Dt)
 			else if (F > 16 * M && S->Ammo[1] > 0) W = EZvAWeapon::Gun40;
 			else W = Light;
 		}
+		if (Index >= (int32)EZvAJob::Giza && Index <= (int32)EZvAJob::Seattle) BotFar(T, W, bGot, Near);
 		// Nothing that leaves a hole may land on the runway.
 		if (Index == (int32)EZvAJob::Field && FMath::Abs(T.Y) < 27 * M) W = Light;
 		if (Index == (int32)EZvAJob::AnLoc)
