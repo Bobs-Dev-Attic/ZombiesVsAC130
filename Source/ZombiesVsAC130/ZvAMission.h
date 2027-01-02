@@ -16,7 +16,7 @@ struct FZvALine
 
 enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
 
-enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Count };
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Moscow, Count };
 
 /** What the menu, the briefing and the results say about a mission. */
 struct FZvAMissionDef
@@ -190,6 +190,10 @@ private:
 	double CutY = 0;
 	UPROPERTY() TArray<TObjectPtr<class AZvABoat>> Boats;
 	void TickLondon(float Dt);
+	/** People and the dead cross the same frozen river. Break the ice behind the last of the people, and keep it broken. */
+	void TickMoscow(float Dt);
+	int32 OursSunk = 0, Mended = 0;
+	bool bAcross = false, bSankSome = false, bTrucksOff = false;
 	/** A truck full of the dead. They climb out wherever it stops. */
 	struct FHauler { int32 Id; int32 Way; double Lane; int32 Load; bool bArmour, bDone; };
 	TArray<FHauler> Haulers;

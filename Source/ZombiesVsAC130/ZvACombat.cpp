@@ -101,14 +101,15 @@ void AZvACombat::Detonate(const FVector& P, EZvAWeapon W, int32 Type)
 	const bool bGround = P.Z < FMath::Max(Land->HeightAt(P.X, P.Y), Wl) + 160;
 	// Read the surface before the crater changes it.
 	const EZvASurf Surf = Land->SurfaceAt(P);
+	const bool bIce = Land->IceTop(P.X, P.Y) > AZvATerrain::NoWater;
 	{ FZvATimer T(TEXT("explosion")); G->Fx->Explosion(P, W, Surf, bGround, FMath::Sqrt(Am.Blast)); }
 	{ FZvATimer T(TEXT("damage")); G->WorldGen->Damage(P, W, Am.Block); }
 	{ FZvATimer T(TEXT("vehicles")); G->Rides->BlastHulks(P, S.BlockRadius * FMath::Sqrt(Am.Block), S.BlockDamage * Am.Block, S.Throw * (bLarge ? .55f : bSmall ? .12f : .32f)); }
 	G->Works->Blast(P, S.BlockRadius * FMath::Sqrt(Am.Block), S.BlockDamage * Am.Block, S.Throw * .3f);
-	if (bGround && Am.Crater > 0) { FZvATimer T(TEXT("crater")); Land->Crater(P, W, Am.Crater * S.Size); }
+	if (bGround && (Am.Crater > 0 || bIce)) { FZvATimer T(TEXT("crater")); Land->Crater(P, W, (Am.Crater > 0 ? Am.Crater : 1) * S.Size); }
 	{ FZvATimer T(TEXT("plants")); Land->BlastPlants(P, W); }
 	Shocks.Add({P, W, 0, Am.Blast});
-	if (Am.Fire > 0 && Surf != EZvASurf::Water)
+	if (Am.Fire > 0 && Surf != EZvASurf::Water && !bIce)
 	{
 		const FVector At(P.X, P.Y, Land->HeightAt(P.X, P.Y));
 		if (Surf != EZvASurf::Snow || W == EZvAWeapon::Gun40) G->Fx->AddFire(At, bLarge ? 1.2f : .9f, Am.Fire * FMath::FRandRange(.8f, 1.3f));

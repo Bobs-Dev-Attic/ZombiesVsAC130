@@ -118,6 +118,8 @@ public:
 	bool Pierce(const FHitResult& H, const FVector& Dir);
 	void ShockPass(const FVector& P, double R0, double R1, float Speed);
 	void TerrainChanged(const FVector& P, double Radius);
+	/** Works out again where people can walk, round P. */
+	void Rewet(const FVector& P, double Radius);
 	/** Throws a loose piece. Big ones are physical and crush what they land on. */
 	/** MassKg is for hollow things like a car door; 0 works it out from the size. Those are always physical. */
 	void SpawnDebris(EZvAMat Mat, const FTransform& T, const FVector& Size, const FVector& Vel, const FLinearColor& Col, float MassKg = 0);
@@ -155,6 +157,8 @@ public:
 	/** Tower Bridge, from south to north across X = 0. Its towers go in TowerN and TowerS. */
 	int32 AddTowerBridge(double Reach);
 	int32 TowerN = -1, TowerS = -1;
+	int32 Basil = -1; // the cathedral on Red Square
+	static FVector SquareAt() { return FVector(28, -172, 0) * M; }
 	static FVector QuayAt() { return FVector(74, -64, 0) * M; }
 	/** Where a broken bridge has its first gap, going south to north, or false if it can be crossed. */
 	bool FindGap(int32 B, FVector& Out) const;
@@ -314,6 +318,7 @@ private:
 	void BuildAnLoc();
 	void BuildPanama();
 	void BuildLondon();
+	void BuildMoscow();
 	/** A pitched roof in two slabs over a building two rooms wide. It goes with the rooms under it. */
 	void Gable(int32 B, const FLinearColor& Col);
 	/** Something too solid to break. */

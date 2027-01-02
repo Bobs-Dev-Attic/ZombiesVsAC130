@@ -17,13 +17,13 @@ def fresh(name, cls, factory):
 
 mpc = fresh('MPC_Sensor', u.MaterialParameterCollection, u.MaterialParameterCollectionFactoryNew())
 ps = []
-for n in ('Thermal', 'BlackHot'):
+for n in ('Thermal', 'BlackHot', 'White'):
     p = u.CollectionScalarParameter()
     p.set_editor_property('parameter_name', n)
     p.set_editor_property('default_value', 0.0)
     ps.append(p)
 # Replacing the parameters gives them new ids and breaks every material that uses them, so only do it once.
-if len(mpc.get_editor_property('scalar_parameters')) != 2:
+if len(mpc.get_editor_property('scalar_parameters')) != 3:
     mpc.set_editor_property('scalar_parameters', ps)
     A.save_loaded_asset(mpc)
 
@@ -121,8 +121,11 @@ def world_pos(g):
     return t
 
 F3 = u.CustomMaterialOutputType.CMOT_FLOAT3
+def snowed(g, col, share):
+    """Lying snow on whatever faces up, as much of it as share says."""
+    return custom(g, 'return lerp(Col, float3(.56, .60, .67), saturate(W * Sh) * smoothstep(.55, .85, normalize(N).z));', F3, Col=col, W=g.sensor('White'), Sh=share, N=g.n('VertexNormalWS'))
 g = G('M_Inst', used_with_instanced_static_meshes=True)
-surface(g, custom(g, PATTERN, F3, Col=g.n('PerInstanceCustomData3Vector', data_index=0), Id=g.n('PerInstanceCustomData', data_index=5), WP=world_pos(g), Nrm=g.n('VertexNormalWS')), g.n('PerInstanceCustomData', data_index=3), g.n('PerInstanceCustomData', data_index=4))
+surface(g, snowed(g, custom(g, PATTERN, F3, Col=g.n('PerInstanceCustomData3Vector', data_index=0), Id=g.n('PerInstanceCustomData', data_index=5), WP=world_pos(g), Nrm=g.n('VertexNormalWS')), custom(g, 'return Id < .5 ? 0 : Id > 5.5 ? .5 : .92;', u.CustomMaterialOutputType.CMOT_FLOAT1, Id=g.n('PerInstanceCustomData', data_index=5))), g.n('PerInstanceCustomData', data_index=3), g.n('PerInstanceCustomData', data_index=4))
 g.done()
 
 g = G('M_Param', used_with_skeletal_mesh=True, used_with_instanced_static_meshes=True)
@@ -145,14 +148,17 @@ def vcol(g):
     return vc, pw
 
 g = G('M_Vert')
-_, col = vcol(g)
+vc, col = vcol(g)
+al = g.n('ComponentMask', r=True, g=False, b=False, a=False)
+assert M.connect_material_expressions(vc, 'A', al, '')
+col = snowed(g, col, al) # the alpha says how much snow may lie there
 surface(g, col, g.n('ScalarParameter', parameter_name='Heat', default_value=.12), g.k(0.))
 g.done()
 
 # Props with shades of their own: the vertex colour times the colour of each copy.
 g = G('M_Prop', used_with_instanced_static_meshes=True)
 _, col = vcol(g)
-surface(g, g.op('Multiply', col, g.n('PerInstanceCustomData3Vector', data_index=0)), g.n('PerInstanceCustomData', data_index=3), g.n('PerInstanceCustomData', data_index=4))
+surface(g, snowed(g, g.op('Multiply', col, g.n('PerInstanceCustomData3Vector', data_index=0)), g.k(.75)), g.n('PerInstanceCustomData', data_index=3), g.n('PerInstanceCustomData', data_index=4))
 g.done()
 
 # Water: rolling facets, no textures.

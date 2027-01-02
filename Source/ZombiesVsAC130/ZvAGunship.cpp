@@ -489,7 +489,7 @@ bool AZvAGunship::TryFire()
 	}
 	else if (Weapon == EZvAWeapon::Mini)
 	{
-		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0024f * Heating * (1 + .35f * G->Weather.Now.Heat);
+		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0024f * Heating * (1 + .35f * G->Weather.Now.Heat - .25f * G->Weather.Now.Cold);
 		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
 		if (G->Audio->Has(TEXT("minigun_loop"))) G->Audio->KeepLoop(TEXT("minigun_loop"), .6f, .1f, TEXT("minigun_tail"));
 		else if (Ammo[I] / Per % 3 == 0) G->Sound(TEXT("gun25"), .4f, FMath::FRandRange(1.5f, 1.6f));
@@ -497,7 +497,7 @@ bool AZvAGunship::TryFire()
 	}
 	else if (Weapon == EZvAWeapon::Gun25 || Weapon == EZvAWeapon::Gun20)
 	{
-		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0062f * Heating * (1 + .35f * G->Weather.Now.Heat);
+		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0062f * Heating * (1 + .35f * G->Weather.Now.Heat - .25f * G->Weather.Now.Cold);
 		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
 		if (G->Audio->Has(TEXT("gun25_loop"))) G->Audio->KeepLoop(TEXT("gun25_loop"), .6f, .1f, TEXT("gun25_tail"));
 		else if (Ammo[I] % 2 == 0) G->Sound(TEXT("gun25"), .5f, FMath::FRandRange(.95f, 1.05f));

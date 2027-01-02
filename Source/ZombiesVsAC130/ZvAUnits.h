@@ -54,6 +54,7 @@ public:
 		uint8 Goal = 0;    // which walking route it follows
 		FVector Post = FVector::ZeroVector; // where a soldier has been told to stand
 		bool bPost = false;
+		FVector Trod = FVector::ZeroVector; // where its last mark in the snow ends
 		FLinearColor Skin, Shirt, Pants, Hair;
 		USkeletalMeshComponent* Skel = nullptr;
 		int32 AnimState = -1;
@@ -65,6 +66,7 @@ public:
 	AZvAUnits();
 	/** Gives a civilian an age, a height, a weight and two paces. */
 	static void Live(FUnit& U, FRandomStream& R);
+	int32 Sunk = 0, SunkOurs = 0; // went through the ice: the dead, and our own people
 	void Setup();
 	virtual void Tick(float Dt) override;
 

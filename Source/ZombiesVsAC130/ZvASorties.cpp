@@ -46,6 +46,8 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Stop the trucks. If three get through, the city is lost"), TEXT("Trucks drive round wrecks on the road, but not on the bridge. They unload where they stop. Use the 105 on the road and the 40 on the bridge, which has to be standing at dawn"), TEXT("BRIDGE HELD"), TEXT("The relief column has the bridge"), EZvALook::Moon, EZvAPlace::Panama, EZvAPlane::AC130H},
 		{TEXT("Falling Down"), TEXT("Tower Bridge, London, night, fog"), TEXT("The last boats out of London are loading on the north bank, and the roadway of Tower Bridge is jammed down. Bring everyone across, then drop it before the horde follows."),
 			TEXT("Cover the crossing, then drop the roadway"), TEXT("T changes to thermal, which sees through fog. Wait for the order, then put the 105 on the middle of the span. Both towers must stand"), TEXT("THE BOATS ARE AWAY"), TEXT("Nothing followed them over the river"), EZvALook::Mist, EZvAPlace::London},
+		{TEXT("Thin Ice"), TEXT("Moscow River, midwinter, snow"), TEXT("The last trucks out of Moscow are loading on Red Square. The bridge is down, but the river has frozen hard, and the dead are walking over it behind the survivors."),
+			TEXT("Hold Red Square until the trucks leave"), TEXT("The 40 and the 105 break the ice, and whoever stands on it goes under. Holes freeze over in under a minute. Our people need a way across too"), TEXT("THE TRUCKS ARE AWAY"), TEXT("The river kept the rest"), EZvALook::Overcast, EZvAPlace::Moscow},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
 }
@@ -58,7 +60,7 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f || G->Flight) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals, EKeys::LeftBracket};
 	static_assert(UE_ARRAY_COUNT(Keys) >= NumMissions);
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
@@ -106,6 +108,7 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::AnLoc: return FVector(0, 15, 0) * M;
 	case EZvAJob::Pacora: return FVector(0, 0, 0);
 	case EZvAJob::London: return FVector(5, 0, 0) * M;
+	case EZvAJob::Moscow: return FVector(20, -35, 0) * M;
 	default: return FVector::ZeroVector;
 	}
 }
@@ -116,7 +119,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f, 2.1f, 2.1f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f, 2.1f, 2.1f, 2.1f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1, 1};
 	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
@@ -643,6 +646,30 @@ void AZvAMission::StartSortie()
 		Say({TEXT("LON_002"), TEXT("LON_003"), TEXT("LON_004"), TEXT("LON_005")});
 		break;
 	}
+	case EZvAJob::Moscow:
+	{
+		const FVector Square = AZvAWorld::SquareAt();
+		Sites.Add({TEXT("RED SQUARE"), Square, 100, -1, 1, 10 * M});
+		World->SetGoal(1, Square, 9 * M);
+		World->SetGoal(2, FVector(30, -58, 0) * M, 6 * M);
+		U->TurnGoal = 1;
+		Orbit = FVector(20, -35, 0) * M;
+		OursSunk = Mended = Pushes = 0;
+		bAcross = bSankSome = bTrucksOff = false;
+		// Hammer has the near bank. The guard on the square has sandbags and two guns.
+		AddSquad(TEXT("HAMMER"), FVector(28, -52, 0) * M, FVector(28, -56, 0) * M, 2, 10);
+		for (int32 s = -1; s <= 1; s += 2) Wk->Line(EZvAWork::Bags, FVector(28 + s * 8, -49, 0) * M, FVector(28 + s * 22, -49, 0) * M);
+		Guard(Square, 11 * M, 8);
+		Wk->AddNest(FVector(2, -134, 0) * M, 75);
+		Wk->AddNest(FVector(58, -134, 0) * M, 105);
+		// The trucks wait nose to tail along the shops.
+		Rd->StartConvoy({Spot(60, -130), Spot(60, -430)}, {EZvARide::ArmyTruck, EZvARide::ArmyTruck, EZvARide::ArmyTruck, EZvARide::ArmyTruck}, 100 * M);
+		Rd->StopAt = 109 * M;
+		CivTotal = 0;
+		if (G->Weather.Now.Cold > .5f) Say({TEXT("MOS_001")});
+		Say({TEXT("MOS_002"), TEXT("MOS_003"), TEXT("MOS_004"), TEXT("MOS_005")});
+		break;
+	}
 	default: break;
 	}
 	G->Gunship->SetOrbit(Orbit, true);
@@ -703,6 +730,7 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::AnLoc: TickAnLoc(Dt); break;
 	case EZvAJob::Pacora: TickPacora(Dt); break;
 	case EZvAJob::London: TickLondon(Dt); break;
+	case EZvAJob::Moscow: TickMoscow(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -1742,5 +1770,79 @@ void AZvAMission::TickLondon(float Dt)
 		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), (Quay.Hp + Worst) / 2);
 		Go(EZvAPhase::Debrief);
 		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("LON_090") : TEXT("LON_091"), TEXT("LON_092")});
+	}
+}
+
+void AZvAMission::TickMoscow(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvAWorld* World = G->WorldGen;
+	AZvARides* Rd = G->Rides;
+	AZvATerrain* Land = World->Terrain;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	constexpr int32 MaxLost = 20;
+	constexpr double NearBank = -24 * M;
+	auto Walkers = [&](int32 N, double X, double Y) { const FVector C = World->FindOpen(FVector(X, Y, 0) * M, 0, 6 * M); for (int32 i = 0; i < N; ++i) if (U->Spawn(EZvAUnit::Civilian, World->FindOpen(C, 0, 5 * M), 11, false, 1)) ++CivTotal; };
+	const FEvent Events[] = {
+		// Out of the streets on the south side, and along the river itself from both ends, where nothing but the ice can stop them.
+		{1,   [&] { Walkers(10, 30, 76); Wave(Z, 12, -60, 140, 14, 1); Wave(Z, 10, 100, 120, 12, 1); }},
+		{10,  [&] { Wave(Z, 12, -205, 18, 10, 1); Wave(Rn, 6, -70, 84, 10, 1); }},
+		{24,  [&] { Say({TEXT("MOS_010")}); Walkers(10, 46, 86); Wave(Z, 14, 24, 160, 16, 1); Wave(Z, 12, 215, 22, 10, 1); }},
+		{40,  [&] { Wave(Z, 16, -140, 100, 16, 1); Wave(Br, 1, 64, 180, 6, 1); Wave(Rn, 9, 130, 20, 10, 1); }},
+		{52,  [&] { Walkers(10, 12, 88); Wave(Z, 16, 135, 110, 16, 1); Wave(Z, 12, -200, 20, 12, 1); }},
+		{70,  [&] { Say({TEXT("MOS_011")}); Walkers(10, 30, 86); Wave(Z, 16, -30, 190, 18, 1); Wave(Z, 14, 210, 20, 12, 1); }},
+		{86,  [&] { Wave(Z, 20, 150, 105, 18, 1); Wave(Br, 2, -80, 150, 8, 1); }},
+		{100, [&] { Wave(Z, 22, -100, 105, 18, 1); Wave(Rn, 11, 70, 88, 12, 1); Wave(Z, 16, 150, 22, 14, 1); }},
+		{114, [&] { Say({TEXT("MOS_015")}); Wave(Z, 44, 10, 135, 34, 1); Wave(Br, 2, 0, 150, 10, 1); }},
+		{128, [&] { Wave(Z, 24, -130, 20, 16, 1); Wave(Z, 24, 150, 20, 16, 1); }},
+		{142, [&] { Wave(Rn, 14, -40, 88, 14, 1); Wave(Z, 26, 30, 130, 24, 1); }},
+		{158, [&] { Say({TEXT("MOS_020")}); Wave(Z, 28, -80, 105, 22, 1); Wave(Br, 3, 50, 120, 10, 1); }},
+		{172, [&] { Wave(Z, 26, 120, 105, 20, 1); Wave(Rn, 14, -110, 20, 14, 1); }},
+	};
+	Run(Events);
+
+	int32 South = 0, Ours = 0, Over = 0;
+	for (const AZvAUnits::FUnit& X : U->Units)
+	{
+		if (X.Type == EZvAUnit::Civilian) { ++Ours; South += X.P.Y > NearBank; }
+		Over += X.IsZombie() && X.P.Y < NearBank;
+	}
+	if (LiveTime > 73 && !bAcross && South == 0) { bAcross = true; Say({TEXT("MOS_012")}); UE_LOG(LogZvA, Display, TEXT("ZVA_ICE everyone over at %.0f s"), LiveTime); }
+	if (U->Sunk >= 8 && !bSankSome) { bSankSome = true; Say({TEXT("MOS_013")}); }
+	if (Land->IceMended > 5 && !Mended) { Mended = 1; Say({TEXT("MOS_014")}); }
+	if (U->SunkOurs > OursSunk) { OursSunk = U->SunkOurs; Bark(TEXT("MOS_030"), 25); }
+	if (Over > 9) Bark(TEXT("MOS_031"), 35);
+
+	FSite& Square = Sites[0];
+	const int32 Dead = Casualties();
+	if (!bTrucksOff && LiveTime > 208 && (Ours == 0 || LiveTime > 226))
+	{
+		bTrucksOff = true;
+		SpanAt = LiveTime;
+		Rd->StopAt = 1e12;
+		Say({TEXT("MOS_021")});
+	}
+	const FString Doing = bTrucksOff ? FString(TEXT("TRUCKS ARE ROLLING")) : !bAcross ? FString(TEXT("LEAVE OUR PEOPLE A WAY OVER")) : FString::Printf(TEXT("BREAK THE ICE: %d s"), FMath::Max(0, FMath::CeilToInt32(208 - LiveTime)));
+	Progress = FString::Printf(TEXT("%s   SAFE %d/%d   LOST %d/%d   UNDER THE ICE %d   SQUARE %.0f%%"), *Doing, U->CiviliansSaved, FMath::Max(CivTotal, 40), Dead, MaxLost, U->Sunk, Square.Hp);
+	Markers.Add({Square.P + FVector(0, 0, World->HeightAt(Square.P.X, Square.P.Y) + 300), FString::Printf(TEXT("RED SQUARE %.0f%%"), Square.Hp), Square.Hp < 40 ? Red : Green});
+	if (!bAcross)
+	{
+		// Where the people are on the ice, so that nobody shells it by mistake.
+		FVector Sum = FVector::ZeroVector;
+		for (const AZvAUnits::FUnit& X : U->Units) if (X.Type == EZvAUnit::Civilian && X.P.Y > NearBank) Sum += X.P;
+		if (South) Markers.Add({Sum / South + FVector(0, 0, 350), TEXT("OUR PEOPLE"), Blue});
+	}
+	Results = {{TEXT("People on the trucks"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("Dead under the ice"), FString::FromInt(U->Sunk)}, {TEXT("Our people lost in the river"), FString::FromInt(U->SunkOurs)}, {TEXT("Red Square"), FString::Printf(TEXT("%.0f%%"), Square.Hp)}};
+	if (Square.Hp <= 0) Fail(TEXT("Red Square was overrun"));
+	if (Rd->Lost >= 3) Fail(TEXT("The trucks were lost"));
+	if (Dead >= MaxLost) Fail(TEXT("Too many people were lost"));
+	if (FailReason.IsEmpty() && bTrucksOff && LiveTime > SpanAt + 9)
+	{
+		U->CiviliansLost += Ours;
+		UE_LOG(LogZvA, Display, TEXT("ZVA_ICE opened %d, frozen over %d, dead under %d, ours under %d"), Land->IceOpened, Land->IceMended, U->Sunk, U->SunkOurs);
+		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), Square.Hp);
+		Go(EZvAPhase::Debrief);
+		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("MOS_090") : TEXT("MOS_091"), TEXT("MOS_092")});
 	}
 }

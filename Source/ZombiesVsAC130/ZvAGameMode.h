@@ -42,6 +42,7 @@ public:
 	UPROPERTY() TObjectPtr<AZvAMission> Mission;
 	UPROPERTY() TObjectPtr<UZvAAudio> Audio;
 	UPROPERTY() TObjectPtr<AZvAFlight> Flight; // only while the opening flight plays
+	float ShownWhite = -1;
 	FZvAWeather Weather;
 	bool bReady = false;
 	/** One big shell took out a crowd. Slows time for a moment when fun mode asks for it. */

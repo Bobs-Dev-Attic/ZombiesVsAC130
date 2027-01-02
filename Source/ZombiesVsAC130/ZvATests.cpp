@@ -56,6 +56,27 @@ bool FZvAWindAndSight::RunTest(const FString&)
 	TestTrue(TEXT("the thickest fog dulls both"), FZvAWeather::See(Blind, true) < .5f && FZvAWeather::See(Blind, false) < .5f);
 	const FZvASky Wet{3, 0, 0, 0, 0, 1, 0};
 	TestTrue(TEXT("day is the answer to rain"), FZvAWeather::See(Wet, false) > FZvAWeather::See(Wet, true) + .2f);
+	FZvASky Snowy, Frost;
+	Snowy.Snow = 1; Frost.Cold = 1;
+	TestTrue(TEXT("thermal is the answer to snow"), FZvAWeather::See(Snowy, true) > FZvAWeather::See(Snowy, false) + .2f);
+	TestTrue(TEXT("frost hides nothing"), FZvAWeather::See(Frost, true) == 1 && FZvAWeather::See(Frost, false) == 1);
+	FZvAWeather Lying;
+	TestTrue(TEXT("no snow on the ground at first"), Lying.Trudge() == 1);
+	Lying.Cast.From = Snowy;
+	for (int32 n = 0; n < 900; ++n) Lying.Tick(.1f, n * .1f);
+	TestTrue(TEXT("snow settles and slows walkers"), Lying.White > .95f && Lying.Trudge() < .85f);
+	Lying.Cast.From = FZvASky();
+	for (int32 n = 0; n < 2500; ++n) Lying.Tick(.1f, n * .1f);
+	TestTrue(TEXT("and thaws once it stops"), Lying.White < .05f);
+	bool bTropicSnow = false, bFrozen = true;
+	for (int32 s = 1; s < 200; ++s)
+	{
+		for (const EZvAJob J : {EZvAJob::Delta, EZvAJob::Pass, EZvAJob::Field, EZvAJob::AnLoc, EZvAJob::Pacora}) { const auto F = FZvAWeather::Roll((int32)J, s); bTropicSnow |= F.From.Snow > 0 || (F.Changes.Num() && F.Changes[0].To.Snow > 0); }
+		const auto F = FZvAWeather::Roll((int32)EZvAJob::Moscow, s);
+		bFrozen &= F.From.Cold == 1 && F.From.Rain == 0 && (F.Changes.IsEmpty() || F.Changes[0].To.Cold == 1);
+	}
+	TestFalse(TEXT("no snow in the tropics"), bTropicSnow);
+	TestTrue(TEXT("the river at Moscow always stays frozen"), bFrozen);
 	FZvAWeather Gale;
 	Gale.Cast.From = FZvASky{7, 0, .8f, 0, 0, 1, 1};
 	float Top = 0;
@@ -204,7 +225,7 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 455);
+	TestEqual(TEXT("line count"), L.Num(), 478);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());

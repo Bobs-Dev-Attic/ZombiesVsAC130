@@ -22,6 +22,7 @@ const FZvAWeather::FForecast& FZvAWeather::Plan(int32 I)
 		/* An Loc      */ {{3, 130, .4f, .08f, .4f}, {}},
 		/* Pacora      */ {{2.5f, 290, .3f, .25f, .2f}, {}},
 		/* London      */ {{2, 75, .3f, .68f, 0}, {{125, {7, 75, .8f, .42f, 0}, TEXT("WTH_002")}}},
+		/* Moscow      */ {{3, 60, .4f, .06f, 0, 0, 0, 0, .35f, 1}, {{78, {6, 70, .7f, .08f, 0, 0, 0, 0, .85f, 1}, TEXT("WTH_070")}}},
 	};
 	static_assert(UE_ARRAY_COUNT(P) == AZvAMission::NumMissions);
 	return P[FMath::Clamp(I, 0, AZvAMission::NumMissions - 1)];
@@ -45,6 +46,8 @@ FZvAWeather::FForecast FZvAWeather::Roll(int32 I, int32 Seed)
 		if (S.Wind < 5 && R.FRand() < .45f) S.Fog = R.FRandRange(.15f, D.Plane == EZvAPlane::Pick ? .7f : .32f); // older cameras cannot see through thick fog
 		else if (R.FRand() < .5f) S.Heat = R.FRandRange(.1f, bDark ? .4f : D.Land == EZvAPlace::London ? .3f : bTropics || D.Look == EZvALook::Noon ? .9f : .5f);
 		if (S.Fog < .2f && R.FRand() < .35f) { S.Rain = R.FRandRange(.4f, 1.f); S.Heat = 0; if (S.Rain > .7f && R.FRand() < .6f) { S.Storm = 1; S.Wind = FMath::Max(S.Wind, 5.f); S.Gusts = FMath::Max(S.Gusts, .6f); } }
+		if ((I == (int32)EZvAJob::Crash || D.Land == EZvAPlace::Moscow) && S.Rain > 0) { S.Snow = S.Rain; S.Cold = 1; S.Rain = S.Storm = 0; }
+		if (D.Land == EZvAPlace::Moscow) { S.Cold = 1; S.Heat = 0; } // the river has to be frozen
 		// Not with thick fog, and not for the old gunship, which has enough to do in the dark.
 		if (S.Fog < .2f && D.Plane != EZvAPlane::AC47 && R.FRand() < .35f) S.Cloud = R.FRandRange(.4f, 1.f);
 		return S;
@@ -55,7 +58,7 @@ FZvAWeather::FForecast FZvAWeather::Roll(int32 I, int32 Seed)
 	{
 		FZvASky To = Any(11);
 		To.Yaw = F.From.Yaw + R.FRandRange(-50.f, 50.f);
-		const TCHAR* Call = To.Storm > F.From.Storm ? TEXT("WTH_041") : To.Rain > F.From.Rain + .3f ? TEXT("WTH_040") : F.From.Rain > To.Rain + .3f ? TEXT("WTH_042") : To.Cloud > F.From.Cloud + .3f ? TEXT("WTH_005") : To.Fog > F.From.Fog + .2f ? TEXT("WTH_003") : F.From.Fog > To.Fog + .2f ? TEXT("WTH_002") : F.From.Cloud > To.Cloud + .3f ? TEXT("WTH_006") : To.Wind > F.From.Wind + 2 ? TEXT("WTH_001") : F.From.Wind > To.Wind + 2 ? TEXT("WTH_004") : nullptr;
+		const TCHAR* Call = To.Snow > F.From.Snow + .3f ? TEXT("WTH_070") : F.From.Snow > To.Snow + .3f ? TEXT("WTH_071") : To.Storm > F.From.Storm ? TEXT("WTH_041") : To.Rain > F.From.Rain + .3f ? TEXT("WTH_040") : F.From.Rain > To.Rain + .3f ? TEXT("WTH_042") : To.Cloud > F.From.Cloud + .3f ? TEXT("WTH_005") : To.Fog > F.From.Fog + .2f ? TEXT("WTH_003") : F.From.Fog > To.Fog + .2f ? TEXT("WTH_002") : F.From.Cloud > To.Cloud + .3f ? TEXT("WTH_006") : To.Wind > F.From.Wind + 2 ? TEXT("WTH_001") : F.From.Wind > To.Wind + 2 ? TEXT("WTH_004") : nullptr;
 		if (Call) F.Changes.Add({(float)R.FRandRange(60.f, 120.f), To, Call});
 	}
 	return F;
@@ -78,7 +81,7 @@ float FZvAWeather::ComputerHelp(EZvAPlane P) { return P == EZvAPlane::Pick ? 1.f
 
 float FZvAWeather::See(const FZvASky& S, bool bThermal)
 {
-	return FMath::Clamp(bThermal ? 1 - .8f * FMath::Max(0.f, (S.Fog - .6f) / .4f) - .75f * S.Heat - .5f * S.Rain : 1 - .95f * S.Fog - .1f * S.Heat - .22f * S.Rain, .1f, 1.f);
+	return FMath::Clamp(bThermal ? 1 - .8f * FMath::Max(0.f, (S.Fog - .6f) / .4f) - .75f * S.Heat - .5f * S.Rain - .08f * S.Snow : 1 - .95f * S.Fog - .1f * S.Heat - .22f * S.Rain - .36f * S.Snow, .1f, 1.f);
 }
 
 FString FZvAWeather::Words(const FZvASky& S)
@@ -87,6 +90,8 @@ FString FZvAWeather::Words(const FZvASky& S)
 	FString T = S.Wind < 2 ? FString(TEXT("calm")) : FString::Printf(TEXT("%s wind from the %s, %.0f m/s"), S.Wind < 4.5f ? TEXT("light") : S.Wind < 7.5f ? TEXT("fresh") : TEXT("strong"), From[FMath::RoundToInt32(ZvAHeading(S.Yaw + 180) / 45.f) % 8], S.Wind);
 	if (S.Fog > .5f) T += TEXT(", thick fog"); else if (S.Fog > .2f) T += TEXT(", fog"); else if (S.Fog > .07f) T += TEXT(", haze");
 	if (S.Storm > .3f) T += TEXT(", thunderstorm"); else if (S.Rain > .6f) T += TEXT(", heavy rain"); else if (S.Rain > .15f) T += TEXT(", rain");
+	if (S.Snow > .6f) T += TEXT(", heavy snow"); else if (S.Snow > .15f) T += TEXT(", snow");
+	if (S.Cold > .5f) T += TEXT(", hard frost");
 	if (S.Cloud > .25f) T += TEXT(", low cloud");
 	if (S.Heat > .55f) T += TEXT(", hot ground"); else if (S.Heat > .25f) T += TEXT(", warm ground");
 	return T;
@@ -116,6 +121,7 @@ void FZvAWeather::Load(int32 Mission)
 	NextBolt = FMath::FRandRange(4.f, 12.f);
 	Bolts = 0;
 	Mud = Cast.From.Rain;
+	White = Cast.From.Snow > 0 || Cast.From.Cold > .5f;
 }
 
 void FZvAWeather::Begin(int32 Mission, EZvAPlane Plane)
@@ -186,10 +192,11 @@ void FZvAWeather::Tick(float Dt, float Live)
 		const float A = FMath::SmoothStep(0.f, 1.f, (Live - C.At) / 20);
 		if (A <= 0) break;
 		const float Turn = FMath::FindDeltaAngleDegrees(Now.Yaw, C.To.Yaw);
-		Now = {FMath::Lerp(Now.Wind, C.To.Wind, A), Now.Yaw + Turn * A, FMath::Lerp(Now.Gusts, C.To.Gusts, A), FMath::Lerp(Now.Fog, C.To.Fog, A), FMath::Lerp(Now.Heat, C.To.Heat, A), FMath::Lerp(Now.Rain, C.To.Rain, A), FMath::Lerp(Now.Storm, C.To.Storm, A), FMath::Lerp(Now.Cloud, C.To.Cloud, A)};
+		Now = {FMath::Lerp(Now.Wind, C.To.Wind, A), Now.Yaw + Turn * A, FMath::Lerp(Now.Gusts, C.To.Gusts, A), FMath::Lerp(Now.Fog, C.To.Fog, A), FMath::Lerp(Now.Heat, C.To.Heat, A), FMath::Lerp(Now.Rain, C.To.Rain, A), FMath::Lerp(Now.Storm, C.To.Storm, A), FMath::Lerp(Now.Cloud, C.To.Cloud, A), FMath::Lerp(Now.Snow, C.To.Snow, A), FMath::Lerp(Now.Cold, C.To.Cold, A)};
 	}
 	Blown += FVector2D(Now.Blow()) * Dt;
 	Mud = FMath::FInterpConstantTo(Mud, Now.Rain, Dt, Now.Rain > Mud ? 1 / 35.f : 1 / 150.f);
+	White = FMath::FInterpConstantTo(White, Now.Snow > .05f || Now.Cold > .5f ? 1.f : 0.f, Dt, Now.Snow > .05f ? Now.Snow / 60 : Now.Cold > .5f ? 0.f : 1 / 200.f);
 	if (Now.Storm > .3f && Clock > NextBolt)
 	{
 		NextBolt = Clock + FMath::FRandRange(6.f, 15.f) / Now.Storm;

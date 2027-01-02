@@ -359,7 +359,7 @@ void AZvAWorld::Gable(int32 Id, const FLinearColor& Col)
 		const double Side = (bLong ? K.Cell.Y : K.Cell.X) ? -1 : 1; // which way is up
 		const FQuat Q = bLong ? FRotationMatrix::MakeFromXY(FVector::XAxisVector, FVector(0, Side * C, Si)).ToQuat() : FRotationMatrix::MakeFromXY(FVector(Side * C, 0, Si), FVector::YAxisVector).ToQuat();
 		const FVector Out = (bLong ? FVector(0, -Side, 0) : FVector(-Side, 0, 0)) * 28 + FVector(0, 0, K.Size.Z / 2 + 108);
-		K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot * Q, K.P + B.Rot.RotateVector(Out), bLong ? FVector(4.5, 5.1, .22) : FVector(5.1, 4.5, .22)), Col * Rng.FRandRange(.88f, 1.1f), .17f));
+		K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot * Q, K.P + B.Rot.RotateVector(Out), bLong ? FVector(4.5, 5.1, .22) : FVector(5.1, 4.5, .22)), (Terrain->HasIce() ? FLinearColor(.58f, .62f, .69f) : Col) * Rng.FRandRange(.88f, 1.1f), .17f));
 	}
 }
 
@@ -646,6 +646,131 @@ void AZvAWorld::BuildLondon()
 	for (const FLane& L : Lanes) Lamps(At(L.X0, L.Y0), At(L.X1, L.Y1), L.W * .5 * M);
 }
 
+/** Moscow in winter: the Kremlin on its hill, St Basil's and Red Square, and a frozen river with a fallen bridge in it. */
+void AZvAWorld::BuildMoscow()
+{
+	auto At = [](double X, double Y) { return FVector2D(X, Y) * M; };
+	const FLinearColor Brick(.33f, .085f, .06f), White(.55f, .55f, .52f), Gold(.62f, .40f, .07f), Copper(.10f, .25f, .17f), Slush(.20f, .21f, .225f);
+	const FLinearColor Walls[] = {{.50f, .39f, .20f}, {.47f, .44f, .36f}, {.30f, .38f, .31f}, {.45f, .27f, .19f}, {.34f, .34f, .33f}};
+	Fields[0].P = SquareAt();
+	auto Road = [&](double X0, double Y0, double X1, double Y1, double W) { Terrain->Pave(At(X0, Y0), At(X1, Y1), W * M, 5.5 * M, Slush); };
+	struct FLane { double X0, Y0, X1, Y1, W; };
+	const FLane Lanes[] = {{-240, -62, 240, -62, 10}, {-240, 92, 240, 92, 10}, {110, 92, 110, 430, 11}, {28, 92, 28, 430, 11}, {-240, 172, 240, 172, 9}, {-240, 254, 240, 254, 9}, {60, -245, 60, -430, 11}, {6, -62, 6, -126, 9}, {54, -62, 54, -126, 9}, {110, -62, 110, -400, 9}};
+	for (const FLane& L : Lanes) Road(L.X0, L.Y0, L.X1, L.Y1, L.W);
+	Terrain->Pave(At(28, -126), At(28, -245), 72 * M, 5.5 * M, Slush * .95f); // Red Square
+
+	// A dome like an onion, in rings of crossed slabs, on top of one room. It comes down with the room.
+	auto Spire = [&](int32 Id, int32 X, int32 Y, double R, const FLinearColor& A, const FLinearColor& B, double Drum, bool bOnion = true)
+	{
+		FBuilding& H = Buildings[Id];
+		FBlock* K = nullptr;
+		for (FBlock& T : H.Blocks) if (T.Cell.X == X && T.Cell.Y == Y && (!K || T.Cell.Z > K->Cell.Z)) K = &T;
+		if (!K) return;
+		double Z = K->Size.Z / 2;
+		auto Ring = [&](double W, double Tall, const FLinearColor& C)
+		{
+			for (int32 k = 0; k < 2; ++k) K->Trim.Add(AddInst(TrimIsm, FTransform(H.Rot * FRotator(0, k * 45, 0).Quaternion(), K->P + FVector(0, 0, Z + Tall / 2), FVector(W, W, Tall) / 100), C, .16f));
+			Z += Tall;
+		};
+		if (Drum > 0) Ring(R * 1.15, Drum, White);
+		if (bOnion) { int32 n = 0; for (const double W : {1.45, 1.8, 1.85, 1.6, 1.15, .6, .25}) Ring(R * W, R * (n < 5 ? .36 : .55), n & 1 ? B : A), ++n; }
+		else { int32 n = 0; for (const double W : {1.7, 1.4, 1.1, .8, .5, .25}) Ring(R * W, R * .7, n & 1 ? B : A), ++n; }
+		K->Trim.Add(AddInst(TrimIsm, FTransform(H.Rot, K->P + FVector(0, 0, Z + 60), FVector(.14, .14, 1.6)), Gold, .16f));
+		K->Trim.Add(AddInst(TrimIsm, FTransform(H.Rot, K->P + FVector(0, 0, Z + 100), FVector(.14, .9, .14)), Gold, .16f));
+	};
+
+	// St Basil's: a tall tent roof in the middle and eight towers round it, no two alike
+	static const int32 Tall[5][5] = {{3, 1, 4, 1, 3}, {1, 2, 2, 2, 1}, {4, 2, 6, 2, 4}, {1, 2, 2, 2, 1}, {3, 1, 4, 1, 3}};
+	Basil = AddShape(At(30, -112), 0, FIntVector(5, 5, 6), Brick * 1.15f, EZvAMat::Brick, [](int32 x, int32 y, int32 z) { return z < Tall[x][y]; }, .35f);
+	Spire(Basil, 2, 2, 210, Brick * 1.3f, White, 0, false);
+	const FLinearColor Domes[][2] = {{{.05f, .24f, .10f}, {.60f, .46f, .10f}}, {{.06f, .14f, .42f}, White}, {{.48f, .07f, .05f}, {.08f, .28f, .14f}}, {{.60f, .44f, .08f}, {.06f, .20f, .32f}}, {{.10f, .34f, .36f}, {.52f, .12f, .06f}}, {White, {.50f, .08f, .06f}}, {{.07f, .28f, .12f}, {.50f, .09f, .06f}}, {{.10f, .18f, .46f}, {.60f, .46f, .10f}}};
+	int32 d = 0;
+	for (int32 x = 0; x < 5; x += 2) for (int32 y = 0; y < 5; y += 2) if (x != 2 || y != 2) { Spire(Basil, x, y, (x == 2 || y == 2) ? 165 : 135, Domes[d][0], Domes[d][1], 90); ++d; }
+
+	// The Kremlin wall in lengths, a tower at each join, and a breach on the river side
+	auto Turret = [&](double X, double Y, int32 H)
+	{
+		const int32 Id = AddShape(At(X, Y), 0, FIntVector(3, 3, H), Brick, EZvAMat::Brick, [H](int32 x, int32 y, int32 z) { return z < H - 2 || (x == 1 && y == 1); }, .2f);
+		Spire(Id, 1, 1, 185, Copper, Copper * .8f, 0, false);
+	};
+	auto Wall = [&](double X, double Y, bool bEast, int32 N, int32 Gap) { AddShape(At(X, Y), 0, bEast ? FIntVector(1, N, 2) : FIntVector(N, 1, 2), Brick * .95f, EZvAMat::Brick, [=](int32 x, int32 y, int32 z) { const int32 n = bEast ? y : x; return Gap < 0 || n < Gap || n > Gap + 2 || (z == 0 && n == Gap); }, 0); };
+	for (int32 k = 0; k < 4; ++k) Turret(-216 + k * 66, -104, k == 0 || k == 3 ? 5 : 4);
+	for (int32 k = 0; k < 3; ++k) Wall(-183 + k * 66, -104, false, 13, k == 1 ? 5 : -1);
+	Turret(-18, -180, 9); // the clock tower
+	Turret(-18, -262, 5);
+	Turret(-216, -262, 5);
+	Wall(-18, -142, true, 15, -1);
+	Wall(-18, -221, true, 16, -1);
+	Wall(-216, -183, true, 34, 20);
+	for (int32 k = 0; k < 3; ++k) Wall(-183 + k * 66, -262, false, 13, -1);
+	// Inside it: a bell tower, a white cathedral with five gold domes, and two palaces
+	const int32 Bell = AddShape(At(-78, -168), 0, FIntVector(3, 3, 9), White, EZvAMat::Concrete, [](int32 x, int32 y, int32 z) { return z < 5 || (z < 7 && (x == 1 || y == 1)) || (x == 1 && y == 1); }, .4f);
+	Spire(Bell, 1, 1, 210, Gold, Gold * .9f, 120);
+	const int32 White_ = AddBuilding(At(-112, -150), 0, FIntVector(5, 5, 4), White, 0, EZvAMat::Concrete);
+	for (int32 x = 0; x < 5; x += 4) for (int32 y = 0; y < 5; y += 4) Spire(White_, x, y, 135, Gold, Gold * .9f, 150);
+	Spire(White_, 2, 2, 200, Gold, Gold * .9f, 220);
+	AddBuilding(At(-166, -142), 0, FIntVector(13, 5, 3), FLinearColor(.55f, .40f, .15f), .06f, EZvAMat::Brick);
+	AddBuilding(At(-70, -222), 0, FIntVector(12, 6, 3), FLinearColor(.55f, .42f, .18f), .1f, EZvAMat::Brick);
+	AddBuilding(At(-160, -220), 90, FIntVector(11, 5, 4), White * .9f, .12f, EZvAMat::Concrete);
+
+	// Round the square: the long arcade of shops, and the red museum at the north end
+	AddBuilding(At(86, -182), 0, FIntVector(5, 19, 3), FLinearColor(.47f, .41f, .31f), .08f, EZvAMat::Brick);
+	const int32 Mus = AddShape(At(20, -266), 0, FIntVector(10, 5, 6), Brick * 1.05f, EZvAMat::Brick, [](int32 x, int32 y, int32 z) { return z < 3 || (z < 6 && y > 2 && (x == 1 || x == 8)); }, .7f);
+	Spire(Mus, 1, 4, 150, White * .8f, Brick, 0, false);
+	Spire(Mus, 8, 4, 150, White * .8f, Brick, 0, false);
+	// One of the seven great towers of the 1950s
+	const int32 Giant = AddShape(At(168, -232), 0, FIntVector(11, 7, 17), FLinearColor(.45f, .41f, .33f), EZvAMat::Concrete, [](int32 x, int32 y, int32 z)
+	{
+		const int32 Dx = FMath::Abs(x - 5), Dy = FMath::Abs(y - 3);
+		return z < 4 || (z < 7 && Dx < 4 && Dy < 3) || (z < 12 && Dx < 3 && Dy < 2) || (z < 15 && Dx < 2 && Dy < 2) || (Dx == 0 && Dy == 0);
+	}, .7f);
+	Spire(Giant, 5, 3, 200, White * .8f, Gold, 0, false);
+
+	// The bridge fell months ago. What is left of it is frozen in.
+	{
+		const double W = Terrain->WaterAt(110 * M, 26 * M);
+		for (const double Y : {-4., 22., 48.}) Fixed(FVector(110 * M, Y * M, W - 1 * M), FVector(13 * M, 3 * M, 9 * M), FRotator::ZeroRotator, FLinearColor(.34f, .33f, .31f));
+		for (const FVector4d& S : {FVector4d(-16, 1.2, -9, 4), FVector4d(9, .2, 14, -7), FVector4d(36, .8, -12, 6), FVector4d(62, 1.6, 8, 3)}) Fixed(FVector(110 * M, S.X * M, W + S.Y * M), FVector(12 * M, 21 * M, 90), FRotator(S.W, S.Z * .4, S.Z), Slush * 1.2f);
+	}
+
+	// Plastered town houses in rows, with an office block here and there
+	const double Rows[] = {116, 148, 196, 230, 278, 312, -88, -124, -290, -326};
+	for (const double Y : Rows)
+		for (int32 k = -7; k <= 7; ++k)
+		{
+			const double X = k * 31 + (Y > 0 ? 69 - 62 : 0);
+			if (Rng.FRand() > .88f || FMath::Abs(X - 110) < 20 || (Y > 0 && FMath::Abs(X - 28) < 20)) continue;
+			if (Y < 0 && (Y > -200 ? X < 122 : (X > -232 && X < 74 && Y > -300) || FMath::Abs(X - 60) < 20)) continue;
+			const bool bOffice = Rng.FRand() < .2f;
+			const FIntVector D(bOffice ? 5 : Rng.RandRange(5, 6), bOffice ? 4 : 2, bOffice ? Rng.RandRange(5, 8) : Rng.RandRange(2, 4));
+			const int32 Id = AddBuilding(At(X, Y), 0, D, Walls[bOffice ? 4 : Rng.RandRange(0, 3)] * Rng.FRandRange(.85f, 1.08f), .2f, bOffice ? EZvAMat::Concrete : EZvAMat::Brick);
+			if (!bOffice && Rng.FRand() < .7f) Gable(Id, Copper);
+		}
+	auto Leave = [&](EZvARide T, double X, double Y, double Yaw, const FLinearColor& C) { Parked.Add({T, At(X, Y), Yaw, C}); };
+	const FLinearColor Black(.035f, .035f, .04f), Pale(.34f, .35f, .35f), Blue_(.06f, .12f, .26f);
+	Leave(EZvARide::Car, 31, 118, 80, Black);
+	Leave(EZvARide::Car, 24, 152, 97, Pale);
+	Leave(EZvARide::Bus, 33, 206, 84, Blue_);
+	Leave(EZvARide::Car, -44, 92, 8, FLinearColor(.30f, .05f, .04f));
+	Leave(EZvARide::BoxTruck, 78, 94, 172, Pale);
+	Leave(EZvARide::Car, 112, 128, 101, Black);
+	Leave(EZvARide::Ambulance, -96, -62, 12, ZvAKit(EZvARide::Ambulance).Paint);
+	Leave(EZvARide::Car, 96, -60, 176, Blue_);
+	Leave(EZvARide::Car, -140, 90, 20, Black);
+	Leave(EZvARide::Bus, -96, 174, 4, Pale);
+	// Parks gone wild and the woods at the edge of the city
+	for (int32 n = 0; n < 2400; ++n)
+	{
+		const FVector2D P(Rng.FRandRange(-600.f, 600.f) * M, Rng.FRandRange(-600.f, 600.f) * M);
+		const double River = Terrain->StreamDistance(P.X, P.Y), Far = P.Size();
+		const bool bSquare = P.X > -12 * M && P.X < 72 * M && P.Y < 0 && P.Y > -250 * M;
+		if (River < 46 * M || bSquare || IsBlocked(FVector(P, 0)) || (Far < 300 * M && Rng.FRand() < .55f)) continue;
+		const float Pick = Rng.FRand();
+		Terrain->Plant(Pick < .6f ? 0 : Pick < .72f ? 1 : 3, P, Rng.FRandRange(.7f, 1.35f));
+	}
+	for (const FLane& L : Lanes) Lamps(At(L.X0, L.Y0), At(L.X1, L.Y1), L.W * .5 * M);
+}
+
 /** -ZvATour: photographs the landmarks of a place, then shells them. Use with -ZvAPlace=1. */
 void AZvAGameMode::Tour()
 {
@@ -663,7 +788,8 @@ void AZvAGameMode::Tour()
 	static const FView City[] = {{TEXT("pass"), FVector(-190, 230, 190), FVector(0, 0, 0)}, {TEXT("relay"), FVector(-20, -40, 30), FVector(34, -120, 5)}, {TEXT("stream"), FVector(-110, 190, 45), FVector(-10, 90, 0)}, {TEXT("walls"), FVector(20, -210, 26), FVector(0, -90, 2)}};
 	static const FView Ford[] = {{TEXT("pass"), FVector(-170, 190, 130), FVector(0, 0, 0)}, {TEXT("relay"), FVector(-112, -72, 24), FVector(0, 0, 2)}, {TEXT("stream"), FVector(24, 95, 14), FVector(0, 0, 0)}, {TEXT("walls"), FVector(120, 40, 34), FVector(-40, -10, 0)}};
 	static const FView Thames[] = {{TEXT("pass"), FVector(190, 210, 130), FVector(-20, -10, 0)}, {TEXT("relay"), FVector(78, 30, 22), FVector(0, -2, 14)}, {TEXT("stream"), FVector(-30, -20, 42), FVector(-96, -100, 0)}, {TEXT("walls"), FVector(-60, 75, 40), FVector(-150, 10, 2)}};
-	static_assert(UE_ARRAY_COUNT(Thames) == UE_ARRAY_COUNT(Over));
+	static const FView Moskva[] = {{TEXT("pass"), FVector(215, 190, 130), FVector(-10, -90, 0)}, {TEXT("relay"), FVector(64, -40, 22), FVector(26, -118, 10)}, {TEXT("stream"), FVector(-60, 60, 40), FVector(-90, -130, 8)}, {TEXT("walls"), FVector(150, 70, 26), FVector(60, 10, 0)}};
+	static_assert(UE_ARRAY_COUNT(Thames) == UE_ARRAY_COUNT(Over) && UE_ARRAY_COUNT(Moskva) == UE_ARRAY_COUNT(Over));
 	static_assert(UE_ARRAY_COUNT(City) == UE_ARRAY_COUNT(Over) && UE_ARRAY_COUNT(Ford) == UE_ARRAY_COUNT(Over));
 	static_assert(UE_ARRAY_COUNT(Low) == UE_ARRAY_COUNT(Over) && UE_ARRAY_COUNT(Sea) == UE_ARRAY_COUNT(Over));
 	const bool bPass = ZvAPlace() != EZvAPlace::Valley; // no shelling there
@@ -701,7 +827,7 @@ void AZvAGameMode::Tour()
 	if (bPass && K >= UE_ARRAY_COUNT(Over)) return;
 	const int32 I = K < Before ? K : Now > Before * 2 + 6 ? FMath::FloorToInt32((Now - Before * 2 - 6) / 2) + Before : -1;
 	if (I < 0 || I >= Count) { static bool bSaid = false; if (I >= Count && !bSaid) { bSaid = true; Say(TEXT("after")); } return; }
-	const FView& V = ZvAPlace() == EZvAPlace::Delta ? Low[I] : ZvAPlace() == EZvAPlace::Island ? Sea[I] : ZvAPlace() == EZvAPlace::AnLoc ? City[I] : ZvAPlace() == EZvAPlace::Panama ? Ford[I] : ZvAPlace() == EZvAPlace::London ? Thames[I] : bPass ? Over[I] : Views[I];
+	const FView& V = ZvAPlace() == EZvAPlace::Delta ? Low[I] : ZvAPlace() == EZvAPlace::Island ? Sea[I] : ZvAPlace() == EZvAPlace::AnLoc ? City[I] : ZvAPlace() == EZvAPlace::Panama ? Ford[I] : ZvAPlace() == EZvAPlace::London ? Thames[I] : ZvAPlace() == EZvAPlace::Moscow ? Moskva[I] : bPass ? Over[I] : Views[I];
 	auto Up = [&](const FVector& P) { return FVector(P.X * M, P.Y * M, WorldGen->HeightAt(P.X * M, P.Y * M) * .5 + P.Z * M); };
 	FVector Eye = Up(V.Eye);
 	Eye.Z = FMath::Max(Eye.Z, WorldGen->HeightAt(Eye.X, Eye.Y) + 4 * M);

@@ -1,6 +1,6 @@
 # Weather
 
-**Status: steps 1 to 3 are built (wind, fog, heat, rain, storms, lightning and low cloud). Snow, cold and dust storms are still plans.**
+**Status: steps 1 to 4 are built (wind, fog, heat, rain, storms, lightning, low cloud, snow and cold). Dust storms are still a plan.**
 
 Weather should change how you fly and shoot, not only how the sky looks. Each kind takes one thing away and leaves a way round it.
 
@@ -62,7 +62,7 @@ Each mission has a forecast: a start, an end, and up to two changes at set momen
 | An Loc | Heat by day, smoke from the town |
 | Panama | Warm and damp, light river mist |
 | London | Fog (built), with wind opening gaps late on |
-| Moscow (planned) | Snow, hard cold and river ice |
+| Moscow | Snow that gets heavier, hard cold and river ice (built) |
 | Iraq convoy (planned) | Heat, then a dust storm across the road |
 | Shah-i-Kot (planned) | Snow, cloud on the peaks and strong mountain wind |
 
@@ -99,7 +99,14 @@ About 20 lines (forecast, changes, wind calls, lost sight and found again) and 7
    - C (or the right stick) takes the aircraft down under them in seven seconds, and back up. The turn is a little over half as wide and high, so things look bigger, but the sight reaches 185 m from the middle instead of 300 m. The height keeps clear of hills and tall buildings.
    - Laos starts with a few banks, closes in after about a minute and breaks up again at two and a half. Random weather can bring cloud to every mission but training and the delta.
    - Left for later: the AC-130U's radar that shows vehicles and buildings through cloud.
-4. **Snow and cold**, with river ice. Built together with Moscow.
+4. **Snow and cold**, with river ice. **Built**, together with Moscow.
+   - Flakes are one sheet near the camera. Heavy snow hides about a third of the day picture and almost nothing on thermal.
+   - Snow settles on ground, roofs, trees and wrecks in about a minute and thaws in a little over three. Walking through it is up to 20% slower. Roads and ice stay quicker.
+   - Everyone leaves a trodden line in the snow. The oldest marks go first.
+   - In hard frost guns overheat later.
+   - The frozen river carries people. A 105 opens a hole about 17 m wide and a 40 one of about 7 m, and steady 25 mm fire gets through too. Whoever stands there goes under, our own people included. A hole is walked round, and carries weight again after 46 seconds.
+   - Random weather brings snow to Moscow and the north woods. Never to the tropics.
+   - Left for later: breath and exhaust in the cold, and vehicles on the ice.
 5. **Heat and dust storm.** Built together with the Iraq convoy.
 
 Each step is its own update. The test player gets the same wind and poor sight as a person, and each mission must still be winnable with shaky aim and lost by doing nothing.

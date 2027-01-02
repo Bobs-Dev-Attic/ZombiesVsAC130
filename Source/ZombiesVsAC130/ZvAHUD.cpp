@@ -433,13 +433,14 @@ void AZvAHUD::Options(const FZvAOptionsPage& Page)
 /** Rain between the aircraft and the ground: one thin layer of streaks that falls the way the wind takes it. */
 void AZvAHUD::Streaks(const AZvAGameMode* G)
 {
-	const FVector Aim = G->Gunship->Aim, Fall = (G->Weather.Air() + FVector(0, 0, -950)) * .8;
+	const FVector Aim = G->Gunship->Aim, Fall = (G->Weather.Air() + FVector(0, 0, G->Weather.Now.Snow > G->Weather.Now.Rain ? -260 : -950)) * .8;
 	FVector2D Way = FVector2D(Project(Aim + Fall) - Project(Aim)).GetSafeNormal();
 	if (Way.IsZero()) Way = FVector2D(0, 1);
 	const FVector2D Side(-Way.Y, Way.X);
 	const bool bTh = G->Gunship->Sensor != EZvASensor::Day;
-	const float Rain = G->Weather.Now.Rain;
-	const int32 N = FMath::RoundToInt32(170 * Rain);
+	const bool bSnow = G->Weather.Now.Snow > G->Weather.Now.Rain;
+	const float Rain = bSnow ? G->Weather.Now.Snow : G->Weather.Now.Rain;
+	const int32 N = FMath::RoundToInt32((bSnow ? 460 : 170) * Rain);
 	const double T = GetWorld()->GetTimeSeconds();
 	// Every streak goes in one list, so the whole layer is a single draw.
 	TArray<FCanvasUVTri> Tris;
@@ -447,11 +448,13 @@ void AZvAHUD::Streaks(const AZvAGameMode* G)
 	for (int32 i = 0; i < N; ++i)
 	{
 		auto Any = [i](double Salt) { return FMath::Frac(FMath::Abs(FMath::Sin(i * 12.9898 + Salt) * 43758.5453)); };
-		const double A = Any(1), B = Any(2), Near = Any(3), Go = T * (1500 + 1500 * Near) * K;
+		const double A = Any(1), B = Any(2), Near = Any(3), Go = T * (bSnow ? 150 + 230 * Near : 1500 + 1500 * Near) * K;
 		auto Wrap = [](double V, double Top) { V = FMath::Fmod(V, Top); return V < 0 ? V + Top : V; };
-		const FVector2D P(Wrap(A * (W + 200) + Way.X * Go, W + 200) - 100, Wrap(B * (H + 200) + Way.Y * Go, H + 200) - 100);
-		const FVector2D Long = Way * (30 + 60 * Near) * K, Wide = Side * FMath::Max(1., (1 + 1.3 * Near) * K);
-		const FLinearColor Tint(.72f, .78f, .84f, (bTh ? .06f : .12f) + .12f * (float)Near * (bTh ? .4f : 1.f));
+		FVector2D P(Wrap(A * (W + 200) + Way.X * Go, W + 200) - 100, Wrap(B * (H + 200) + Way.Y * Go, H + 200) - 100);
+		const double Flake = FMath::Max(2., (2.2 + 5.5 * Near * Near) * K);
+		if (bSnow) P += Side * FMath::Sin(T * (.7 + Any(4)) + i) * 14 * K;
+		const FVector2D Long = Way * (bSnow ? Flake : (30 + 60 * Near) * K), Wide = Side * (bSnow ? Flake : FMath::Max(1., (1 + 1.3 * Near) * K));
+		const FLinearColor Tint = bSnow ? FLinearColor(.92f, .95f, 1, (bTh ? .12f : .55f) + .35f * (float)Near * (bTh ? .3f : 1.f)) : FLinearColor(.72f, .78f, .84f, (bTh ? .06f : .12f) + .12f * (float)Near * (bTh ? .4f : 1.f));
 		FCanvasUVTri One, Two;
 		One.V0_Pos = P; One.V1_Pos = P + Long; One.V2_Pos = P + Long + Wide;
 		Two.V0_Pos = P; Two.V1_Pos = P + Long + Wide; Two.V2_Pos = P + Wide;
@@ -476,7 +479,7 @@ void AZvAHUD::DrawHUD()
 	const AZvAGunship* S = G->Gunship;
 	const AZvAMission* Ms = G->Mission;
 	Ink = S->Sensor == EZvASensor::BlackHot ? FLinearColor(.08f, .1f, .08f) : White;
-	if (S->bInputOn && G->Weather.Now.Rain > .05f) Streaks(G);
+	if (S->bInputOn && FMath::Max(G->Weather.Now.Rain, G->Weather.Now.Snow) > .05f) Streaks(G);
 	if (S->bInputOn)
 	{
 		// The lines of an old picture tube
