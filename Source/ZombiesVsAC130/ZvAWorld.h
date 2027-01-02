@@ -129,11 +129,15 @@ public:
 	void Obstruct(const FVector& P, const FVector& Size, const FQuat& Rot, int32 Delta);
 	struct FParked { EZvARide Type; FVector2D At; double Yaw; FLinearColor Paint; };
 	/** A road with a power line down one side, Off from its middle. */
-	struct FStreet { FVector2D A, B; double Off; };
+	struct FStreet { FVector2D A, B; double Off; bool bDead = false; }; // bDead: no power in it
 	/** The middle of a front garden's edge. Yaw faces the road, and the garden runs Half metres each way. */
 	struct FLot { FVector2D P; double Yaw, Half; bool bFence; };
 	TArray<FStreet> Streets;
 	TArray<FLot> Lots;
+	/** Street objects that belong to this place and its year. */
+	struct FThing { EZvAProp Kind; FVector2D P; double Yaw; };
+	TArray<FThing> Things;
+	void Furnish();
 	TArray<FVector2D> Piles; // burning rubbish
 	TArray<FVector2D> Embers; // houses that have nearly burnt out
 	static constexpr double StopsAt[4][2] = {{-130, 0}, {0, -64}, {64, 32}, {130, 64}}; // where the school bus calls

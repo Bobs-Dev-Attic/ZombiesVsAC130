@@ -109,6 +109,10 @@ struct FZvASoup
 };
 
 /** Pushes a changing number of coloured instances to one component every frame. */
+/** What lies about in a street, a camp or a village. The first nine are drawn in ZvAStreet.cpp, the rest come from the table in ZvAThings.inl. */
+enum class EZvAProp : uint8 { Mailbox, Can, Bag, Bike, Moto, Picket, Paper, Tyres, Pile,
+	PhoneBox, PillarBox, Shelter, Dumpster, Drum, Crate, Stall, Jar, Cart, Hay, Pipes, Bench, Kiosk, Hedgehog, Barrier, Hydrant, Mixer, Laundry, Tent, Luggage, Cot, Count };
+
 struct FZvAInstances
 {
 	static constexpr int32 Stride = 6; // r g b heat glow pattern
