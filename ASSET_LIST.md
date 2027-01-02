@@ -4,7 +4,7 @@ Everything has a stand-in, so the game runs with none, some or all of these. Do 
 
 | # | What | File | Rows | Status |
 |---|---|---|---|---|
-| 1 | **Radio and crew voices** | [voice-lines.csv](Content/Data/voice-lines.csv) | 233 | to record. Rows 1-147 are radio, rows 148-233 are crew voices |
+| 1 | **Radio and crew voices** | [voice-lines.csv](Content/Data/voice-lines.csv) | 322 | to record. Rows 1-217 are radio, rows 218-322 are crew voices |
 | 2 | **Sounds** | [sounds.csv](Content/Data/sounds.csv) | 0 | all done |
 | 3 | Characters | training-models.csv, Kind = character | 5 | zombies, civilians and soldiers done |
 | 4 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
@@ -19,7 +19,7 @@ After copying recordings in, run `python Tools/recordings.py`. It rewrites the t
 
 Record from these sheets, not from `Design/Missions`. Those were a proposal with different mission details and wording, and the game does not read them. 45 of the lines recorded from them fit the game and are in `Content/Voice/extra`; the rest describe things that do not happen here, such as dropping the bridge or a water tower.
 
-Accents: the crew and headquarters are American everywhere. Soldiers and drivers who belong to a city sound like it, in English: British in London, Russian in Moscow. The Voice column says which.
+Accents: the crew and headquarters are American everywhere. Soldiers and drivers who belong to a place sound like it, in English: British in London, Russian in Moscow, Egyptian at Giza, Chinese at the Great Wall, Tibetan in Tibet and Australian in Sydney. The Voice column says which.
 
 Play each take before copying it in. Some of the last packs began with a few made-up words before the line, and those takes were left out.
 

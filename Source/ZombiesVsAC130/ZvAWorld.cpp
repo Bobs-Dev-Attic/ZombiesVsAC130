@@ -149,10 +149,24 @@ void AZvAWorld::SetInst(UInstancedStaticMeshComponent* C, int32 I, const FLinear
 	C->SetCustomData(I, MakeArrayView(D), true);
 }
 
-void AZvAWorld::Generate()
+void AZvAWorld::Generate(int32 Part)
 {
-	Terrain = GetWorld()->SpawnActor<AZvATerrain>();
-	Terrain->Generate();
+	if (Part == 0)
+	{
+		Terrain = GetWorld()->SpawnActor<AZvATerrain>();
+		Terrain->Generate();
+		return;
+	}
+	if (Part == 2) { Furnish(); return; }
+	if (Part == 3) { MakeDebris(); return; }
+	if (Part == 4)
+	{
+		RebuildWet();
+		RebuildFlow(0);
+		bFlowDirty = false;
+		UE_LOG(LogZvA, Log, TEXT("World ready: %d structures, %d blocks"), Buildings.Num(), BlockIsm->GetInstanceCount());
+		return;
+	}
 	UMaterialInterface* Inst = ZvAMaterial(TEXT("M_Inst"));
 	Solid.Init(0, GridN * GridN);
 	for (FField& F : Fields) F.D.Init(MAX_uint16, GridN * GridN);
@@ -170,8 +184,11 @@ void AZvAWorld::Generate()
 	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
-	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else if (ZvAPlace() == EZvAPlace::Moscow) BuildMoscow(); else if (ZvAPlace() == EZvAPlace::Suburb) BuildSuburb(); else if (ZvAPlace() == EZvAPlace::Capitol) BuildCapitol(); else if (ZvAPlace() == EZvAPlace::Midtown) BuildMidtown(); else BuildTown();
-	Furnish();
+	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else if (ZvAPlace() == EZvAPlace::Moscow) BuildMoscow(); else if (ZvAPlace() == EZvAPlace::Suburb) BuildSuburb(); else if (ZvAPlace() == EZvAPlace::Capitol) BuildCapitol(); else if (ZvAPlace() == EZvAPlace::Midtown) BuildMidtown(); else if (ZvAPlace() == EZvAPlace::Giza) BuildGiza(); else if (ZvAPlace() == EZvAPlace::Wall) BuildGreatWall(); else if (ZvAPlace() == EZvAPlace::Tibet) BuildTibet(); else if (ZvAPlace() == EZvAPlace::Sydney) BuildSydney(); else if (ZvAPlace() == EZvAPlace::Seattle) BuildSeattle(); else BuildTown();
+}
+
+void AZvAWorld::MakeDebris()
+{
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
 		UPhysicalMaterial* Pm = NewObject<UPhysicalMaterial>(this);
@@ -203,10 +220,6 @@ void AZvAWorld::Generate()
 		Debris.AddDefaulted_GetRef().C = C;
 	}
 	Paint(FLinearColor::Gray, .2f); // loads the paint now rather than at the first big hit
-	RebuildWet();
-	RebuildFlow(0);
-	bFlowDirty = false;
-	UE_LOG(LogZvA, Log, TEXT("World ready: %d structures, %d blocks"), Buildings.Num(), BlockIsm->GetInstanceCount());
 }
 
 int32 AZvAWorld::LiveDebris() const { int32 N = 0; for (const FDebris& D : Debris) N += D.bOn; return N; }
@@ -425,7 +438,7 @@ int32 AZvAWorld::AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const
 	AddInst(BaseIsm, FTransform(B.Rot, FVector(At, (Lo + Hi) / 2 - 40), FVector(Dim.X * S.X + 50, Dim.Y * S.Y + 50, Hi - Lo + 112) / 100.0), FLinearColor(.25f, .24f, .225f), .17f, 3);
 
 	const bool bSnow = Terrain->SurfaceAt(Base) == EZvASurf::Snow;
-	const FLinearColor Glass = ZvAMat(EZvAMat::Glass).Col * .45f, Roof = bSnow ? FLinearColor(.6f, .64f, .7f) : ZvAMat(EZvAMat::Roofing).Col;
+	const FLinearColor Glass = ZvAMat(EZvAMat::Glass).Col * .45f, Roof = ZvAPlace() == EZvAPlace::Giza ? Col * .92f : bSnow ? FLinearColor(.6f, .64f, .7f) : ZvAMat(EZvAMat::Roofing).Col;
 	for (int32 z = 0; z < Dim.Z; ++z)
 		for (int32 x = 0; x < Dim.X; ++x)
 			for (int32 y = 0; y < Dim.Y; ++y)

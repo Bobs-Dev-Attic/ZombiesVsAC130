@@ -27,6 +27,11 @@ const FZvAWeather::FForecast& FZvAWeather::Plan(int32 I)
 		/* Maple Falls */ {{4, 230, .6f, .06f, .2f}, {}},
 		/* Washington  */ {{3, 210, .4f, .14f, .1f}, {}},
 		/* New York    */ {{5, 300, .8f, .04f, .1f}, {}},
+		/* Giza        */ {{3, 80, .4f, .02f, .6f}, {{96, {10, 85, .9f, .62f, 0}, TEXT("GIZ_030")}}},
+		/* Great Wall  */ {{5, 160, .6f, .10f, .1f}, {}},
+		/* Tibet       */ {{4, 70, .6f, .04f, 0, 0, 0, 0, .25f, 1}, {{110, {7, 75, .8f, .08f, 0, 0, 0, 0, .6f, 1}, TEXT("WTH_070")}}},
+		/* Sydney      */ {{4, 140, .5f, .03f, .3f}, {}},
+		/* Seattle     */ {{3, 200, .4f, .12f, 0, .5f}, {{120, {2, 200, .3f, .08f, 0, .25f}, TEXT("WTH_042")}}},
 	};
 	static_assert(UE_ARRAY_COUNT(P) == (int32)EZvAJob::Custom);
 	return I == (int32)EZvAJob::Custom ? P[0] : P[FMath::Clamp(I, 0, (int32)UE_ARRAY_COUNT(P) - 1)];
@@ -50,7 +55,8 @@ FZvAWeather::FForecast FZvAWeather::Roll(int32 I, int32 Seed)
 		if (S.Wind < 5 && R.FRand() < .45f) S.Fog = R.FRandRange(.15f, D.Plane == EZvAPlane::Pick ? .7f : .32f); // older cameras cannot see through thick fog
 		else if (R.FRand() < .5f) S.Heat = R.FRandRange(.1f, bDark ? .4f : D.Land == EZvAPlace::London ? .3f : bTropics || D.Look == EZvALook::Noon ? .9f : .5f);
 		if (S.Fog < .2f && R.FRand() < .35f) { S.Rain = R.FRandRange(.4f, 1.f); S.Heat = 0; if (S.Rain > .7f && R.FRand() < .6f) { S.Storm = 1; S.Wind = FMath::Max(S.Wind, 5.f); S.Gusts = FMath::Max(S.Gusts, .6f); } }
-		if ((I == (int32)EZvAJob::Crash || D.Land == EZvAPlace::Moscow) && S.Rain > 0) { S.Snow = S.Rain; S.Cold = 1; S.Rain = S.Storm = 0; }
+		if (D.Land == EZvAPlace::Giza && S.Rain > 0) { S.Fog = S.Rain * .6f; S.Wind = FMath::Max(S.Wind, 7.f); S.Rain = S.Storm = 0; } // dust instead
+		if ((I == (int32)EZvAJob::Crash || D.Land == EZvAPlace::Moscow || D.Land == EZvAPlace::Tibet) && S.Rain > 0) { S.Snow = S.Rain; S.Cold = 1; S.Rain = S.Storm = 0; }
 		if (D.Land == EZvAPlace::Moscow) { S.Cold = 1; S.Heat = 0; } // the river has to be frozen
 		// Not with thick fog, and not for the old gunship, which has enough to do in the dark.
 		if (S.Fog < .2f && D.Plane != EZvAPlane::AC47 && R.FRand() < .35f) S.Cloud = R.FRandRange(.4f, 1.f);

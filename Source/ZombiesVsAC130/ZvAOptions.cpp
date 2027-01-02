@@ -34,7 +34,7 @@ void FZvAOptions::Load(const FString& File)
 	const TMap<FString, FString> In = FZvAStore::Load(File);
 	auto F = [&](const TCHAR* Name, float& V, float Lo, float Hi) { float X; if (const FString* S = In.Find(Name); S && LexTryParseString(X, **S) && FMath::IsFinite(X)) V = FMath::Clamp(X, Lo, Hi); };
 	auto I = [&](const TCHAR* Name, int32& V, int32 Hi) { int32 X; if (const FString* S = In.Find(Name); S && LexTryParseString(X, **S)) V = FMath::Clamp(X, 0, Hi); };
-	F(TEXT("Aim"), Aim, .2f, 3); F(TEXT("ZoomAim"), ZoomAim, .2f, 3); F(TEXT("Shake"), Shake, 0, 1.5f);
+	F(TEXT("Aim"), Aim, .2f, 3); F(TEXT("ZoomAim"), ZoomAim, .2f, 5); F(TEXT("Shake"), Shake, 0, 1.5f);
 	F(TEXT("Effects"), Effects, 0, 1.5f); F(TEXT("Voices"), Voices, 0, 1.5f); F(TEXT("Engine"), Engine, 0, 1.5f);
 	int32 Inv = bInvert;
 	I(TEXT("Invert"), Inv, 1); bInvert = Inv != 0;
@@ -106,7 +106,7 @@ TArray<FZvAOptionsPage::FRow> FZvAOptionsPage::Rows() const
 	};
 	const TCHAR* C = TEXT("Aiming");
 	Share(C, TEXT("Aim speed"), &FZvAOptions::Aim, .2f, 3, TEXT("How fast the sight moves with the mouse."));
-	Share(C, TEXT("Aim speed when zoomed"), &FZvAOptions::ZoomAim, .2f, 3, TEXT("Applies on top of the aim speed above 1x zoom."));
+	Share(C, TEXT("Aim speed when zoomed"), &FZvAOptions::ZoomAim, .2f, 5, TEXT("Applies on top of the aim speed above 1x zoom."));
 	R.Add({C, TEXT("Up and down"), O.bInvert ? TEXT("Inverted") : TEXT("Normal"), TEXT("Inverted: pull the mouse back to look up."), [](int32) { bool& b = FZvAOptions::Get().bInvert; b = !b; }});
 	Key(TEXT("Fire"), &FZvAOptions::Fire, TEXT("ENTER, then press the new key. A key that is in use swaps places."));
 	Key(TEXT("Closest zoom"), &FZvAOptions::Zoom, TEXT("ENTER, then press the new key. Hold it in a mission to zoom right in."));

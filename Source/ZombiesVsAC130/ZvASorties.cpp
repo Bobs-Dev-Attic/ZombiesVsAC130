@@ -57,6 +57,16 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Cover three groups to the plaza, and keep the Capitol standing"), TEXT("The west lawn is open ground, so use the big guns there. On the plaza side, use small ones. Your shells can bring down the dome too"), TEXT("THE HILL IS CLEAR"), TEXT("The last helicopter is over the river"), EZvALook::Dawn, EZvAPlace::Capitol},
 		{TEXT("Forty-Second Street"), TEXT("Midtown, New York City, dusk"), TEXT("Three groups are coming out of Grand Central and walking to helicopters in Bryant Park. The dead pour down the avenues from both ends. Close the avenues."),
 			TEXT("Get the people from Grand Central to Bryant Park"), TEXT("Bring down a marked tower and it blocks the avenue beside it. Do it before our people are underneath"), TEXT("MIDTOWN IS EMPTY"), TEXT("The last helicopter cleared the rooftops"), EZvALook::Dusk, EZvAPlace::Midtown},
+		{TEXT("The Long Shadow"), TEXT("The Pyramids, Giza, Egypt, midday"), TEXT("People have been hiding among the tombs at Giza for a month. Four army trucks wait by the Great Pyramid, and the dead are climbing up from Cairo to the plateau."),
+			TEXT("Get everyone to the trucks, and hold the camp until they leave"), TEXT("Dust is blowing in from the desert. T changes to thermal, which sees through it. The pyramids can take anything. The Sphinx cannot"), TEXT("THE TRUCKS ARE AWAY"), TEXT("Only footprints left on the plateau"), EZvALook::Noon, EZvAPlace::Giza},
+		{TEXT("The Long Wall"), TEXT("The Great Wall, north of Beijing, dawn"), TEXT("The Great Wall is doing its old job again, but it is broken in three places. A village shelters behind it. Cover the squad that is closing the gaps with stone."),
+			TEXT("Cover the squad while it closes three breaches"), TEXT("They cannot work with four of the dead on top of them. Your 105 breaks the wall too, and every hole is one more way in"), TEXT("THE WALL HOLDS"), TEXT("Nothing came through that day"), EZvALook::Dawn, EZvAPlace::Wall},
+		{TEXT("Roof of the World"), TEXT("A mountain monastery, Tibet, overcast, snow"), TEXT("A monastery high in the mountains has taken in everyone from the valley. The air is so thin that a helicopter can lift only ten at a time. Snow hangs over both ways in."),
+			TEXT("Cover the walk down to the helicopters, and keep the monastery standing"), TEXT("Put the 105 into a marked snow shelf and it comes down on whoever is below. There are only four, so wait for a crowd"), TEXT("THE VALLEY IS EMPTY"), TEXT("The flags are still flying"), EZvALook::Overcast, EZvAPlace::Tibet},
+		{TEXT("Last Ferry"), TEXT("Sydney Opera House, Australia, dusk"), TEXT("The ferries still run on Sydney Harbour, and the Opera House is the last stop. Keep the wharf clear while people get aboard."),
+			TEXT("Hold the wharf while the ferries load"), TEXT("If a ferry does not answer its radio, it is full of the dead. Sink it before it reaches the wharf. Do not hit the others"), TEXT("THE HARBOUR IS CLEAR"), TEXT("The last ferry is past the bridge"), EZvALook::Dusk, EZvAPlace::Sydney},
+		{TEXT("The Needle"), TEXT("The Space Needle, Seattle, night, rain"), TEXT("Forty-two people are at the top of the Space Needle. The elevator brings five down at a time, as long as the power station beside it is running."),
+			TEXT("Get everyone down the Needle and into the helicopters"), TEXT("The elevator stops while five of the dead are at the power station. Keep heavy shells away from both"), TEXT("THE NEEDLE IS EMPTY"), TEXT("Somebody left the lights on"), EZvALook::Moon, EZvAPlace::Seattle},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Custom - 1)];
 }
@@ -71,7 +81,7 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f || G->Flight) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals, EKeys::LeftBracket, EKeys::RightBracket, EKeys::Semicolon, EKeys::Apostrophe, EKeys::Backslash};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals, EKeys::LeftBracket, EKeys::RightBracket, EKeys::Semicolon, EKeys::Apostrophe, EKeys::Comma, EKeys::Period, EKeys::Slash, EKeys::Backslash, EKeys::Tilde, EKeys::Insert};
 	static_assert(UE_ARRAY_COUNT(Keys) >= NumMissions);
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
@@ -85,7 +95,7 @@ void AZvAMission::TickMenu()
 	Depart();
 }
 
-const TCHAR* AZvAMission::Locals() { return ZvAPlace() == EZvAPlace::London ? TEXT("LANCER") : ZvAPlace() == EZvAPlace::Moscow ? TEXT("VOLGA") : TEXT("HAMMER"); }
+const TCHAR* AZvAMission::Locals() { return ZvAPlace() == EZvAPlace::London ? TEXT("LANCER") : ZvAPlace() == EZvAPlace::Moscow ? TEXT("VOLGA") : ZvAPlace() == EZvAPlace::Giza ? TEXT("FALCON") : ZvAPlace() == EZvAPlace::Wall ? TEXT("RAMPART") : ZvAPlace() == EZvAPlace::Tibet ? TEXT("SUMMIT") : ZvAPlace() == EZvAPlace::Sydney ? TEXT("HARBOUR") : TEXT("HAMMER"); }
 
 void AZvAMission::Choose(int32 I)
 {
@@ -134,6 +144,11 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::School: return FVector(-130, 0, 0) * M;
 	case EZvAJob::Capitol: return FVector(50, 0, 0) * M;
 	case EZvAJob::Midtown: return FVector(40, -20, 0) * M;
+	case EZvAJob::Giza: return FVector(50, 10, 0) * M;
+	case EZvAJob::Wall: return FVector(10, 10, 0) * M;
+	case EZvAJob::Tibet: return FVector(10, 0, 0) * M;
+	case EZvAJob::Sydney: return FVector(30, 30, 0) * M;
+	case EZvAJob::Seattle: return FVector(-10, -10, 0) * M;
 	case EZvAJob::Custom: return bPass ? FVector(AZvATerrain::PassX(0), 0, 0) : FVector(FZvAScene::Get().Where().X, FZvAScene::Get().Where().Y, 0) * M;
 	default: return FVector::ZeroVector;
 	}
@@ -145,7 +160,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 2, 1.7f, 1.7f, 2.1f, 2.1f, 2.1f, 1.55f, 2, 1.8f, 1}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 2, 1.7f, 1.7f, 2.1f, 2.1f, 2.1f, 1.55f, 2, 1.8f, 1.8f, 1.8f, 1.8f, 1.8f, 1.8f, 1}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
@@ -795,6 +810,7 @@ void AZvAMission::StartSortie()
 		Say({TEXT("MOS_002"), TEXT("MOS_003"), TEXT("MOS_004"), TEXT("MOS_005")});
 		break;
 	}
+	case EZvAJob::Giza: case EZvAJob::Wall: case EZvAJob::Tibet: case EZvAJob::Sydney: case EZvAJob::Seattle: StartFar(); Orbit = Ground(Index); break;
 	case EZvAJob::Custom: StartCustom(); Orbit = Sites[0].P; break;
 	default: break;
 	}
@@ -860,6 +876,11 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::School: TickSchool(Dt); break;
 	case EZvAJob::Capitol: TickCapitol(Dt); break;
 	case EZvAJob::Midtown: TickMidtown(Dt); break;
+	case EZvAJob::Giza: TickGiza(Dt); break;
+	case EZvAJob::Wall: TickWall(Dt); break;
+	case EZvAJob::Tibet: TickTibet(Dt); break;
+	case EZvAJob::Sydney: TickSydney(Dt); break;
+	case EZvAJob::Seattle: TickNeedle(Dt); break;
 	case EZvAJob::Custom: TickCustom(Dt); break;
 	default: TickCrash(Dt); break;
 	}

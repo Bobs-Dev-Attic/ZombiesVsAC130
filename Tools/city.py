@@ -17,6 +17,11 @@ C={
    skip={'United States Capitol'},clear=[(-26,-72,92,72)]),
  'midtown':dict(at=(40.7536,-73.9832),rot=29,warp=lambda x,y:(x*.55,y*.55),bound=(-250,-262,290,262),cap=12000,low=2,top=14,storey=22,cell=6.4,merge=1500,
    skip={'Metro-North Railroad Park Avenue Tunnel'},clear=[(-68,-46,20,46)]),
+ # far: how far out the harbour is drawn, in metres of the game
+ 'sydney':dict(at=(-33.8580,151.2150),rot=0,warp=lambda x,y:(x*.55,y*.55),bound=(-290,-290,290,290),cap=7500,low=2,top=13,storey=8,cell=5.2,merge=1000,
+   skip={'Sydney Opera House'},clear=[(-45,-130,75,34)],far=640),
+ 'seattle':dict(at=(47.6205,-122.3493),rot=0,warp=lambda x,y:(x*.55,y*.55),bound=(-280,-280,280,280),cap=7500,low=2,top=9,storey=8,cell=5.2,merge=1000,
+   skip={'Space Needle','Space Needle Pavilion'},clear=[(-24,-24,24,24),(-120,-40,-24,40)]),
 }
 name,src,out=sys.argv[1:4]; c=C[name]; x0,y0,x1,y1=c['bound']; Q=2
 els=json.load(open(src,encoding='utf-8'))['elements']
@@ -53,6 +58,18 @@ pieces={}
 for e in els:
     t=e.get('tags',{}); h=t.get('highway','').replace('_link','')
     if h in WIDE and t.get('tunnel') not in('yes','building_passage') and t.get('area')!='yes' and not t.get('layer','0').startswith('-'): pieces.setdefault(WIDE[h],[]).append([pt(g) for g in e['geometry']])
+sea=None; shore=[]
+if 'far' in c:
+    import cv2
+    F=c['far']; n=2*F+1; sea=np.zeros((n,n),np.uint8)           # one pixel a metre
+    R=[rings(e) for e in els if e['type']=='relation' and e.get('tags',{}).get('water')=='harbour']
+    for k in (0,1):
+        for o in R:
+            for p in o[k]: cv2.fillPoly(sea,[np.int32([[round(a+F),round(b+F)] for a,b in p])],1-k)
+    print('sea covers %.0f%%'%(100*sea.mean()))
+    for g in cv2.findContours(sea,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)[0]:
+        if cv2.contourArea(g)>2000: shore.append([(float(a[0][0]-F),float(a[0][1]-F)) for a in cv2.approxPolyDP(g,2.2,True)])
+wet=lambda p:sea is not None and abs(p[0])<c['far'] and abs(p[1])<c['far'] and sea[int(p[1]+c['far']),int(p[0]+c['far'])]>0
 laid,dl=new(); roads=[]
 for w in sorted(pieces,reverse=True):
     seg=pieces[w]; seg.sort(key=length); long=[]
@@ -74,7 +91,7 @@ for w in sorted(pieces,reverse=True):
             n=max(1,int(math.dist(a,b)/1.5)); fine+=[(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n) for k in range(n)]
         fine.append(l[-1]); runs=[[]]; prev=None
         for p in fine:
-            q=px(p); ok=abs(p[1])>c.get('banks',-4)+4 and x0-20<p[0]<x1+20 and y0-20<p[1]<y1+20 and not laid.getpixel((int(q[0]),int(q[1])))
+            q=px(p); ok=not wet(p) and abs(p[1])>c.get('banks',-4)+4 and x0-20<p[0]<x1+20 and y0-20<p[1]<y1+20 and not laid.getpixel((int(q[0]),int(q[1])))
             if ok:
                 if not runs[-1] and prev: runs[-1].append(prev)
                 runs[-1].append(p)
@@ -95,6 +112,8 @@ for e in els:
         if area(p)>c.get('pond',260) and any(x0<a<x1 and y0<b<y1 for a,b in p) and abs(np.mean([b for a,b in p]))>c.get('banks',-1):
             h=len(p)//2; water.append(thin(p[:h+1],2)[:-1]+thin(p[h:]+p[:1],2)[:-1]); dk.polygon([px(a) for a in p],fill=1,outline=1,width=2*Q)
 block=np.array(keepout)
+if sea is not None:
+    water=shore; gy,gx=np.mgrid[0:H,0:W]; F=c['far']; block=block|(sea[np.clip((gy/Q+y0-PAD+F).astype(int),0,2*F),np.clip((gx/Q+x0-PAD+F).astype(int),0,2*F)]>0)
 if 'banks' in c: block[int((-c['banks']-y0+PAD)*Q):int((c['banks']-y0+PAD+1)*Q)]=True
 # --- buildings. Terraces become one building each.
 B=[]

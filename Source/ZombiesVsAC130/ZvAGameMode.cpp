@@ -150,13 +150,43 @@ void AZvAPlayerController::MenuTest()
 		{EKeys::Enter, 15, EZvAPhase::Live, TEXT("enter skips to New York"), false},
 		{EKeys::P, 15, EZvAPhase::Live, TEXT("P pauses over New York"), false},
 		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves New York"), false},
+		{EKeys::Comma, -1, EZvAPhase::Title, TEXT(", picks Giza"), false},
+		{EKeys::SpaceBar, -1, EZvAPhase::Title, TEXT("space climbs away for Giza"), false},
+		{EKeys::LeftMouseButton, -1, EZvAPhase::Title, TEXT("Giza loads during the flight"), false},
+		{EKeys::Enter, 16, EZvAPhase::Live, TEXT("enter skips to Giza"), false},
+		{EKeys::P, 16, EZvAPhase::Live, TEXT("P pauses over Giza"), false},
+		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves Giza"), false},
+		{EKeys::Period, -1, EZvAPhase::Title, TEXT(". picks the Great Wall"), false},
+		{EKeys::SpaceBar, -1, EZvAPhase::Title, TEXT("space climbs away for the Great Wall"), false},
+		{EKeys::LeftMouseButton, -1, EZvAPhase::Title, TEXT("the Great Wall loads during the flight"), false},
+		{EKeys::Enter, 17, EZvAPhase::Live, TEXT("enter skips to the Great Wall"), false},
+		{EKeys::P, 17, EZvAPhase::Live, TEXT("P pauses over the Great Wall"), false},
+		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves the Great Wall"), false},
+		{EKeys::Slash, -1, EZvAPhase::Title, TEXT("/ picks Tibet"), false},
+		{EKeys::SpaceBar, -1, EZvAPhase::Title, TEXT("space climbs away for Tibet"), false},
+		{EKeys::LeftMouseButton, -1, EZvAPhase::Title, TEXT("Tibet loads during the flight"), false},
+		{EKeys::Enter, 18, EZvAPhase::Live, TEXT("enter skips to Tibet"), false},
+		{EKeys::P, 18, EZvAPhase::Live, TEXT("P pauses over Tibet"), false},
+		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves Tibet"), false},
+		{EKeys::Backslash, -1, EZvAPhase::Title, TEXT("\\ picks Sydney"), false},
+		{EKeys::SpaceBar, -1, EZvAPhase::Title, TEXT("space climbs away for Sydney"), false},
+		{EKeys::LeftMouseButton, -1, EZvAPhase::Title, TEXT("Sydney loads during the flight"), false},
+		{EKeys::Enter, 19, EZvAPhase::Live, TEXT("enter skips to Sydney"), false},
+		{EKeys::P, 19, EZvAPhase::Live, TEXT("P pauses over Sydney"), false},
+		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves Sydney"), false},
+		{EKeys::Tilde, -1, EZvAPhase::Title, TEXT("` picks Seattle"), false},
+		{EKeys::SpaceBar, -1, EZvAPhase::Title, TEXT("space climbs away for Seattle"), false},
+		{EKeys::LeftMouseButton, -1, EZvAPhase::Title, TEXT("Seattle loads during the flight"), false},
+		{EKeys::Enter, 20, EZvAPhase::Live, TEXT("enter skips to Seattle"), false},
+		{EKeys::P, 20, EZvAPhase::Live, TEXT("P pauses over Seattle"), false},
+		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves Seattle"), false},
 		{EKeys::B, -1, EZvAPhase::Title, TEXT("B opens the scene builder"), false, 0},
 		{EKeys::Right, -1, EZvAPhase::Title, TEXT("right moves the scene to Maple Falls"), false, 0},
 		{EKeys::Up, -1, EZvAPhase::Title, TEXT("up goes round to the last line"), false, 18},
 		{EKeys::Enter, -1, EZvAPhase::Title, TEXT("enter there takes off"), false},
 		{EKeys::LeftMouseButton, -1, EZvAPhase::Title, TEXT("Maple Falls loads for the scene"), false},
-		{EKeys::Enter, 16, EZvAPhase::Live, TEXT("enter skips to the scene"), false},
-		{EKeys::P, 16, EZvAPhase::Live, TEXT("P pauses the scene"), false},
+		{EKeys::Enter, 21, EZvAPhase::Live, TEXT("enter skips to the scene"), false},
+		{EKeys::P, 21, EZvAPhase::Live, TEXT("P pauses the scene"), false},
 		{EKeys::BackSpace, -1, EZvAPhase::Title, TEXT("backspace leaves the scene"), false},
 		{EKeys::One, -1, EZvAPhase::Title, TEXT("1 picks training"), false},
 		{EKeys::Enter, -1, EZvAPhase::Title, TEXT("enter starts the flight to the range"), false},
@@ -173,7 +203,7 @@ void AZvAPlayerController::MenuTest()
 	const AZvAMission* Ms = G->Mission;
 	int32 Broken = 0;
 	for (const auto& B : G->WorldGen->Buildings) Broken += B.Blocks.Num() - B.Alive;
-	static const TArray<int32> Flying = {17, 18, 19, 20, 26, 33, 34, 40, 41, 47, 48, 53, 54, 59, 60, 65, 66, 71, 72, 77, 78, 83, 84, 89, 90, 97, 98, 103}; // steps that end in the opening flight
+	static const TArray<int32> Flying = {17, 18, 19, 20, 26, 33, 34, 40, 41, 47, 48, 53, 54, 59, 60, 65, 66, 71, 72, 77, 78, 83, 84, 89, 90, 95, 96, 101, 102, 107, 108, 113, 114, 119, 120, 127, 128, 133}; // steps that end in the opening flight
 	const bool bOk = Ms->Phase == K.Phase && Flying.Contains(Step) == (G->Flight != nullptr) && (Step != 34 || ZvAPlace() == EZvAPlace::Pass) && (Step != 41 || ZvAPlace() == EZvAPlace::Delta) && (Step != 48 || ZvAPlace() == EZvAPlace::Island) && (Step != 54 || ZvAPlace() == EZvAPlace::AnLoc) && (Step != 60 || ZvAPlace() == EZvAPlace::Panama) && (Step != 66 || ZvAPlace() == EZvAPlace::London) && (Step != 78 || ZvAPlace() == EZvAPlace::Suburb) && (Step != 72 || ZvAPlace() == EZvAPlace::Moscow) && (K.Mission != 9 || G->Gunship->Load.Contains(EZvAWeapon::Gun105)) && AZvAMission::PlaneOf(Ms->Phase == EZvAPhase::Title ? Ms->Choice : Ms->Index) == G->Gunship->Era && (K.Mission != 8 || G->Gunship->Load[0] == EZvAWeapon::Gun20) && (K.Mission != 7 || G->Gunship->Sensor == EZvASensor::Day) && (K.Mission < 0 || Ms->Index == K.Mission) && (Page.bOpen ? Page.Line : -1) == K.Option && (FZvAFun::Now().bOn == (FZvAFun::Get().bOn && Ms->Phase == EZvAPhase::Live && Ms->Index > 0)) && (Step < 11 || FZvAFun::Get().bOn) && (K.Mission != 1 || G->Gunship->Load[0] == EZvAWeapon::Gun30) && (K.Mission != 0 || (G->Gunship->Load[0] == EZvAWeapon::Gun25 && !G->Gunship->bGhost)) && (Step != 8 + 1 || (!IsPaused() && Ms->Choice == 1 && FZvAOptions::Get().Aim > 1.05f && FZvAOptions::Get().Fire == EKeys::G));
 	UE_LOG(LogZvA, Display, TEXT("ZVA_MENU %s: %s (mission %d, line %d, phase %d, paused %d, broken blocks %d, %s)"), bOk ? TEXT("ok") : TEXT("WRONG"), K.What, Ms->Index, Ms->Choice, (int32)Ms->Phase, IsPaused(), Broken, G->Gunship->bGhost ? TEXT("Ghostrider") : TEXT("Spooky"));
 	++Step;
@@ -230,42 +260,91 @@ void AZvAGameMode::Restart(int32 InMission, int32 Phase, bool bFly)
 {
 	if (Leaving) return;
 	NextOptions = FString::Printf(TEXT("Mission=%d?Phase=%d?Fly=%d"), InMission, Phase, bFly);
+	NextMission = InMission;
 	Leaving = 1; // one more frame, so the loading notice is on screen while the map loads
 }
 
+// Seconds for each step of Boot. Every load corrects them, so from the second one on they fit this computer.
+static float BootTook[] = {3.f, .7f, .5f, .05f, .05f, .1f, .05f, 2.5f, .05f, 1.f}, BootNow[UE_ARRAY_COUNT(BootTook)];
+
+int32 AZvAGameMode::Loaded() const
+{
+	if (bReady) return 100;
+	float Done = 0, All = 0;
+	for (int32 i = 0; i < UE_ARRAY_COUNT(BootTook); ++i) { All += BootTook[i]; if (i < BootStep) Done += BootTook[i]; }
+	if (BootStep == 0 && Audio) Done += BootTook[0] * Audio->Read();
+	return FMath::Clamp(FMath::RoundToInt32(100 * Done / All), 0, 99);
+}
+
+FString AZvAGameMode::Going() const
+{
+	const int32 I = bReady ? NextMission : StartMission;
+	return I < 0 ? FString(TEXT("Zombies vs AC130")) : FString(ZvAMissionDef(I).Name);
+}
+
+/** One step per frame, with the loading screen drawn in between. */
 void AZvAGameMode::Boot(APlayerController* PC)
 {
-	const double T0 = FPlatformTime::Seconds();
-	bReady = true;
+	if (BootStep < 0) { BootStep = 0; BootAt = FPlatformTime::Seconds(); return; }
+	if (StepAt <= 0) StepAt = FPlatformTime::Seconds();
 	UWorld* W = GetWorld();
-	Audio = NewObject<UZvAAudio>(this);
-	Audio->Init(W);
-	int32 Seed = 0;
-	if (FParse::Value(FCommandLine::Get(), TEXT("ZvASeed="), Seed)) { FMath::RandInit(Seed); FMath::SRandInit(Seed); } // -benchmark runs are otherwise all alike
-	int32 Place = (int32)ZvAMissionDef(FMath::Max(StartMission, 0)).Land;
-	FParse::Value(FCommandLine::Get(), TEXT("ZvAPlace="), Place); // test aid
-	ZvAPlace() = (EZvAPlace)FMath::Clamp(Place, 0, (int32)EZvAPlace::Count - 1);
-	WorldGen = W->SpawnActor<AZvAWorld>();
-	Fx = W->SpawnActor<AZvAFx>();
-	Units = W->SpawnActor<AZvAUnits>();
-	Rides = W->SpawnActor<AZvARides>();
-	Works = W->SpawnActor<AZvAWorks>();
-	Street = W->SpawnActor<AZvAStreet>();
-	Combat = W->SpawnActor<AZvACombat>();
-	Gunship = W->SpawnActor<AZvAGunship>();
-	Mission = W->SpawnActor<AZvAMission>();
-	WorldGen->Generate();
-	if (StartMission < 0 || bStartFly) AZvAFlight::Warm(W);
-	Fx->Setup();
-	Units->Setup();
-	Rides->Setup();
-	Works->Setup();
-	Street->Setup();
-	Gunship->Setup();
-	PC->Possess(Gunship);
-	PC->SetInputMode(FInputModeGameOnly());
-	PC->SetShowMouseCursor(false);
+	auto Crew = [&] { return TArray<AActor*>{WorldGen, Fx, Units, Rides, Works, Street, Combat, Gunship, Mission}; };
+	switch (BootStep)
+	{
+	case 0:
+	{
+		if (!Audio) Audio = NewObject<UZvAAudio>(this);
+		if (!Audio->Init(W)) return;
+		int32 Seed = 0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("ZvASeed="), Seed)) { FMath::RandInit(Seed); FMath::SRandInit(Seed); } // -benchmark runs are otherwise all alike
+		int32 Place = (int32)ZvAMissionDef(FMath::Max(StartMission, 0)).Land;
+		FParse::Value(FCommandLine::Get(), TEXT("ZvAPlace="), Place); // test aid
+		ZvAPlace() = (EZvAPlace)FMath::Clamp(Place, 0, (int32)EZvAPlace::Count - 1);
+		WorldGen = W->SpawnActor<AZvAWorld>();
+		Fx = W->SpawnActor<AZvAFx>();
+		Units = W->SpawnActor<AZvAUnits>();
+		Rides = W->SpawnActor<AZvARides>();
+		Works = W->SpawnActor<AZvAWorks>();
+		Street = W->SpawnActor<AZvAStreet>();
+		Combat = W->SpawnActor<AZvACombat>();
+		Gunship = W->SpawnActor<AZvAGunship>();
+		Mission = W->SpawnActor<AZvAMission>();
+		for (AActor* A : Crew()) A->SetActorTickEnabled(false); // nothing may run until all of it is there
+		break;
+	}
+	case 1: case 2: case 3: case 4: case 5: WorldGen->Generate(BootStep - 1); break;
+	case 6:
+		if (StartMission < 0 || bStartFly) AZvAFlight::Warm(W);
+		Fx->Setup();
+		break;
+	case 7: Units->Setup(); break;
+	case 8:
+		Rides->Setup();
+		Works->Setup();
+		Street->Setup();
+		break;
+	default:
+		Gunship->Setup();
+		PC->Possess(Gunship);
+		PC->SetInputMode(FInputModeGameOnly());
+		PC->SetShowMouseCursor(false);
+		for (AActor* A : Crew()) A->SetActorTickEnabled(true);
+		bReady = true;
+		Begin();
+	}
+	BootNow[BootStep++] = FMath::Max(.01f, (float)(FPlatformTime::Seconds() - StepAt));
+	StepAt = 0;
+	if (!bReady) return;
+	// Only now, or the percentage would jump halfway. The sounds are kept, so no later load waits for them.
+	FMemory::Memcpy(BootTook, BootNow, sizeof(BootTook));
+	BootTook[0] = .05f;
+	FString Each;
+	for (const float S : BootNow) Each += FString::Printf(TEXT(" %.2f"), S);
+	UE_LOG(LogZvA, Display, TEXT("ZVA_BOOT mission %d ready in %.2f s, steps%s"), StartMission, FPlatformTime::Seconds() - BootAt, *Each);
+}
 
+void AZvAGameMode::Begin()
+{
 	const TCHAR* Cmd = FCommandLine::Get();
 	FParse::Value(Cmd, TEXT("ZvAShots="), ShotEvery);
 	FParse::Value(Cmd, TEXT("ZvAQuitAt="), QuitAt);
@@ -274,7 +353,6 @@ void AZvAGameMode::Boot(APlayerController* PC)
 	ShotIn = ShotEvery;
 	Mission->Setup(bStartFly ? -1 : StartMission, StartPhase, FParse::Param(Cmd, TEXT("ZvABot")));
 	if (bStartFly) { Mission->Choice = StartMission; StartFlight(StartMission, true); }
-	UE_LOG(LogZvA, Display, TEXT("ZVA_BOOT mission %d ready in %.2f s"), StartMission, FPlatformTime::Seconds() - T0);
 }
 
 void AZvAGameMode::TestHooks(float Dt)
@@ -445,6 +523,8 @@ void AZvAGameMode::Tick(float Dt)
 	Super::Tick(Dt);
 	if (!bReady)
 	{
+		if (FString Own; FParse::Param(FCommandLine::Get(), TEXT("ZvALoadShots")) && FParse::Value(FCommandLine::Get(), TEXT("ZvAShotDir="), Own)) // test aid: one picture per loading step
+			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / Own / FString::Printf(TEXT("a_load_%02d_%d.png"), BootStep + 1, Loaded())), true, false);
 		if (APlayerController* PC = GetWorld()->GetFirstPlayerController()) Boot(PC);
 		return;
 	}

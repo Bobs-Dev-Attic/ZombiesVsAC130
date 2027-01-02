@@ -40,6 +40,11 @@ TArrayView<const FZvAScene::FPlace> FZvAScene::Places()
 		{EZvAPlace::AnLoc, TEXT("Jungle market town"), TEXT("MARKET"), 0, 15},
 		{EZvAPlace::Island, TEXT("Island airfield"), TEXT("RUNWAY"), 0, 0},
 		{EZvAPlace::Panama, TEXT("Pacora River bridge"), TEXT("BRIDGEHEAD"), -58, 0},
+		{EZvAPlace::Giza, TEXT("The Pyramids, Giza"), TEXT("CAMP"), 0, 0},
+		{EZvAPlace::Wall, TEXT("The Great Wall, China"), TEXT("VILLAGE"), 0, 118},
+		{EZvAPlace::Tibet, TEXT("Mountain monastery, Tibet"), TEXT("LANDING PLACE"), 62, 52},
+		{EZvAPlace::Sydney, TEXT("Opera House, Sydney"), TEXT("FORECOURT"), -10, 2},
+		{EZvAPlace::Seattle, TEXT("Space Needle, Seattle"), TEXT("LAWN"), -46, 6},
 	};
 	return P;
 }
@@ -110,6 +115,7 @@ FZvAWeather::FForecast FZvAScene::Forecast(int32 Seed) const
 	const FZvASky S[] = {{1.5f, 40, .1f}, {9.5f, 60, .9f}, {1.8f, 75, .2f, Thick}, {4, 50, .4f, .06f, 0, .8f}, {7, 55, .8f, .05f, 0, 1, 1}, {4, 65, .5f, .06f, 0, 0, 0, 0, .8f, 1}, {5, 70, .5f, .08f, 0, 0, 0, .9f}, {2, 130, .3f, 0, .85f}};
 	FZvAWeather::FForecast F;
 	F.From = S[Sky];
+	if (Where().Land == EZvAPlace::Giza) F.From.Rain = F.From.Storm = F.From.Snow = F.From.Cold = 0; // never in that desert
 	if (Where().Land == EZvAPlace::Moscow) { F.From.Cold = 1; F.From.Heat = 0; F.From.Snow = FMath::Max(F.From.Snow, F.From.Rain); F.From.Rain = F.From.Storm = 0; } // the river has to be frozen
 	return F;
 }

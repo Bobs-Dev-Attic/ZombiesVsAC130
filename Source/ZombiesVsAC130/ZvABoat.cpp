@@ -40,10 +40,55 @@ void AZvABoat::Setup(const FVector& At, const FLinearColor& Hull)
 	SetActorLocation(P);
 }
 
+double AZvABoat::Miss(const FVector& Q) const
+{
+	const FVector L = FRotator(0, Yaw, 0).UnrotateVector(Q - P);
+	return FVector2D(FMath::Max(0., FMath::Abs(L.X) - 13 * M), FMath::Max(0., FMath::Abs(L.Y) - 3.5 * M)).Size();
+}
+
+void AZvABoat::Hurt(float Dmg)
+{
+	if (Under > 0 || (Hp -= Dmg) > 0) return;
+	Under = .01f;
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	G->Sound(TEXT("metal_bend"), 1.f, .7f);
+	for (int32 n = 0; n < 4; ++n) G->Fx->AddFire(P + FVector(FMath::FRandRange(-600., 600.), 0, 250), 1.3f, 7);
+}
+
+/** Turns towards the next point, and slows down in the turn and on the last stretch. */
+void AZvABoat::Steer(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	if (Under > 0)
+	{
+		Under += Dt;
+		V = FMath::Max(0., V - 300 * Dt);
+		P += FRotator(0, Yaw, 0).Vector() * V * Dt - FVector(0, 0, 75 * Dt * FMath::Min(Under, 3.f));
+		if (FMath::FRand() < Dt * 10) G->Fx->Splash(FVector(P.X, P.Y, Berth.Z) + FMath::VRand().GetSafeNormal2D() * FMath::FRandRange(0., 1100.), .8f);
+		SetActorLocationAndRotation(P, FRotator(FMath::Min(Under * 3, 24.f), Yaw, FMath::Min(Under * 7, 65.f)));
+		if (Under > 11) Destroy();
+		return;
+	}
+	if (Way.Num())
+	{
+		const FVector D = (Way[0] - P) * FVector(1, 1, 0);
+		const double Off = FMath::FindDeltaAngleDegrees(Yaw, D.Rotation().Yaw), Want = Knots * (FMath::Abs(Off) > 60 ? .25 : 1) * (Way.Num() == 1 && !bLeaving ? FMath::Clamp(D.Size() / (40 * M), .2, 1.) : 1);
+		Yaw += FMath::Clamp(Off, -24. * Dt, 24. * Dt);
+		V = FMath::FInterpConstantTo(V, Want, Dt, 350);
+		P += FRotator(0, Yaw, 0).Vector() * V * Dt;
+		if (D.Size() < (Way.Num() == 1 && !bLeaving ? 2.5 : 14) * M) Way.RemoveAt(0);
+		if (G->Audio) G->Audio->KeepLoop(TEXT("truck_engine"), .10f, .3f);
+		if (FMath::FRand() < Dt * 7) G->Fx->Splash(P - FRotator(0, Yaw, 0).Vector() * 11 * M, .5f);
+	}
+	else V = 0;
+	SetActorLocationAndRotation(P + FVector(0, 0, 9 * FMath::Sin(T * 1.1)), FRotator(.5 * FMath::Sin(T * .9), Yaw, 1.2 * FMath::Sin(T * .7)));
+}
+
 void AZvABoat::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	T += Dt;
+	if (bSails) { if (T - Dt <= 0) Yaw = (Way.Num() ? Way[0] - P : FVector::XAxisVector).Rotation().Yaw; Steer(Dt); return; }
 	if (bLeaving)
 	{
 		V = FMath::Min(V + 120 * Dt, 9. * M);

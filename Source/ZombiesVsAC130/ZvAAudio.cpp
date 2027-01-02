@@ -192,18 +192,22 @@ void FZvAClip::MakeLoop()
 
 static constexpr float EngineLevel = .32f;
 
-void UZvAAudio::Init(UWorld* InWorld)
+bool UZvAAudio::Init(UWorld* InWorld)
 {
 	World = InWorld;
 	// Restarting a mission reloads the map; the sounds are the same, so keep them.
 	static TMap<FName, TArray<FZvAClip>> Kept;
-	if (Kept.Num()) { Clips = Kept; KeepLoop(TEXT("engine"), .32f, 1e9f); return; }
-	Synth();
-	const TArray<FString> Files = FZvAClip::ListFolder(TEXT("SFX"));
+	if (Kept.Num()) { Clips = Kept; KeepLoop(TEXT("engine"), .32f, 1e9f); return true; }
 	int32 Used = 0;
-	const double T0 = FPlatformTime::Seconds();
-	TArray<FName> Names;
-	Clips.GetKeys(Names);
+	TArray<FString> Files;
+	if (Jobs.IsEmpty())
+	{
+		ReadFrom = FPlatformTime::Seconds();
+		Synth();
+		Files = FZvAClip::ListFolder(TEXT("SFX"));
+		NumFiles = Files.Num();
+		Clips.GetKeys(Names);
+	}
 	// Whatever has been recorded, and not only what there is a built-in sound for: creak_00002_.mp3 is a take of creak.
 	for (const FString& File : Files)
 	{
@@ -218,12 +222,11 @@ void UZvAAudio::Init(UWorld* InWorld)
 		{TEXT("hit_metal"), 1.f}, {TEXT("glass"), 1.6f}, {TEXT("splash"), 2.5f}, {TEXT("creak"), 1.6f}, {TEXT("collapse"), 5.5f},
 		{TEXT("burst_air"), 3.5f}, {TEXT("burst_inside"), 4.5f}, {TEXT("ignite"), 2.f}, {TEXT("debris_metal"), 1.2f}, {TEXT("debris_stone"), 1.2f}, {TEXT("metal_bend"), 2.5f},
 		{TEXT("dirt_rain"), 3.f}, {TEXT("smoke_whoosh"), 3.f}, {TEXT("gun30"), .4f}, {TEXT("missile_launch"), 3.f}, {TEXT("bomb_release"), 1.6f}, {TEXT("tree_fall"), 5.3f}, {TEXT("plane_pass"), 8.5f}, {TEXT("transport_land"), 8.5f}, {TEXT("cluster_open"), 2.f}, {TEXT("cluster_burst"), 4.5f}, {TEXT("napalm_burst"), 5.5f}, {TEXT("thunder_near"), 6.f}, {TEXT("thunder_far"), 8.f}};
-	struct FJob { FName Name; FString Path; FZvAClip Clip; bool bRead = false; };
-	TArray<FJob> Jobs;
-	for (const FName Name : Names) for (const FString& F : FZvAClip::FindTakes(Files, Name.ToString())) Jobs.Add({Name, F});
-	ParallelFor(Jobs.Num(), [&Jobs](int32 n)
+	if (Jobs.IsEmpty()) for (const FName Name : Names) for (const FString& F : FZvAClip::FindTakes(Files, Name.ToString())) Jobs.Add({Name, F});
+	const int32 Now_ = FMath::Min(32, Jobs.Num() - JobAt);
+	ParallelFor(Now_, [this](int32 n)
 	{
-		FJob& J = Jobs[n];
+		FJob& J = Jobs[JobAt + n];
 		if (!(J.bRead = FZvAClip::Load(J.Path, J.Clip))) return;
 		J.Clip.Tidy();
 		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow") || J.Name == TEXT("space_drift") || J.Name == TEXT("minigun_loop") || J.Name == TEXT("paddy_night") || J.Name == TEXT("surf") || J.Name == TEXT("rain") || J.Name == TEXT("wind_strong") || J.Name == TEXT("laser_beam") || J.Name == TEXT("laser_hit")) J.Clip.MakeLoop();
@@ -234,6 +237,7 @@ void UZvAAudio::Init(UWorld* InWorld)
 			J.Clip.Trim(Longest.FindRef(J.Name) > 0 ? Longest.FindRef(J.Name) : 5.f, Slow.Contains(J.Name) ? .06f : .4f);
 		}
 	});
+	if ((JobAt += Now_) < Jobs.Num()) return false;
 	const float GunLevel = Clips[TEXT("gun25")][0].Punch();
 	for (const FName Name : Names)
 	{
@@ -254,10 +258,12 @@ void UZvAAudio::Init(UWorld* InWorld)
 		Used += Takes.Num();
 		Clips.Add(Name, MoveTemp(Takes));
 	}
-	UE_LOG(LogZvA, Display, TEXT("ZVA_SOUND loading took %.2f s"), FPlatformTime::Seconds() - T0);
-	UE_LOG(LogZvA, Display, TEXT("ZVA_SOUNDS %d of %d sound files in use"), Used, Files.Num());
+	UE_LOG(LogZvA, Display, TEXT("ZVA_SOUND loading took %.2f s"), FPlatformTime::Seconds() - ReadFrom);
+	UE_LOG(LogZvA, Display, TEXT("ZVA_SOUNDS %d of %d sound files in use"), Used, NumFiles);
 	Kept = Clips;
 	KeepLoop(TEXT("engine"), EngineLevel, 1e9f);
+	Jobs.Empty();
+	return true;
 }
 
 /** Never quite nothing: the mixer drops a silent sound, and a loop would not come back when turned up again. */
