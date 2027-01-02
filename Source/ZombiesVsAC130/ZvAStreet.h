@@ -3,9 +3,6 @@
 #include "ZvACommon.h"
 #include "ZvAStreet.generated.h"
 
-/** What lies about in a street. */
-enum class EZvAProp : uint8 { Mailbox, Can, Bag, Bike, Moto, Picket, Paper, Tyres, Pile, Count };
-
 /**
  * Power lines and street clutter. A pole that breaks takes its wires down with it. The ends hang to the ground, and
  * for as long as the power lasts they spark, kill whoever comes close, living or dead, and set things alight.
@@ -24,7 +21,7 @@ public:
 	void Setup();
 	virtual void Tick(float Dt) override;
 	/** Poles and wires along one side of a road. Nothing goes where a wall, a car or water is. */
-	void Poles(const FVector2D& A, const FVector2D& B, double Off);
+	void Poles(const FVector2D& A, const FVector2D& B, double Off, bool bDead = false);
 	void Place(EZvAProp Kind, const FVector2D& P, double Yaw);
 	void Blast(const FVector& P, double Radius, float Dmg, float Throw);
 	/** Test aid: breaks the pole nearest to P. */
@@ -33,6 +30,9 @@ public:
 	static double Reach(float Rain) { return (3.2 + 2.2 * FMath::Clamp(Rain, 0.f, 1.f)) * M; }
 	/** Height of a wire T of the way along, when its ends are Long cm apart. */
 	static double Sag(double T, double Long) { return -4 * T * (1 - T) * FMath::Min(Long * .045, 190.); }
+
+	/** How many of a kind are still whole. */
+	int32 CountOf(EZvAProp K) const { int32 N = 0; for (const FProp& P : Props) N += P.Kind == K && P.Hp > 0; return N; }
 
 	static constexpr float PowerFor = 28; // seconds from the first break until the line trips
 	static constexpr int32 MaxHot = 6;    // live ends sparking at one time
@@ -56,6 +56,7 @@ private:
 	int32 NextProp = 0;
 	double Clock = 0;
 	FRandomStream Rng{5150};
+	int32 BoxesIn() const;
 	void Snap(int32 Pole);
 	void Topple(int32 Pole, const FVector& Push);
 	void Smash(FProp& K, const FVector& Push);

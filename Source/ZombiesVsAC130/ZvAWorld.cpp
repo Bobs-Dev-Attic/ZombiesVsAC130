@@ -171,6 +171,7 @@ void AZvAWorld::Generate()
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
 	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else if (ZvAPlace() == EZvAPlace::Moscow) BuildMoscow(); else if (ZvAPlace() == EZvAPlace::Suburb) BuildSuburb(); else BuildTown();
+	Furnish();
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
 		UPhysicalMaterial* Pm = NewObject<UPhysicalMaterial>(this);
@@ -243,6 +244,8 @@ void AZvAWorld::BuildLights()
 
 void AZvAWorld::SetLook(EZvALook L)
 {
+	static const bool bDay = FParse::Param(FCommandLine::Get(), TEXT("ZvADay")); // test aid: broad daylight everywhere
+	if (bDay) L = EZvALook::Noon;
 	struct FLook { FRotator Sun; float Power; FLinearColor SunCol; float Fog; FLinearColor FogCol, Low, High; float Amb; };
 	static const FLook Looks[] = {
 		/* Dusk     */ {FRotator(-36, 118, 0), 2.5f, {1.f, .74f, .48f}, .006f, {.52f, .36f, .26f}, {.93f, .60f, .38f}, {.30f, .37f, .46f}, .75f},

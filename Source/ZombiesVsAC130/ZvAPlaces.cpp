@@ -898,6 +898,139 @@ void AZvAWorld::BuildSuburb()
 	for (const FParked& K : Parked) Obstruct(FVector(K.At, HeightAt(K.At.X, K.At.Y) + 60), ZvAKit(K.Type).HullH * 2, FRotator(0, K.Yaw, 0).Quaternion(), -1);
 }
 
+/** What people left lying about, place by place and only what belongs to the year. It has its own dice, so nothing else on the map moves. */
+void AZvAWorld::Furnish()
+{
+	using P = EZvAProp;
+	FRandomStream Own(8808 + (int32)ZvAPlace());
+	auto Put = [&](P K, double X, double Y, double Yaw) { Things.Add({K, FVector2D(X, Y) * M, Yaw}); };
+	// A loose group round a point
+	auto Heap = [&](std::initializer_list<P> Kinds, double X, double Y, double R, int32 N)
+	{
+		for (int32 n = 0; n < N; ++n) { const double A = Own.FRandRange(0.f, 2 * UE_PI), D = R * FMath::Sqrt(Own.FRand()); Put(Kinds.begin()[n % (int32)Kinds.size()], X + FMath::Cos(A) * D, Y + FMath::Sin(A) * D, Own.FRandRange(0.f, 360.f)); }
+	};
+	// Along both sides of a road, facing it, Off metres from the middle. Nothing is put in a carriageway.
+	auto Verge = [&](std::initializer_list<P> Kinds, double X0, double Y0, double X1, double Y1, double Off, double Gap, float Chance)
+	{
+		const FVector2D A(X0, Y0), D = (FVector2D(X1, Y1) - A).GetSafeNormal(), S(-D.Y, D.X);
+		const double Long = FVector2D::Distance(A, FVector2D(X1, Y1)), Yaw = FMath::RadiansToDegrees(FMath::Atan2(S.Y, S.X));
+		for (int32 s = -1; s <= 1; s += 2)
+			for (double T = Gap * Own.FRandRange(.3f, .9f); T < Long; T += Gap * Own.FRandRange(.7f, 1.3f))
+			{
+				const FVector2D Q = A + D * T + S * s * (Off + Own.FRandRange(0.f, .7f));
+				if (Own.FRand() < Chance && Terrain->SurfaceAt(FVector(Q * M, 0)) != EZvASurf::Cement) Put(Kinds.begin()[Own.RandRange(0, (int32)Kinds.size() - 1)], Q.X, Q.Y, s > 0 ? Yaw + 180 : Yaw);
+			}
+	};
+	switch (ZvAPlace())
+	{
+	case EZvAPlace::Town:
+		for (int32 k : {-2, -1, 1, 2})
+		{
+			Verge({P::Hydrant, P::Bench, P::Dumpster, P::Bag, P::Can, P::Luggage}, -190, k * 64, 190, k * 64, 7.4, 19, .6f);
+			Verge({P::Hydrant, P::Shelter, P::Bench, P::Bag, P::Can, P::Barrier}, k * 64, -190, k * 64, 190, 7.4, 24, .55f);
+		}
+		// Aid tents by the school and the fire station, and a hunters' camp in the woods
+		Heap({P::Tent, P::Cot, P::Crate, P::Cot, P::Luggage}, -104, -112, 9, 10);
+		Heap({P::Crate, P::Drum, P::Cot, P::Barrier}, 72, -76, 8, 8);
+		Heap({P::Luggage, P::Cot, P::Crate}, 118, 78, 8, 8);
+		Heap({P::Tent, P::Crate, P::Bench, P::Drum}, 8, -262, 13, 9);
+		break;
+	case EZvAPlace::Valley:
+		Streets.Add({FVector2D(98, -320) * M, FVector2D(98, 320) * M, 9 * M});
+		Streets.Add({FVector2D(-106, -320) * M, FVector2D(-106, 320) * M, -8 * M});
+		Verge({P::Barrier, P::Tyres, P::Bag, P::Luggage, P::Hydrant}, 98, -300, 98, 300, 7.6, 24, .6f);
+		Verge({P::Mailbox, P::Can, P::Bag, P::Hay, P::Bench}, -106, -300, -106, 300, 7.2, 21, .6f);
+		Heap({P::Luggage, P::Barrier, P::Luggage, P::Bench}, 168, 0, 24, 26);       // the terminal kerb
+		Heap({P::Luggage, P::Luggage, P::Paper}, 206, 0, 26, 24);                     // dropped on the apron
+		Heap({P::Crate, P::Drum, P::Crate}, 190, 108, 22, 18);                        // hangars
+		Heap({P::Dumpster, P::Bag, P::Can, P::Paper}, 110, 168, 12, 14);              // behind the mall
+		Heap({P::Paper, P::Bag, P::Can, P::Barrier, P::Luggage}, 146, 236, 30, 34);   // its car park
+		Heap({P::Stall, P::Bench, P::Can, P::Barrier}, 118, -176, 15, 14);            // outside the stadium
+		for (int32 k = -3; k <= 3; ++k) { Put(P::Barrier, 84, k * 3.6, 90 + k * 4); Put(P::Barrier, -84, k * 3.6, 90 - k * 5); }
+		Things.RemoveAll([](const FThing& T) { return T.Kind == P::Barrier && FMath::Abs(T.P.Y) < 5 * M && FMath::Abs(FMath::Abs(T.P.X) - 84 * M) < M; }); // way through
+		break;
+	case EZvAPlace::Pass:
+	{
+		// 1970: a supply road on foot and by truck. Loads under canvas, fuel, and bicycles that carried both.
+		for (int32 k = -4; k <= 4; ++k)
+		{
+			const double Y = k * 52 + 14, X = AZvATerrain::PassX(Y * M) / M, S = k & 1 ? 15 : -15;
+			if (FMath::Abs(Y) < 40) continue;
+			Heap({P::Crate, P::Drum, P::Bike, P::Crate, P::Tent, P::Tyres}, X + S, Y, 7, 11);
+		}
+		const double X0 = AZvATerrain::PassX(0) / M;
+		Heap({P::Crate, P::Drum, P::Crate, P::Cot, P::Bench}, X0 - 24, 9, 7, 9);
+		break;
+	}
+	case EZvAPlace::Delta:
+		// 1965: stores in the camp, and village life along the causeway
+		Heap({P::Crate, P::Drum, P::Crate}, -4, -12, 9, 11);
+		Heap({P::Tent, P::Cot, P::Crate, P::Laundry}, 22, 24, 10, 10);
+		for (const FVector2D& H : {FVector2D(-168., 9.), FVector2D(-170., -9.), FVector2D(-188., 11.), FVector2D(-191., -10.), FVector2D(-210., 9.), FVector2D(-214., -9.), FVector2D(-182., 30.), FVector2D(-205., 30.), FVector2D(-176., -31.)})
+		{
+			Heap({P::Jar, P::Crate, P::Jar}, H.X + 5, H.Y, 3, 2 + Own.RandRange(0, 1));
+			if (Own.FRand() < .5f) Put(P::Laundry, H.X - 7, H.Y, Own.FRandRange(0.f, 180.f));
+		}
+		Heap({P::Cart, P::Hay, P::Bike, P::Cart, P::Stall, P::Hay}, -196, 2, 32, 20);
+		Put(P::Stall, -183, 8, -90); Put(P::Stall, -199, -8, 90); Put(P::Cart, -120, 6, 8);
+		for (int32 k = 0; k < 9; ++k) Put(P::Hay, -60 - Own.FRandRange(0.f, 190.f), (k & 1 ? 1 : -1) * Own.FRandRange(58.f, 200.f), 0);
+		break;
+	case EZvAPlace::Island:
+		// 1983: a building site by the sea
+		Streets.Add({FVector2D(-225, -112) * M, FVector2D(-90, -112) * M, 0, true});
+		Heap({P::Pipes, P::Mixer, P::Drum, P::Crate, P::Barrier}, 74, -72, 26, 26);
+		Heap({P::Pipes, P::Pipes, P::Crate, P::Drum}, -78, -66, 16, 14);
+		Heap({P::Drum, P::Drum, P::Crate}, 128, -76, 10, 12);
+		for (int32 r = 0; r < 2; ++r) for (int32 n = 0; n < 4; ++n) { Put(P::Laundry, -208 + n * 32, -63 - r * 22, 90); Heap({P::Bench, P::Drum, P::Can, P::Crate}, -204 + n * 32, -64 - r * 22, 6, 3); }
+		Heap({P::Bench, P::Bike, P::Bag, P::Luggage, P::Bench}, CampusAt().X / M, CampusAt().Y / M - 8, 20, 18);
+		for (int32 k = -6; k <= 6; ++k) { Put(P::Drum, k * 42, 21, 0); Put(P::Drum, k * 42 + 1, 21.6, 0); }
+		break;
+	case EZvAPlace::AnLoc:
+		// 1972: a market town under siege. The power has been off for weeks.
+		Streets.Add({FVector2D(0, -310) * M, FVector2D(0, 310) * M, 7.6 * M, true});
+		for (int32 k = -2; k <= 2; ++k) Verge({P::Stall, P::Jar, P::Crate, P::Bike, P::Drum, P::Laundry, P::Cart}, -118, k * 50, 118, k * 50, 5.4, 8.5, .7f);
+		for (int32 s = -1; s <= 1; s += 2) Verge({P::Jar, P::Bag, P::Crate, P::Bike, P::Bench}, s * 60, -140, s * 60, 95, 5.4, 10, .6f);
+		Heap({P::Stall, P::Cart, P::Stall, P::Jar, P::Crate}, 12, 12, 11, 12);
+		Heap({P::Cot, P::Crate, P::Drum, P::Tent, P::Cot}, 30, 90, 11, 14);
+		Heap({P::Tent, P::Crate, P::Cot}, -30, 88, 9, 8);
+		break;
+	case EZvAPlace::Panama:
+		// 1989: farms and roadside stands, with the power still on
+		for (int32 s = -1; s <= 1; s += 2) Streets.Add({FVector2D(s * 60, 0) * M, FVector2D(s * 410, 0) * M, s * 8.4 * M});
+		for (int32 s = -1; s <= 1; s += 2) Verge({P::Mailbox, P::Can, P::Stall, P::Tyres, P::Bag, P::Drum}, s * 80, 0, s * 320, 0, 8, 21, .55f);
+		for (double X = -250; X < -62; X += 3) if (Own.FRand() < .86f) Put(P::Picket, X, 13.5, 0);
+		for (int32 k = 0; k < 16; ++k) Put(P::Hay, Own.FRandRange(-250.f, -70.f), Own.FRandRange(50.f, 185.f), 0);
+		Heap({P::Hay, P::Drum, P::Crate, P::Cart, P::Laundry}, -150, 102, 11, 12);
+		for (const FVector2D& H : {FVector2D(92., 15.), FVector2D(128., -16.), FVector2D(163., 16.), FVector2D(214., -15.), FVector2D(-148., -14.), FVector2D(-176., -17.)}) Heap({P::Laundry, P::Bench, P::Drum}, H.X, H.Y, 5, 4);
+		break;
+	case EZvAPlace::London:
+		for (const double Y : {112., 188., 264., -168., -244.})
+		{
+			Verge({P::PillarBox, P::Bench, P::Can, P::Bag, P::Bike, P::Barrier, P::Luggage}, -210, Y, 210, Y, 6.2, 10, .65f);
+			for (int32 s = -1; s <= 1; s += 2) { Put(P::PhoneBox, s * 16, Y + 6.6, -90); Put(P::PhoneBox, s * 17.4, Y + 6.6, -90); Put(P::Shelter, s * 44, Y - 6.8, 90); }
+		}
+		Verge({P::PillarBox, P::PhoneBox, P::Bench, P::Barrier, P::Bag}, 0, 66, 0, 330, 7.2, 20, .6f);
+		Verge({P::Bench, P::Bag, P::Bike, P::Dumpster}, 0, -90, 0, -320, 7.2, 20, .55f);
+		Heap({P::Stall, P::Crate, P::Stall, P::Bag}, -52, 124, 13, 14);                 // a street market
+		Heap({P::Luggage, P::Crate, P::Luggage, P::Drum, P::Barrier}, 104, -60, 20, 26); // what they could not take on the boats
+		break;
+	case EZvAPlace::Moscow:
+		for (const double Y : {92., 172., 254., -62.}) Verge({P::Bench, P::Kiosk, P::Can, P::Bag, P::Luggage, P::Barrier}, -210, Y, 210, Y, 7, 11, .65f);
+		for (const double X : {28., 110.}) Verge({P::Kiosk, P::Bench, P::Bag, P::Shelter}, X, 105, X, 320, 7.4, 14, .6f);
+		// Tank traps across the roads to the square, with gaps for the trucks
+		for (int32 k = -4; k <= 4; ++k) { if (FMath::Abs(k) > 1) { Put(P::Hedgehog, 30 + k * 5.5, -74, k * 23); Put(P::Hedgehog, 29 + k * 6, -138, k * 31); } }
+		Heap({P::Luggage, P::Crate, P::Bench, P::Luggage, P::Drum}, 40, -232, 17, 20);
+		break;
+	case EZvAPlace::Suburb:
+		for (int32 k = -1; k <= 1; ++k) Verge({P::Hydrant, P::Dumpster, P::Luggage, P::Bench, P::Barrier}, -200, k * 64, 200, k * 64, 7.2, 31, .5f);
+		Heap({P::Dumpster, P::Bench, P::Bag, P::Can}, 200, 22, 8, 8);
+		Heap({P::Drum, P::Tyres, P::Can, P::Drum}, 201, -28, 8, 9);
+		Heap({P::Cot, P::Tent, P::Crate, P::Luggage}, -96, -78, 7, 8);
+		break;
+	default: break;
+	}
+}
+
 /** -ZvATour: photographs the landmarks of a place, then shells them. Use with -ZvAPlace=1. */
 void AZvAGameMode::Tour()
 {
