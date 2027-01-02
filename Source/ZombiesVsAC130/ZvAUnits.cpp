@@ -501,6 +501,7 @@ void AZvAUnits::Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear)
 	else ++TheirKills;
 	G->Mission->OnUnitDied(U.Type, U.Group, Weapon);
 	if (!U.IsZombie()) { Dying.Add({U, Vel, U.Type == EZvAUnit::Dummy ? Tear : 0.f}); return; }
+	G->Works->Bury(U.P);
 	const FVector Mid = U.P + FVector(0, 0, (U.bCrawl ? 25 : 110) * U.Scale);
 	G->Fx->Gore(Mid, Vel, 2 + FMath::RoundToInt32(Tear * 9), 6 + FMath::RoundToInt32(Tear * 12));
 	G->WorldGen->Terrain->Decal(U.P, Rnd(55, 95) * (.7f + Tear) * U.Scale, FLinearColor(.12f, .006f, .005f), .33f);
@@ -759,7 +760,7 @@ void AZvAUnits::Tick(float Dt)
 		if (U.Hp <= 0) Kill(i, U.V * .5 + FVector(0, 0, 40), ByFire);
 	}
 
-	TArray<int32> Eaten, Saved, Under;
+	TArray<int32> Eaten, Saved, Under, Staked;
 	for (int32 i = 0; i < Units.Num(); ++i)
 	{
 		FUnit& U = Units[i];
@@ -878,7 +879,11 @@ void AZvAUnits::Tick(float Dt)
 		const bool bWade = U.State != EState::Hold && World->IsWading(U.P.X, U.P.Y);
 		const double Spd = (U.State == EState::Attack ? U.Speed * .15 : U.State == EState::Hold ? 0 : U.Speed) * (bWade ? .45 : Mud < 1 && World->Terrain->SurfaceAt(U.P) <= EZvASurf::Grass ? Mud : bSnowy && World->Terrain->SurfaceAt(U.P) != EZvASurf::Cement && World->Terrain->IceTop(U.P.X, U.P.Y) <= AZvATerrain::NoWater ? G->Weather.Trudge() : 1);
 		if (bWade && FMath::FRand() < Dt * 2.5f) G->Fx->Splash(FVector(U.P.X, U.P.Y, World->Terrain->WaterAt(U.P.X, U.P.Y)), .22f);
-		U.V = FMath::VInterpTo(U.V, Want.GetClampedToMaxSize2D(1) * Spd, Dt, 5);
+		double Lift = 0;
+		bool bStakes = false;
+		const float Climb = U.IsZombie() && G->Works->Ditches.Num() ? G->Works->Ditched(U.P, U.Type == EZvAUnit::Brute, Lift, bStakes) : 1.f;
+		if (bStakes && U.Type != EZvAUnit::Brute && (U.Hp -= 4 * Dt) <= 0) { Staked.Add(U.Id); continue; }
+		U.V = FMath::VInterpTo(U.V, Want.GetClampedToMaxSize2D(1) * Spd * Climb, Dt, Climb < 1 ? 12 : 5);
 		U.V.Z = 0;
 		const FVector N = U.P + U.V * Dt;
 		if (!World->IsBlocked(N) || World->IsBlocked(U.P)) U.P = N;
@@ -888,6 +893,7 @@ void AZvAUnits::Tick(float Dt)
 		if (U.IsZombie() && U.State != EState::Hold && G->Works->Meet(U.P, U.V * Dt, 24 * U.Scale, U.Type == EZvAUnit::Brute ? 40.f : 2.f, Dt)) U.State = EState::Attack;
 		if (World->Terrain->IsHole(U.P.X, U.P.Y)) { Under.Add(U.Id); continue; }
 		Stand(U);
+		U.P.Z += Lift;
 		if (bSnowy)
 			if (const double Went = FVector::DistSquared2D(U.P, U.Trod); Went > FMath::Square(2.4 * M))
 			{
@@ -916,6 +922,7 @@ void AZvAUnits::Tick(float Dt)
 		G->Fx->Splash(FVector(P.X, P.Y, Map->Terrain->WaterAt(P.X, P.Y)), .6f);
 		Kill(I, FVector(0, 0, -150), -1);
 	}
+	for (int32 Id : Staked) { const int32 I = Find(Id); if (I != INDEX_NONE) Kill(I, FVector(0, 0, -60), -1); }
 	for (int32 Id : Eaten) { const int32 I = Find(Id); if (I != INDEX_NONE) Kill(I, FMath::VRand() * 120, -1); }
 	for (int32 Id : Saved)
 	{

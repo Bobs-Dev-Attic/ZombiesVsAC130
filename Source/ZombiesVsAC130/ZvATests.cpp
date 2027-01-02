@@ -218,6 +218,23 @@ bool FZvABallistics::RunTest(const FString&)
 	return true;
 }
 
+ZVA_TEST(FencesAndDitches)
+bool FZvAFencesAndDitches::RunTest(const FString&)
+{
+	auto Hp = [](EZvAWork K) { return FZvABarrier::Make(K, FVector::ZeroVector, 0).Hp; };
+	TestTrue(TEXT("every kind stands for a while"), [&] { for (int32 k = 0; k < (int32)EZvAWork::Count; ++k) if (Hp((EZvAWork)k) < 50) return false; return true; }());
+	TestTrue(TEXT("planks go before chain-link, and that before a car"), Hp(EZvAWork::Planks) < Hp(EZvAWork::Mesh) && Hp(EZvAWork::Mesh) < Hp(EZvAWork::Wreck));
+	TestTrue(TEXT("sandbags outlast what people make, but for a car"), Hp(EZvAWork::Junk) < Hp(EZvAWork::Bags) && Hp(EZvAWork::Mesh) < Hp(EZvAWork::Bags));
+	TestTrue(TEXT("wood burns, metal does not"), FZvABarrier::Make(EZvAWork::Pallets, FVector::ZeroVector, 0).Burns() && !FZvABarrier::Make(EZvAWork::Mesh, FVector::ZeroVector, 0).Burns());
+	FZvADitch D = FZvADitch::Make(FVector2D(0, 0), FVector2D(20, 0) * M, true);
+	TestEqual(TEXT("five lengths of 4 m"), D.Fill.Num(), 5);
+	TestTrue(TEXT("knows who is in it"), D.BayAt(FVector(9, 1, 0) * M) == 2 && D.BayAt(FVector(9, 4, 0) * M) == -1 && D.BayAt(FVector(-1, 0, 0) * M) == -1 && D.BayAt(FVector(21, 0, 0) * M) == -1);
+	TestTrue(TEXT("brutes climb out faster"), FZvADitch::Pace(0, true) > FZvADitch::Pace(0, false) * 2);
+	TestTrue(TEXT("a full ditch hardly slows anyone"), FZvADitch::Pace(1, false) > .9f);
+	TestTrue(TEXT("soldiers dig deeper, and it takes more bodies to fill"), D.Depth > FZvADitch::Make(FVector2D::ZeroVector, FVector2D(5 * M, 0), false).Depth && D.PerBody() < FZvADitch::Make(FVector2D::ZeroVector, FVector2D(5 * M, 0), false).PerBody());
+	return true;
+}
+
 ZVA_TEST(VoiceSheet)
 bool FZvAVoiceSheet::RunTest(const FString&)
 {
@@ -225,7 +242,7 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 478);
+	TestEqual(TEXT("line count"), L.Num(), 487);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());

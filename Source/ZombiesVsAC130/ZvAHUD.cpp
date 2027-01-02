@@ -317,7 +317,7 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
-		Text(TEXT("UP / DOWN or 1-9, 0, -, = mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
+		Text(TEXT("UP / DOWN or 1-9, 0, -, =, [ mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
 		return;
 	}
 	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)

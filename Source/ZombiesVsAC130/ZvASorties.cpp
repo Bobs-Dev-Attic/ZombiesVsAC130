@@ -236,6 +236,19 @@ void AZvAMission::TickAllies(float Dt)
 	}
 	if (G->Works->Broken >= WasBroken + 3) { WasBroken = G->Works->Broken; Call(TEXT("ALY_033"), 50, 6); }
 	TickCarrier(Dt);
+	TickFences();
+}
+
+/** What the crew and the people on the ground say about fences and ditches. */
+void AZvAMission::TickFences()
+{
+	const AZvAWorks* W = AZvAGameMode::Get(this)->Works;
+	if (W->Ours > WasOurs) { WasOurs = W->Ours; Bark(TEXT("FNC_014"), 40); }
+	if (W->Caved > WasCaved) { WasCaved = W->Caved; Bark(TEXT("FNC_016"), 40); }
+	if (W->Breached > WasBreached) { WasBreached = W->Breached; Call(TEXT("FNC_011"), 45, 5); }
+	if (W->Mended > WasMended) { WasMended = W->Mended; Call(TEXT("FNC_015"), 70, 8); }
+	if (W->Held >= 5) Call(TEXT("FNC_010"), 60, 4);
+	if (W->Fullest > .75f) Call(TEXT("FNC_013"), 1000, 8); else if (W->Buried >= 3) Call(TEXT("FNC_012"), 1000, 6);
 }
 
 /** The carrier: drives out, drops its ramp, and brings people back. On the crash site it only delivers soldiers. */
@@ -355,9 +368,12 @@ void AZvAMission::StartSortie()
 	CivTotal = NextEvent = Lift = Seats = Helo = Called = 0;
 	LiveTime = DoorCd = HeldFor = 0;
 	HeldWaves = 0;
+	WasOurs = WasCaved = WasBreached = WasMended = 0;
 	bDone = false;
 	FailReason.Reset();
 	FVector Orbit = FVector::ZeroVector;
+	// How far a building reaches from its middle each way, for a fence round it
+	auto Reach = [World](int32 B) { FVector2D H(0, 0); for (const AZvAWorld::FBlock& K : World->Buildings[B].Blocks) H = FVector2D(FMath::Max(H.X, FMath::Abs(K.P.X - World->Buildings[B].Centre.X) + 2 * M), FMath::Max(H.Y, FMath::Abs(K.P.Y - World->Buildings[B].Centre.Y) + 2 * M)); return H; };
 	switch ((EZvAJob)Index)
 	{
 	case EZvAJob::Rescue:
@@ -376,6 +392,8 @@ void AZvAMission::StartSortie()
 		Wk->Line(EZvAWork::Wire, FVector(56, 150, 0) * M, FVector(73, 150, 0) * M, 3);
 		Wk->Line(EZvAWork::Wire, FVector(42, 120, 0) * M, FVector(42, 137, 0) * M, 3);
 		Wk->Line(EZvAWork::Block, FVector(118, 148, 0) * M, FVector(139, 148, 0) * M, 4);
+		Wk->Yard(Sites[0].P, Reach(World->Clinic), 7 * M, AZvAWorld::PadAt());
+		Say({TEXT("FNC_001"), TEXT("FNC_002")});
 		break;
 	case EZvAJob::Bridge:
 	{
@@ -393,6 +411,7 @@ void AZvAMission::StartSortie()
 			Wk->AddNest(Block + FVector(-5, s * 20, 0) * M, 180 + s * 12);
 			Wk->Line(EZvAWork::Block, Block + FVector(-14, s * 7, 0) * M, Block + FVector(-14, s * 16, 0) * M);
 			Wk->Line(EZvAWork::Wire, Block + FVector(-20, s * 5, 0) * M, Block + FVector(-20, s * 26, 0) * M);
+			Wk->Dig(FVector(-224, s * 4, 0) * M, FVector(-224, s * 46, 0) * M, true); // on the far bank, in front of Hammer
 		}
 		for (int32 i = 0; i < 8; ++i) U->Spawn(EZvAUnit::Soldier, World->FindOpen(Block + FVector(-5 + (i & 1) * 2.5, -10.5 + i * 3, 0) * M, 0, 1 * M), 5, true);
 		AddSquad(TEXT("HAMMER"), FVector(-196, 0, 0) * M, FVector(-212, 0, 0) * M, 2, 6);
@@ -414,6 +433,14 @@ void AZvAMission::StartSortie()
 		Wk->Line(EZvAWork::Wire, FVector(150, 119, 0) * M, FVector(150, 137, 0) * M, 3);
 		Wk->Line(EZvAWork::Wire, FVector(119, 150, 0) * M, FVector(137, 150, 0) * M, 3);
 		Wk->Line(EZvAWork::Block, FVector(-139, -128, 0) * M, FVector(-118, -128, 0) * M, 4);
+		for (const FSite& K : Sites) Wk->Yard(K.P, Reach(K.Building), 7 * M, FVector::ZeroVector);
+		// A ditch outside the school's fence on its two open sides
+		{
+			const FVector2D H = Reach(World->School) + FVector2D(13, 13) * M;
+			const FVector C = Sites[1].P;
+			for (int32 s = -1; s <= 1; s += 2) { Wk->Dig(C + FVector(-H.X, s * H.Y, 0), C + FVector(H.X, s * H.Y, 0), false); Wk->Dig(C + FVector(s * H.X, -H.Y, 0), C + FVector(s * H.X, H.Y, 0), false); }
+		}
+		Say({TEXT("FNC_001")});
 		break;
 	case EZvAJob::Convoy:
 	{
@@ -582,6 +609,7 @@ void AZvAMission::StartSortie()
 			Wk->Line(EZvAWork::Wire, FVector(X - 12, -7, 0) * M, FVector(X + 12, -7, 0) * M, 3);
 		}
 		Wk->AddNest(FVector(-92, 122, 0) * M, 180);
+		Wk->Dig(FVector(-100, -14, 0) * M, FVector(100, -14, 0) * M, true); // roads stay open
 		G->Gunship->SetSensor(EZvASensor::Day);
 		Say({TEXT("ANL_001"), TEXT("ANL_002"), TEXT("ANL_003"), TEXT("ANL_005"), TEXT("ANL_006"), TEXT("ANL_004")});
 		break;
@@ -631,6 +659,9 @@ void AZvAMission::StartSortie()
 		Wk->AddNest(FVector(38, -84, 0) * M, 200);
 		Wk->AddNest(FVector(104, -84, 0) * M, -75);
 		Wk->Line(EZvAWork::Bags, FVector(44, -88, 0) * M, FVector(62, -88, 0) * M);
+		Wk->Fence(FVector(16, -104, 0) * M, FVector(128, -104, 0) * M, FVector(72, -90, 0) * M, FVector(72, -120, 0) * M);
+		Wk->Fence(FVector(-56, 98, 0) * M, FVector(64, 98, 0) * M, FVector(0, 80, 0) * M, FVector(0, 120, 0) * M);
+		for (int32 s = -1; s <= 1; s += 2) Wk->Dig(FVector(s * 9, 108, 0) * M, FVector(s * 80, 108, 0) * M, false);
 		// Two groups of three buses, on the left side of the road
 		Rd->StartConvoy({Spot(-2.5, 345), Spot(-2.5, -72.5), Spot(74, -72.5)}, {EZvARide::Decker, EZvARide::Decker, EZvARide::Decker}, 130 * M);
 		Boats.Reset();
@@ -662,6 +693,9 @@ void AZvAMission::StartSortie()
 		Guard(Square, 11 * M, 8);
 		Wk->AddNest(FVector(2, -134, 0) * M, 75);
 		Wk->AddNest(FVector(58, -134, 0) * M, 105);
+		Wk->Fence(FVector(-14, -127, 0) * M, FVector(18, -127, 0) * M, FVector(8, -120, 0) * M, FVector(8, -136, 0) * M);
+		Wk->Fence(FVector(42, -127, 0) * M, FVector(74, -127, 0) * M, FVector(52, -120, 0) * M, FVector(52, -136, 0) * M);
+		for (int32 s = -1; s <= 1; s += 2) Wk->Dig(FVector(28 + s * 10, -42, 0) * M, FVector(28 + s * 84, -42, 0) * M, true);
 		// The trucks wait nose to tail along the shops.
 		Rd->StartConvoy({Spot(60, -130), Spot(60, -430)}, {EZvARide::ArmyTruck, EZvARide::ArmyTruck, EZvARide::ArmyTruck, EZvARide::ArmyTruck}, 100 * M);
 		Rd->StopAt = 109 * M;
@@ -743,7 +777,7 @@ void AZvAMission::TickSortie(float Dt)
 		FString Thick;
 		int32 n = 0;
 		for (const auto& W : Where) if (n++ < 6) Thick += FString::Printf(TEXT(" %d at (%d,%d)"), W.Value, W.Key.X, W.Key.Y);
-		UE_LOG(LogZvA, Display, TEXT("ZVA_CROWD%s | ground forces killed %d, barriers broken %d"), *Thick, G->Units->TheirKills, G->Works->Broken);
+		UE_LOG(LogZvA, Display, TEXT("ZVA_CROWD%s | ground forces killed %d, barriers broken %d, fences breached %d, by us %d, put up again %d, caved %d, in ditches %d (%d ditches, fullest %.2f)"), *Thick, G->Units->TheirKills, G->Works->Broken, G->Works->Breached, G->Works->Ours, G->Works->Mended, G->Works->Caved, G->Works->Buried, G->Works->Ditches.Num(), G->Works->Fullest);
 	}
 	if (Phase != EZvAPhase::Live) return;
 	if (G->Units->FriendlyFire + G->Rides->LostToYou * 2 >= 6) Fail(TEXT("Too many friendlies hit by your guns"));

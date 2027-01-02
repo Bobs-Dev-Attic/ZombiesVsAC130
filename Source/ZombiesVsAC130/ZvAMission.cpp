@@ -531,7 +531,10 @@ void AZvAMission::Tick(float Dt)
 		else if (Phase == EZvAPhase::Debrief && Pressed({EKeys::N, EKeys::Gamepad_FaceButton_Left})) G->Restart((Index + 1) % NumMissions, 0, FZvAOptions::Get().bFlight);
 		break;
 	}
-	if (bBot && Phase == Was) Bot(Dt);
+	// -ZvAGaze=X -ZvAGazeY=Y: just looks at that spot, in metres, for pictures
+	static const FVector Gaze = [] { float X = 1e6, Y = 0; FParse::Value(FCommandLine::Get(), TEXT("ZvAGaze="), X); FParse::Value(FCommandLine::Get(), TEXT("ZvAGazeY="), Y); return FVector(X, Y, 0) * M; }();
+	if (bBot && Gaze.X < 1e7 && Phase != EZvAPhase::Title) AZvAGameMode::Get(this)->Gunship->AimAt(Gaze);
+	else if (bBot && Phase == Was) Bot(Dt);
 }
 
 /** Plays the mission on its own for automated checks (-ZvABot). It reacts late and misses a little, like a person. */

@@ -49,6 +49,8 @@ public:
 
 	/** Digs the hole this shell makes in whatever it landed on. */
 	EZvASurf Crater(const FVector& P, EZvAWeapon W, float Scale = 1.f);
+	/** Cuts a ditch with sloping sides, and throws the earth up beside it. */
+	void Trench(const FVector2D& A, const FVector2D& B, double HalfWide, double Depth);
 	/** Shreds, topples or burns plants near a blast. */
 	void BlastPlants(const FVector& P, EZvAWeapon W);
 	void Decal(const FVector& P, double Radius, const FLinearColor& Col, float Heat);
