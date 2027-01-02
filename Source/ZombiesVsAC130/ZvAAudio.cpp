@@ -115,11 +115,11 @@ void FZvAClip::Tidy()
 	for (int16& S : Pcm) S = (int16)FMath::Clamp((int32)S * 30000 / Peak, -32767, 32767);
 }
 
-void FZvAClip::Trim(float MaxSeconds)
+void FZvAClip::Trim(float MaxSeconds, float Start)
 {
 	int32 Peak = 0, A = 0;
 	for (int16 S : Pcm) Peak = FMath::Max(Peak, FMath::Abs((int32)S));
-	while (A < Pcm.Num() && FMath::Abs((int32)Pcm[A]) < Peak * .4f) ++A;
+	while (A < Pcm.Num() && FMath::Abs((int32)Pcm[A]) < Peak * Start) ++A;
 	A = FMath::Max(A - Rate / 125, 0); // keep 8 ms of the attack
 	const int32 Max = (int32)(MaxSeconds * Rate), N = FMath::Min(Pcm.Num() - A, Max);
 	if (N <= 0) return;
@@ -204,14 +204,20 @@ void UZvAAudio::Init(UWorld* InWorld)
 	const double T0 = FPlatformTime::Seconds();
 	TArray<FName> Names;
 	Clips.GetKeys(Names);
-	Names.Append({TEXT("gun25_loop"), TEXT("gun25_tail"), TEXT("jungle_night"), TEXT("river_flow"), TEXT("tree_fall")}); // recordings only; without them the gun is built from single shots
+	// Whatever has been recorded, and not only what there is a built-in sound for: creak_00002_.mp3 is a take of creak.
+	for (const FString& File : Files)
+	{
+		const FString Base = FPaths::GetBaseFilename(File);
+		const int32 Take = Base.Find(TEXT("_0"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+		Names.AddUnique(Take > 0 ? *Base.Left(Take) : *Base);
+	}
 	// Longest useful length of each one-shot. The rapid ones are short so they do not pile up.
 	static const TMap<FName, float> Longest = {
 		{TEXT("hit25"), .4f}, {TEXT("gun40"), .75f}, {TEXT("gun105"), 2.6f}, {TEXT("hit40"), 2.2f}, {TEXT("hit105"), 5.f}, {TEXT("gun25"), .25f}, {TEXT("gun25_tail"), 1.8f},
 		{TEXT("click"), .15f}, {TEXT("ready"), .9f}, {TEXT("squelch"), .5f}, {TEXT("warn"), .5f}, {TEXT("good"), .7f}, {TEXT("hit_stone"), .6f}, {TEXT("hit_wood"), .6f},
 		{TEXT("hit_metal"), 1.f}, {TEXT("glass"), 1.6f}, {TEXT("splash"), 2.5f}, {TEXT("creak"), 1.6f}, {TEXT("collapse"), 5.5f},
 		{TEXT("burst_air"), 3.5f}, {TEXT("burst_inside"), 4.5f}, {TEXT("ignite"), 2.f}, {TEXT("debris_metal"), 1.2f}, {TEXT("debris_stone"), 1.2f}, {TEXT("metal_bend"), 2.5f},
-		{TEXT("dirt_rain"), 3.f}, {TEXT("smoke_whoosh"), 3.f}, {TEXT("gun30"), .4f}, {TEXT("missile_launch"), 3.f}, {TEXT("bomb_release"), 1.2f}, {TEXT("thunder_near"), 6.f}, {TEXT("thunder_far"), 8.f}};
+		{TEXT("dirt_rain"), 3.f}, {TEXT("smoke_whoosh"), 3.f}, {TEXT("gun30"), .4f}, {TEXT("missile_launch"), 3.f}, {TEXT("bomb_release"), 1.6f}, {TEXT("tree_fall"), 5.3f}, {TEXT("plane_pass"), 8.5f}, {TEXT("transport_land"), 8.5f}, {TEXT("cluster_open"), 2.f}, {TEXT("cluster_burst"), 4.5f}, {TEXT("napalm_burst"), 5.5f}, {TEXT("thunder_near"), 6.f}, {TEXT("thunder_far"), 8.f}};
 	struct FJob { FName Name; FString Path; FZvAClip Clip; bool bRead = false; };
 	TArray<FJob> Jobs;
 	for (const FName Name : Names) for (const FString& F : FZvAClip::FindTakes(Files, Name.ToString())) Jobs.Add({Name, F});
@@ -220,8 +226,13 @@ void UZvAAudio::Init(UWorld* InWorld)
 		FJob& J = Jobs[n];
 		if (!(J.bRead = FZvAClip::Load(J.Path, J.Clip))) return;
 		J.Clip.Tidy();
-		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow") || J.Name == TEXT("space_drift") || J.Name == TEXT("minigun_loop") || J.Name == TEXT("paddy_night") || J.Name == TEXT("surf") || J.Name == TEXT("rain") || J.Name == TEXT("wind_strong")) J.Clip.MakeLoop();
-		else J.Clip.Trim(Longest.FindRef(J.Name) > 0 ? Longest.FindRef(J.Name) : 5.f);
+		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow") || J.Name == TEXT("space_drift") || J.Name == TEXT("minigun_loop") || J.Name == TEXT("paddy_night") || J.Name == TEXT("surf") || J.Name == TEXT("rain") || J.Name == TEXT("wind_strong") || J.Name == TEXT("laser_beam") || J.Name == TEXT("laser_hit")) J.Clip.MakeLoop();
+		else
+		{
+			// These build up to their loudest moment, so the quiet start is part of the sound.
+			static const TSet<FName> Slow = {TEXT("tree_fall"), TEXT("metal_bend"), TEXT("smoke_whoosh"), TEXT("cloud_rush"), TEXT("plane_pass"), TEXT("missile_launch"), TEXT("bomb_release"), TEXT("creak"), TEXT("ice_crack"), TEXT("chute_open"), TEXT("transport_land"), TEXT("power_snap"), TEXT("power_zap")};
+			J.Clip.Trim(Longest.FindRef(J.Name) > 0 ? Longest.FindRef(J.Name) : 5.f, Slow.Contains(J.Name) ? .06f : .4f);
+		}
 	});
 	const float GunLevel = Clips[TEXT("gun25")][0].Punch();
 	for (const FName Name : Names)
@@ -290,6 +301,7 @@ void UZvAAudio::Synth()
 	Reset(); Make(TEXT("gun30"), .3f, [&](double t, double n) { return (Low(n, .42) * 3 + FMath::Sin(Tau * (92 - 60 * t) * t) * 1.4) * FMath::Exp(-t * 17); });
 	Reset(); Make(TEXT("missile_launch"), 2.2f, [&](double t, double n) { return (Low(n, .1 + .3 * FMath::Exp(-t * 3)) * 6 + n * .25 * FMath::Exp(-t * 2)) * FMath::Min(1.0, t * 40) * FMath::Exp(-t * 1.7); });
 	Reset(); Make(TEXT("bomb_release"), .8f, [&](double t, double n) { return FMath::Sin(Tau * 190 * t) * .8 * FMath::Exp(-t * 30) + Low(n, .3) * 3 * FMath::Exp(-t * 24) + Low(n, .08) * 3 * FMath::Exp(-FMath::Square((t - .3) * 7)); });
+	Reset(); Make(TEXT("laser_beam"), 2.f, [&](double t, double n) { return FMath::Sin(Tau * 110 * t) * .5 + (FMath::Fmod(t * 220, 1.0) - .5) * .3 + FMath::Sin(Tau * 1760 * t) * .08 * (1 + FMath::Sin(Tau * 11 * t)) + Low(n, .5) * .5; });
 	Reset(); Make(TEXT("hit25"), .22f, [&](double t, double n) { return Low(n, .2) * 5 * FMath::Exp(-t * 22); });
 	Reset(); Make(TEXT("hit40"), .9f, [&](double t, double n) { return (Low(n, .09) * 10 + FMath::Sin(Tau * 44 * t)) * FMath::Exp(-t * 5.5); });
 	Reset(); Make(TEXT("hit105"), 3.4f, [&](double t, double n) { return (Low(n, .035 + .05 * FMath::Exp(-t * 3)) * 26 + FMath::Sin(Tau * 31 * t) * 1.7) * FMath::Exp(-t * 1.5) * FMath::Min(1.0, t * 60); });

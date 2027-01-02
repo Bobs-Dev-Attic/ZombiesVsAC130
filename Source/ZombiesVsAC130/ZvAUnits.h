@@ -93,6 +93,7 @@ public:
 	float Gnaw[4] = {};                          // damage done at each goal since the mission last looked
 	bool bOpen[4] = {true, true, true, true};    // whether people can get in there
 	uint8 TurnGoal = 0;                          // where the newly dead go
+	float LastCrush = -100;  // when falling rubble last killed one of ours
 	bool bTheirs = false;    // the blast being dealt with is from the ground forces, not the gunship
 	int32 TheirKills = 0;    // the dead put down by the ground forces
 	int32 Boarded[4] = {};   // people who have got in at each goal

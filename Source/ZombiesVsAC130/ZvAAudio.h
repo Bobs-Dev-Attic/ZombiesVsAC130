@@ -28,7 +28,7 @@ struct FZvAClip
 	/** Cuts silence off both ends and evens out the level. */
 	void Tidy();
 	/** Starts at the first real hit and fades out by MaxSeconds, so a pause in front or a second shot behind is not heard. */
-	void Trim(float MaxSeconds);
+	void Trim(float MaxSeconds, float Start = .4f);
 	/** Shortens any silence longer than this. Generated speech can stop for two seconds between sentences. */
 	void CapPauses(float MaxSeconds);
 	/** Loudness of the loudest twentieth of a second, 0 to 1. */

@@ -1,6 +1,7 @@
 // The support missions: what happens in each, and how it is won and lost.
 #include "ZvAMission.h"
 #include "ZvAOptions.h"
+#include "ZvAScene.h"
 #include "ZvAAudio.h"
 #include "ZvABoat.h"
 #include "ZvACombat.h"
@@ -22,7 +23,8 @@ static const FLinearColor Amber(1.f, .72f, .2f), Red(1.f, .25f, .18f), Green(.35
 
 const FZvAMissionDef& ZvAMissionDef(int32 I)
 {
-	static const FZvAMissionDef D[(int32)EZvAJob::Count] = {
+	if (I == (int32)EZvAJob::Custom) return ZvASceneDef();
+	static const FZvAMissionDef D[(int32)EZvAJob::Custom] = {
 		{TEXT("Training sortie"), TEXT("Range Kilo, dusk"), TEXT("Learn the cameras and the Spooky's three guns on the range. The day does not end the way anyone planned."),
 			TEXT(""), TEXT(""), TEXT("SHELTER HELD"), TEXT("Crew rated for combat"), EZvALook::Dusk},
 		{TEXT("Last lift from Mercy"), TEXT("Mercy Clinic, dawn"), TEXT("Twenty-four survivors are barricaded inside a clinic. Keep the building standing while a helicopter makes three trips for them."),
@@ -56,7 +58,7 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 		{TEXT("Forty-Second Street"), TEXT("Midtown, New York City, dusk"), TEXT("Three groups are coming out of Grand Central and walking to helicopters in Bryant Park. The dead pour down the avenues from both ends. Close the avenues."),
 			TEXT("Get the people from Grand Central to Bryant Park"), TEXT("Bring down a marked tower and it blocks the avenue beside it. Do it before our people are underneath"), TEXT("MIDTOWN IS EMPTY"), TEXT("The last helicopter cleared the rooftops"), EZvALook::Dusk, EZvAPlace::Midtown},
 	};
-	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
+	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Custom - 1)];
 }
 
 /** Metres along the bus route, for the front of the column. The bus is one length behind. */
@@ -69,18 +71,29 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f || G->Flight) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals, EKeys::LeftBracket, EKeys::RightBracket, EKeys::Semicolon, EKeys::Apostrophe};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals, EKeys::LeftBracket, EKeys::RightBracket, EKeys::Semicolon, EKeys::Apostrophe, EKeys::Backslash};
 	static_assert(UE_ARRAY_COUNT(Keys) >= NumMissions);
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
 	if (Pressed({EKeys::Down, EKeys::S, EKeys::MouseScrollDown, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down})) Choice = (Choice + 1) % NumMissions;
 	if (Pressed({EKeys::Up, EKeys::W, EKeys::MouseScrollUp, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up})) Choice = (Choice + NumMissions - 1) % NumMissions;
-	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { if (PlaneOf(Choice) != EZvAPlane::Pick) G->Sound(TEXT("warn"), .25f); else { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); } }
+	if (Pressed({EKeys::Left, EKeys::Right, EKeys::A, EKeys::D, EKeys::Tab, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})) { if (PlaneOf(Choice) != EZvAPlane::Pick || Choice == (int32)EZvAJob::Custom) G->Sound(TEXT("warn"), .25f); else { G->Sound(TEXT("click"), .5f, .8f); PickAircraft(!bPickGhost); } }
 	if (Choice == Was && G->Weather.Flown != FZvAWeather::Mode()) G->Weather.Load(Choice); // the option was changed
-	if (Choice != Was) { G->Sound(TEXT("click"), .5f); G->WorldGen->SetLook(ZvAMissionDef(Choice).Look); G->Weather.Load(Choice); if (PlaneOf(Choice) != G->Gunship->Era) Dress(); }
+	if (Choice != Was) { G->Sound(TEXT("click"), .5f); Choose(Choice); }
 	// Not the mouse button: the click that gives the editor's game window focus would start training.
 	if (!Pressed({EKeys::SpaceBar, EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}) && !(bBot && PhaseTime > 4)) return;
 	Depart();
+}
+
+const TCHAR* AZvAMission::Locals() { return ZvAPlace() == EZvAPlace::London ? TEXT("LANCER") : ZvAPlace() == EZvAPlace::Moscow ? TEXT("VOLGA") : TEXT("HAMMER"); }
+
+void AZvAMission::Choose(int32 I)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	Choice = I;
+	G->WorldGen->SetLook(ZvAMissionDef(I).Look);
+	G->Weather.Load(I);
+	if (PlaneOf(I) != G->Gunship->Era || G->Gunship->bOwn || I == (int32)EZvAJob::Custom) Dress();
 }
 
 void AZvAMission::Depart()
@@ -101,7 +114,7 @@ FVector AZvAMission::Ground(int32 I) const
 {
 	const AZvAGameMode* G = AZvAGameMode::Get(this);
 	const AZvAWorld* World = G->WorldGen;
-	const bool bPass = (EZvAJob)I == EZvAJob::Pass;
+	const bool bPass = (EZvAJob)I == EZvAJob::Pass || ((EZvAJob)I == EZvAJob::Custom && ZvAPlace() == EZvAPlace::Pass);
 	G->Gunship->Climb = bPass ? 150 * M : 0;
 	G->Gunship->Tuck = bPass ? 60 * M : 0;
 	switch ((EZvAJob)I)
@@ -121,6 +134,7 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::School: return FVector(-130, 0, 0) * M;
 	case EZvAJob::Capitol: return FVector(50, 0, 0) * M;
 	case EZvAJob::Midtown: return FVector(40, -20, 0) * M;
+	case EZvAJob::Custom: return bPass ? FVector(AZvATerrain::PassX(0), 0, 0) : FVector(FZvAScene::Get().Where().X, FZvAScene::Get().Where().Y, 0) * M;
 	default: return FVector::ZeroVector;
 	}
 }
@@ -131,7 +145,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 2, 1.7f, 1.7f, 2.1f, 2.1f, 2.1f, 1.55f, 2, 1.8f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 2, 1.7f, 1.7f, 2.1f, 2.1f, 2.1f, 1.55f, 2, 1.8f, 1}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
@@ -667,7 +681,7 @@ void AZvAMission::StartSortie()
 		BusesIn = BusesLost = Pushes = 0;
 		CutY = 0;
 		// Hammer holds the south end. Gun crews and sandbags cover the quay.
-		AddSquad(TEXT("HAMMER"), FVector(8, 66, 0) * M, FVector(-9, 72, 0) * M, 2, 10);
+		AddSquad(Locals(), FVector(8, 66, 0) * M, FVector(-9, 72, 0) * M, 2, 10);
 		for (int32 s = -1; s <= 1; s += 2) Wk->Line(EZvAWork::Bags, FVector(s * 7, 88, 0) * M, FVector(s * 17, 88, 0) * M);
 		Guard(Quay, 9 * M, 9);
 		Wk->AddNest(FVector(38, -84, 0) * M, 200);
@@ -781,6 +795,7 @@ void AZvAMission::StartSortie()
 		Say({TEXT("MOS_002"), TEXT("MOS_003"), TEXT("MOS_004"), TEXT("MOS_005")});
 		break;
 	}
+	case EZvAJob::Custom: StartCustom(); Orbit = Sites[0].P; break;
 	default: break;
 	}
 	G->Gunship->SetOrbit(Orbit, true);
@@ -792,7 +807,7 @@ void AZvAMission::StartSortie()
 	else if (Index == (int32)EZvAJob::Field) Talk({TEXT("GRN_050"), TEXT("GRN_051"), TEXT("GRN_052")}, 29);
 	else if (Index == (int32)EZvAJob::AnLoc) Talk({TEXT("ANL_050"), TEXT("ANL_051"), TEXT("ANL_052")}, 36);
 	else if (Index == (int32)EZvAJob::Pacora) Talk({TEXT("PAN_050"), TEXT("PAN_051"), TEXT("PAN_052")}, 36);
-	else if (G->Gunship->bGhost) Talk({TEXT("GST_001"), TEXT("GST_002"), TEXT("GST_003")}, 29);
+	else if (G->Gunship->bGhost && Index != (int32)EZvAJob::Custom) Talk({TEXT("GST_001"), TEXT("GST_002"), TEXT("GST_003")}, 29);
 	else if (Index % 2) Talk({TEXT("CTK_001"), TEXT("CTK_002"), TEXT("CTK_003")}, 29);
 	else Talk({TEXT("CTK_004"), TEXT("CTK_005"), TEXT("CTK_006")}, 29);
 }
@@ -845,6 +860,7 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::School: TickSchool(Dt); break;
 	case EZvAJob::Capitol: TickCapitol(Dt); break;
 	case EZvAJob::Midtown: TickMidtown(Dt); break;
+	case EZvAJob::Custom: TickCustom(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -861,7 +877,7 @@ void AZvAMission::TickSortie(float Dt)
 		if (const AZvAStreet* St = G->Street) UE_LOG(LogZvA, Display, TEXT("ZVA_STREETS shocked %d, ours %d, wires %d, pushed over %d, props %d, fires %d"), St->Shocked, St->ShockedOurs, St->Snapped, St->Shoved, St->PropsBroken, St->Lit);
 	}
 	if (Phase != EZvAPhase::Live) return;
-	if (G->Units->FriendlyFire + G->Rides->LostToYou * 2 >= 6) Fail(TEXT("Too many friendlies hit by your guns"));
+	if (G->Units->FriendlyFire + G->Rides->LostToYou * 2 >= 6 && !(Index == (int32)EZvAJob::Custom && !FZvAScene::Get().bLose)) Fail(TEXT("Too many friendlies hit by your guns"));
 	if (!FailReason.IsEmpty()) Go(EZvAPhase::Failed);
 }
 
@@ -1826,7 +1842,7 @@ void AZvAMission::TickLondon(float Dt)
 		break;
 	case ESpan::PullBack:
 	{
-		Doing = TEXT("HAMMER IS CROSSING: WAIT");
+		Doing = TEXT("LANCER IS CROSSING: WAIT");
 		bool bBehind = false;
 		if (bHammer) for (const AZvAUnits::FUnit& X : U->Units) bBehind |= X.Group == Squads[0].Group && X.P.Y > -34 * M;
 		if (In > 2 && (!bBehind || In > 60)) { Step_(ESpan::Drop); if (bHammer) Say({TEXT("LON_021"), TEXT("LON_022")}); else Say({TEXT("LON_031"), TEXT("LON_022")}); }
@@ -1882,6 +1898,7 @@ void AZvAMission::TickLondon(float Dt)
 		// Anyone still on the far side has been left there.
 		const int32 Left = South + BusSouth * PerBus;
 		U->CiviliansLost += Left;
+		if (Casualties() >= MaxLost) { Fail(TEXT("Too many people were left behind")); return; }
 		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), (Quay.Hp + Worst) / 2);
 		Go(EZvAPhase::Debrief);
 		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("LON_090") : TEXT("LON_091"), TEXT("LON_092")});
@@ -1988,8 +2005,10 @@ void AZvAMission::TickCapitol(float Dt)
 	Results = {{TEXT("People flown out"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("The Capitol"), FString::Printf(TEXT("%.0f%%"), Dome.Hp)}, {TEXT("Our people lost"), FString::FromInt(Dead)}};
 	if (Dome.Hp <= 0) Fail(TEXT("The Capitol fell"));
 	if (Dead >= MaxLost) Fail(TEXT("Too many people were lost"));
-	if (FailReason.IsEmpty() && bDone && !H && Left == 0)
+	if (FailReason.IsEmpty() && bDone && !H && (Left == 0 || Lift >= 5)) // five trips are all there are: whoever could not get to the pad is left behind
 	{
+		U->CiviliansLost += Left;
+		if (Casualties() >= MaxLost) { Fail(TEXT("Too many people were left behind")); return; }
 		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), Dome.Hp);
 		Go(EZvAPhase::Debrief);
 		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("CAP_090") : TEXT("CAP_091"), TEXT("CAP_092")});
@@ -2003,7 +2022,7 @@ void AZvAMission::TickMidtown(float Dt)
 	AZvAUnits* U = G->Units;
 	AZvAWorld* World = G->WorldGen;
 	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
-	constexpr int32 MaxLost = 18;
+	constexpr int32 MaxLost = 15;
 	static const TCHAR* const Names[] = {TEXT("FIFTH AVE NORTH"), TEXT("FIFTH AVE SOUTH"), TEXT("SIXTH AVE NORTH"), TEXT("SIXTH AVE SOUTH")};
 	auto Walkers = [&](const TCHAR* Line, int32 N, double X, double Y) { Say({Line}); const FVector C = World->FindOpen(FVector(X, Y, 0) * M, 0, 6 * M); for (int32 i = 0; i < N; ++i) if (U->Spawn(EZvAUnit::Civilian, World->FindOpen(C, 0, 5 * M), 11, false, 1)) ++CivTotal; };
 	// What comes down an avenue that has been shut is held up behind the rubble.
@@ -2048,8 +2067,10 @@ void AZvAMission::TickMidtown(float Dt)
 	Progress = FString::Printf(TEXT("FLOWN OUT %d/36   ON THE GROUND %d   LOST %d/%d   AVENUES SHUT %d/4"), U->CiviliansSaved, Left, Dead, MaxLost, Shut);
 	Results = {{TEXT("People flown out"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("Avenues shut"), FString::Printf(TEXT("%d of 4"), Shut)}, {TEXT("Our people lost"), FString::FromInt(Dead)}};
 	if (Dead >= MaxLost) Fail(TEXT("Too many people were lost"));
-	if (FailReason.IsEmpty() && bDone && !H && Left == 0)
+	if (FailReason.IsEmpty() && bDone && !H && (Left == 0 || Lift >= 5)) // five trips are all there are: whoever could not get to the pad is left behind
 	{
+		U->CiviliansLost += Left;
+		if (Casualties() >= MaxLost) { Fail(TEXT("Too many people were left behind")); return; }
 		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), 100);
 		Go(EZvAPhase::Debrief);
 		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("NYC_090") : TEXT("NYC_091"), TEXT("NYC_092")});

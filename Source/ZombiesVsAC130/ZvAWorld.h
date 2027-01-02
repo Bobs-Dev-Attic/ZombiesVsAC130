@@ -155,6 +155,7 @@ public:
 	/** bNow waits for the new routes; otherwise they are worked out in the background and arrive a frame or two later. */
 	void SetGoal(int32 Field, const FVector& P, double Half, bool bNow = true);
 	FVector GoalAt(int32 Field) const { return Fields[Field].P; }
+	double GoalHalf(int32 Field) const { return Fields[Field].Half; }
 	FVector FlowDir(const FVector& P, int32 Field = 0) const;
 	double FlowDistance(const FVector& P, int32 Field = 0) const;
 	/** The walking route from a spot, stopping Short cells from its goal. */

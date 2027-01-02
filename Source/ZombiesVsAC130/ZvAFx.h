@@ -32,6 +32,14 @@ public:
 	void Glass(const FVector& P, const FVector& Out);
 	void Leaves(const FVector& P, const FVector& Vel, const FLinearColor& Col, int32 Count);
 	void Splash(const FVector& P, float Size);
+	/** A cluster bomb comes apart in the air. */
+	void Pop(const FVector& P);
+	/** One stretch of napalm catching: a wave of flame that rolls up and turns to black smoke. Late: 0 to 1, how far it is from where it began. */
+	void Blaze(const FVector& P, const FVector& Along, float Late);
+	/** The biggest bomb there is: a ring of dust across the block, and a cloud that climbs out of it. P: on the ground. */
+	void Mushroom(const FVector& P);
+	/** Where the laser is biting. */
+	void Sear(const FVector& P, bool bWet);
 	void Streak(const FVector& A, const FVector& B, float Width, const FLinearColor& Col, float Glow, float Life = 0.f);
 	void SmokePuff(const FVector& P, const FLinearColor& Col, double Size);
 	/** Keeps smoke and flame coming from a spot. */

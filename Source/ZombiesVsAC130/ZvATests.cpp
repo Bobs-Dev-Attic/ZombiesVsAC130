@@ -2,6 +2,7 @@
 #include "ZvACommon.h"
 #include "ZvAHangar.h"
 #include "ZvAMission.h"
+#include "ZvAScene.h"
 #include "ZvAOptions.h"
 #include "ZvAVehicle.h"
 #include "ZvARides.h"
@@ -253,7 +254,7 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 546);
+	TestEqual(TEXT("line count"), L.Num(), 577);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());
@@ -345,6 +346,37 @@ bool FZvAVehicles::RunTest(const FString&)
 		TestTrue(N + TEXT(" has a sensible hull"), K.HullH.GetMin() > 40 && K.HullH.GetMax() < 1500 && K.HullC.Z - K.HullH.Z >= 0);
 		for (const FZvAPart& P : K.Parts) TestTrue(N + TEXT(" parts have size and weight"), P.S.GetMin() > 0 && P.Mass > 0 && P.Hp > 0);
 	}
+	return true;
+}
+
+ZVA_TEST(SceneTest)
+bool FZvASceneTest::RunTest(const FString&)
+{
+	using EW = EZvAWeapon;
+	FZvAScene S;
+	auto Fair = [](const FZvAScene& X) { const TArray<EW> L = X.Load(); return L.Num() > 0 && TSet<EW>(L).Num() == L.Num() && X.Arms[0] != EW::Count && X.Arms[0] != EW::Flare && !L.Contains(EW::Bomblet); };
+	for (int32 y = 0; y < FZvAScene::NumYears; ++y) { S.SetYear(y); TestTrue(TEXT("each year has weapons"), Fair(S)); }
+	TestEqual(TEXT("the last year is the Ghostrider's"), S.Load().Num(), 6);
+	S.SetYear(0);
+	TestTrue(TEXT("1965 has flares and no camera"), S.Has(EW::Flare) && S.EyesOf() == EZvAPlane::AC47);
+	FMath::RandInit(7);
+	TSet<EW> Seen;
+	bool bFair = true;
+	for (int32 n = 0; n < 600; ++n) { S.NextArm(FMath::RandRange(0, 5), FMath::RandBool() ? 1 : -1); bFair &= Fair(S); Seen.Append(S.Load()); }
+	TestTrue(TEXT("no weapon is ever fitted twice"), bFair);
+	TestEqual(TEXT("every weapon can be reached"), Seen.Num(), 15);
+	for (int32 n = 0; n < 200; ++n) { S.Shuffle(); bFair &= Fair(S) && S.Where().Name; }
+	TestTrue(TEXT("a surprise can always be flown"), bFair);
+	S.Horde = 3; S.bLose = false;
+	const FString File = FPaths::CreateTempFilename(*FPaths::ProjectSavedDir(), TEXT("Scene"), TEXT(".txt"));
+	TestTrue(TEXT("it is kept"), S.Write(File));
+	FZvAScene T;
+	T.Read(File);
+	IFileManager::Get().Delete(*File);
+	TestTrue(TEXT("and comes back the same"), T.Load() == S.Load() && T.Place == S.Place && T.Horde == 3 && !T.bLose && T.Year == S.Year && T.Eyes == S.Eyes);
+	T.Place = 99; T.Arms[0] = EW::Flare; T.Arms[1] = T.Arms[2] = EW::Gun40; T.Look = -4;
+	T.Tidy();
+	TestTrue(TEXT("nonsense is put right"), Fair(T) && T.Place < FZvAScene::Places().Num() && T.Look == 0);
 	return true;
 }
 

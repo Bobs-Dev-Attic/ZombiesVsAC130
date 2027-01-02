@@ -1,6 +1,7 @@
 #include "ZvAWeather.h"
 #include "ZvAMission.h"
 #include "ZvAOptions.h"
+#include "ZvAScene.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -27,8 +28,8 @@ const FZvAWeather::FForecast& FZvAWeather::Plan(int32 I)
 		/* Washington  */ {{3, 210, .4f, .14f, .1f}, {}},
 		/* New York    */ {{5, 300, .8f, .04f, .1f}, {}},
 	};
-	static_assert(UE_ARRAY_COUNT(P) == AZvAMission::NumMissions);
-	return P[FMath::Clamp(I, 0, AZvAMission::NumMissions - 1)];
+	static_assert(UE_ARRAY_COUNT(P) == (int32)EZvAJob::Custom);
+	return I == (int32)EZvAJob::Custom ? P[0] : P[FMath::Clamp(I, 0, (int32)UE_ARRAY_COUNT(P) - 1)];
 }
 
 FZvAWeather::FForecast FZvAWeather::Roll(int32 I, int32 Seed)
@@ -75,6 +76,7 @@ float FZvAWeather::Drift10(EZvAWeapon W)
 	case EZvAWeapon::Mini: return 3;
 	case EZvAWeapon::Gun40: return 2.5f;
 	case EZvAWeapon::Gun105: return 4;
+	case EZvAWeapon::Laser: return 0; // light does not mind the wind
 	case EZvAWeapon::Flare: return 0; // it hangs in the wind afterwards
 	default: return 1.5f;
 	}
@@ -112,6 +114,7 @@ void FZvAWeather::Load(int32 Mission)
 	Flown = Mode();
 	const int32 Kind = Mission > 0 ? Flown : Planned; // training is always calm
 	Cast = Kind == Random ? Roll(Mission, Dice) : Kind == Clear ? FForecast() : Plan(Mission);
+	if (Mission == (int32)EZvAJob::Custom) Cast = FZvAScene::Get().Forecast(Dice); // the player's own sky, whatever the options say
 	static const bool bStorm = FParse::Param(FCommandLine::Get(), TEXT("ZvAStorm")); // test aid: a full storm from the first second
 	static const bool bCloud = FParse::Param(FCommandLine::Get(), TEXT("ZvACloud")); // and as much low cloud as there can be
 	if (bCloud && Mission > 0) Cast = {{6, 70, .5f, 0, 0, 0, 0, 1}, {}};

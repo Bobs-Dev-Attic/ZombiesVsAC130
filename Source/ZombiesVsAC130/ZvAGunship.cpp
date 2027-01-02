@@ -44,6 +44,8 @@ void AZvAGunship::Setup()
 void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard, EZvAPlane InEra)
 {
 	const bool bInOld = InEra == EZvAPlane::AC47;
+	Eyes = InEra;
+	bOwn = bMaxAmmo = bTracker = false;
 	bInGhost &= InEra == EZvAPlane::Pick;
 	const FZvAHangar Plain, &H = bStandard ? Plain : FZvAHangar::Get();
 	Rate = H.FireRate();
@@ -81,6 +83,17 @@ void AZvAGunship::SetAircraft(bool bInGhost, bool bStandard, EZvAPlane InEra)
 	Props.Reset();
 	if (bOld) BuildOldHull(); else BuildHull();
 	Hull->SetVisibility(bExternal, true);
+}
+
+void AZvAGunship::Arm(const TArray<EZvAWeapon>& W, int32 Times, bool bEndless, EZvAPlane Cameras, bool bTracking)
+{
+	Load = W;
+	Weapon = Load[0];
+	Eyes = Cameras;
+	bOwn = true;
+	bMaxAmmo = bEndless;
+	bTracker = bTracking;
+	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) Full[i] = Load.Contains((EZvAWeapon)i) ? ZvASpec((EZvAWeapon)i).Ammo * Times : 0;
 }
 
 void AZvAGunship::Rearm()
@@ -391,8 +404,11 @@ FVector AZvAGunship::MuzzlePos(EZvAWeapon W) const
 	const double Rack = Ammo[(int32)W] % 2 ? 26 : -26;
 	if (W == EZvAWeapon::Hellfire) return GetActorTransform().TransformPosition(FVector(170, -1350 + Rack, 80));
 	if (W == EZvAWeapon::SmallBomb) return GetActorTransform().TransformPosition(FVector(170, 1350 + Rack, 80));
-	if (W == EZvAWeapon::Griffin || W == EZvAWeapon::SmallGlide) return GetActorTransform().TransformPosition(FVector(-1110, Rack * 2, -60));
+	if (W == EZvAWeapon::Griffin || W == EZvAWeapon::SmallGlide || (W >= EZvAWeapon::Cluster && W <= EZvAWeapon::Moab)) return GetActorTransform().TransformPosition(FVector(-1110, Rack * 2, -60));
 	if (W == EZvAWeapon::Flare) return GetActorTransform().TransformPosition(FVector(-420, -180, -40));
+	if (bOld && W != EZvAWeapon::Mini) return GetActorTransform().TransformPosition(FVector(-395, -210, -18));
+	if (W == EZvAWeapon::Laser) return GetActorTransform().TransformPosition(FVector(560, -165, -215)); // out of the sensor ball
+	if (W == EZvAWeapon::Mini && !bOld) return GetActorTransform().TransformPosition(FVector(760, -335, -75));
 	if (W == EZvAWeapon::Mini)
 	{
 		static const FVector Guns[] = {FVector(15, -210, 16), FVector(-195, -210, 16), FVector(-395, -210, -18)}; // in turn
@@ -446,7 +462,7 @@ void AZvAGunship::SetExternal(bool bOn)
 
 void AZvAGunship::SetSensor(EZvASensor S)
 {
-	if (bOld || (Era == EZvAPlane::AC130A && S == EZvASensor::BlackHot)) S = EZvASensor::Day; // nothing else aboard
+	if (Eyes == EZvAPlane::AC47 || (Eyes == EZvAPlane::AC130A && S == EZvASensor::BlackHot)) S = EZvASensor::Day; // nothing else aboard
 	Sensor = S;
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	const bool bTh = S != EZvASensor::Day;
@@ -472,16 +488,16 @@ bool AZvAGunship::TryFire()
 	const FZvAWeaponSpec& S = ZvASpec(Weapon);
 	const FVector P = MuzzlePos(Weapon);
 	const int32 Per = ZvARoundsPer(Weapon);
-	if (Weapon == EZvAWeapon::Flare) G->Fx->AddFlare(P, Aim); else G->Combat->Fire(Weapon, P, Aim, AmmoType[I]);
+	if (Weapon == EZvAWeapon::Flare) G->Fx->AddFlare(P, Aim); else if (Weapon == EZvAWeapon::Laser) G->Combat->Beam(P, Aim); else G->Combat->Fire(Weapon, P, Aim, AmmoType[I]);
 	Ammo[I] = FMath::Max(Ammo[I] - Per, 0);
 	const FZvAFun& Fun = FZvAFun::Now();
-	if (Fun.Has(&FZvAFun::bAmmo) && Ammo[I] <= FMath::Max(Full[I] - 2 * Per, 0)) Ammo[I] += 2 * Per; // down and up by one, because the racks take turns by it
+	if ((bMaxAmmo || Fun.Has(&FZvAFun::bAmmo)) && Ammo[I] <= FMath::Max(Full[I] - 2 * Per, 0)) Ammo[I] += 2 * Per; // down and up by one, because the racks take turns by it
 	if (S.Guide != EZvAGuide::None) G->Mission->OnGuidedAway(Weapon);
 	// += keeps the true rate when a frame is longer than one shot.
 	const float Rest = Wait(Weapon);
 	Cooldown[I] += Rest;
 	SinceShot = 0;
-	if (bExternal && S.Guide == EZvAGuide::None && Weapon != EZvAWeapon::Flare) G->Fx->Muzzle(P, (Aim - P).GetSafeNormal(), Weapon);
+	if (bExternal && S.Guide == EZvAGuide::None && Weapon != EZvAWeapon::Flare && Weapon != EZvAWeapon::Laser) G->Fx->Muzzle(P, (Aim - P).GetSafeNormal(), Weapon);
 	if (Weapon == EZvAWeapon::Flare)
 	{
 		G->Sound(TEXT("bomb_release"), .6f, 1.3f);
@@ -502,6 +518,14 @@ bool AZvAGunship::TryFire()
 		if (G->Audio->Has(TEXT("gun25_loop"))) G->Audio->KeepLoop(TEXT("gun25_loop"), .6f, .1f, TEXT("gun25_tail"));
 		else if (Ammo[I] % 2 == 0) G->Sound(TEXT("gun25"), .5f, FMath::FRandRange(.95f, 1.05f));
 		ShakeAmt = FMath::Max(ShakeAmt, .10);
+	}
+	else if (Weapon == EZvAWeapon::Laser)
+	{
+		if (!Fun.Has(&FZvAFun::bCool)) Heat += .0085f * Heating * (1 + .35f * G->Weather.Now.Heat - .25f * G->Weather.Now.Cold); // six seconds
+		if (Heat >= 1) { bJammedHot = true; G->Sound(TEXT("warn"), .5f); }
+		G->Audio->KeepLoop(TEXT("laser_beam"), .5f, .12f);
+		if (G->Audio->Has(TEXT("laser_hit"))) G->Audio->KeepLoop(TEXT("laser_hit"), .35f, .25f);
+		ShakeAmt = FMath::Max(ShakeAmt, .03);
 	}
 	else if (Weapon == EZvAWeapon::Gun30) { G->Sound(TEXT("gun30"), .7f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .26); }
 	else if (S.Guide != EZvAGuide::None) { G->Sound(S.bPowered ? TEXT("missile_launch") : TEXT("bomb_release"), .9f, FMath::FRandRange(.95f, 1.05f)); ShakeAmt = FMath::Max(ShakeAmt, .35); }
@@ -531,7 +555,7 @@ void AZvAGunship::ReadInput(float Dt)
 	if (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Down)) ZoomBy(-1);
 	if (PC->WasInputKeyJustPressed(Opt.Sensor) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))
 	{
-		if (bOld) AZvAGameMode::Get(this)->Mission->OnNoSensor(); else
+		if (Eyes == EZvAPlane::AC47) AZvAGameMode::Get(this)->Mission->OnNoSensor(); else
 		SetSensor((EZvASensor)(((int32)Sensor + 1) % 3));
 		AZvAGameMode::Get(this)->Sound(TEXT("click"), .6f, .8f);
 	}
@@ -601,11 +625,11 @@ void AZvAGunship::PlaceCamera(float Dt)
 	PP.bOverride_ColorSaturation = true;
 	PP.ColorSaturation = bTh ? FVector4(0, 0, 0, 1) : FVector4(1.08, 1.08, 1.08, 1);
 	// A green tube, 1972 to 1994: no colour, plenty of grain, and bright things smear.
-	const bool bTube = ZvAHasTube(Era) && !bExternal;
+	const bool bTube = ZvAHasTube(Eyes) && !bExternal;
 	if (bTube) PP.ColorSaturation = FVector4(0, 0, 0, 1);
 	PP.bOverride_ColorGain = true;
 	PP.ColorGain = bTube ? bTh ? FVector4(.86, 1.04, .88, 1) : FVector4(.66, 1.12, .70, 1) : FVector4(1, 1, 1, 1);
-	const bool bEarly = Era == EZvAPlane::AC130A && !bExternal, bScope = bEarly && !bTh;
+	const bool bEarly = Eyes == EZvAPlane::AC130A && !bExternal, bScope = bEarly && !bTh;
 	// Shells bursting in view wash the telescope out. It swells and fades slowly, so steady fire does not flicker.
 	Flash *= FMath::Exp(-Dt * 1.6f);
 	Glare = FMath::FInterpTo(Glare, Flash, Dt, 4);
@@ -619,7 +643,7 @@ void AZvAGunship::PlaceCamera(float Dt)
 	if (bTh && !bExternal && Sky.Flash() > .01f) { const double U = Sky.Flash(); PP.ColorGain = PP.ColorGain * (1 + 5 * U); PP.ColorGain.W = 1; const double Pale = FMath::Lerp(Flat, .35, U); PP.ColorContrast = FVector4(Pale, Pale, Pale, 1); }
 	if (bScope) { PP.ColorSaturation = FVector4(0, 0, 0, 1); PP.ColorGain = FVector4(.75, 1.9, .70, 1) * (1 + Glare * .9); PP.ColorGain.W = 1; }
 	PP.bOverride_FilmGrainIntensity = true;
-	PP.FilmGrainIntensity = bExternal ? 0.f : bEarly || (bTube && Era == EZvAPlane::AC130E) ? 1.f : bTube ? .8f : bTh ? .45f : .12f;
+	PP.FilmGrainIntensity = bExternal ? 0.f : bEarly || (bTube && Eyes == EZvAPlane::AC130E) ? 1.f : bTube ? .8f : bTh ? .45f : .12f;
 	PP.bOverride_VignetteIntensity = true;
 	PP.VignetteIntensity = bExternal ? .3f : .75f;
 	PP.bOverride_BloomIntensity = true;

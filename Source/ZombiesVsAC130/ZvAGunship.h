@@ -22,6 +22,10 @@ public:
 
 	/** Swaps between the two aircraft, with their looks and weapons. */
 	void SetAircraft(bool bInGhost, bool bStandard = false, EZvAPlane InEra = EZvAPlane::Pick); // bStandard: as built, whatever the hangar says
+	/** Swaps the weapons and cameras for the player's own pick. Times: how much of the usual load. Call after SetAircraft, which undoes it. */
+	void Arm(const TArray<EZvAWeapon>& W, int32 Times, bool bEndless, EZvAPlane Cameras, bool bTracking);
+	EZvAPlane Eyes = EZvAPlane::Pick; // whose cameras are aboard. The year's own, except in a scene the player built
+	bool bOwn = false, bMaxAmmo = false, bTracker = false; // bTracker: marks every one of the dead
 	EZvAPlane Era = EZvAPlane::Pick;
 	bool bOld = false; // the AC-47 of 1965: miniguns and flares, and no camera for the dark
 	/** A plain Hercules, without the guns, for another actor to fly. */

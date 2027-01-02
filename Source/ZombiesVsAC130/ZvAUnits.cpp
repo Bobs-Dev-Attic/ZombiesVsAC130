@@ -488,14 +488,17 @@ void AZvAUnits::Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear)
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (U.IsFriendly())
 	{
-		if (Weapon >= 0) { ++FriendlyFire; UE_LOG(LogZvA, Display, TEXT("ZVA_FF %.1f s: type %d group %d by %d at (%.0f, %.0f)"), G->Mission->LiveTime, (int32)U.Type, U.Group, Weapon, U.P.X / M, U.P.Y / M); }
+		// A building that comes down on a group is one mistake, however many were under it. They still count as lost.
+		const bool bSame = Weapon == ByCrush && G->Mission->LiveTime >= LastCrush && G->Mission->LiveTime < LastCrush + 6;
+		if (Weapon == ByCrush && !bSame) LastCrush = G->Mission->LiveTime;
+		if (Weapon >= 0 && !bSame) { ++FriendlyFire; UE_LOG(LogZvA, Display, TEXT("ZVA_FF %.1f s: type %d group %d by %d at (%.0f, %.0f)"), G->Mission->LiveTime, (int32)U.Type, U.Group, Weapon, U.P.X / M, U.P.Y / M); }
 		if (U.Type == EZvAUnit::Civilian) ++CiviliansLost; else ++SoldiersLost;
 		if (Weapon < 0) Turning.Add({U.P, 5.f});
 		Tear = 0;
 	}
 	else if (Weapon >= 0)
 	{
-		if (U.IsZombie()) { if (Weapon == ByCrush) ++Crushed; else if (Weapon == ByFire) ++Burnt; else if (Weapon == ByWire) ++Fried; else ++Kills[Weapon]; }
+		if (U.IsZombie()) { if (Weapon == ByCrush) ++Crushed; else if (Weapon == ByFire) ++Burnt; else if (Weapon == ByWire) ++Fried; else ++Kills[Weapon == (int32)EZvAWeapon::Bomblet ? (int32)EZvAWeapon::Cluster : Weapon]; }
 		BiggestBlast = FMath::Max(BiggestBlast, ++Blast);
 		if (Blast == 6 && Weapon < (int32)EZvAWeapon::Count && ZvASpec((EZvAWeapon)Weapon).Punch == EZvAPunch::Large) G->BigHit();
 	}

@@ -113,9 +113,8 @@ void AZvAMission::PickAircraft(bool bGhost)
 
 void AZvAMission::Dress()
 {
-	AZvAGunship* S = AZvAGameMode::Get(this)->Gunship;
-	S->SetAircraft(bPickGhost, false, PlaneOf(Choice));
-	S->Rearm();
+	Fit(Choice, true);
+	AZvAGameMode::Get(this)->Gunship->Rearm();
 }
 
 void AZvAMission::Say(std::initializer_list<const TCHAR*> Ids) 
@@ -167,7 +166,11 @@ void AZvAMission::TickTalk(float Dt)
 	static const TMap<FName, FName> Old = {{TEXT("SQD_015"), TEXT("DLT_015")}, {TEXT("CTK_043"), TEXT("DLT_028")}, {TEXT("CTK_062"), TEXT("CTK_060")}};
 	static const TMap<FName, FName> First = {{TEXT("CTK_062"), TEXT("CTK_060")}, {TEXT("CTK_063"), TEXT("LAO_008")}};
 	const FName* Alt = G->Gunship->bOld ? Old.Find(Id) : G->Gunship->Era == EZvAPlane::AC130A ? First.Find(Id) : nullptr;
-	const FZvALine* L = Lines.Find(Alt ? *Alt : Id);
+	// British and Russian squads have their own voices for what every squad calls in: SQD_014 is LON_114 in London.
+	FName Ours = Alt ? *Alt : Id;
+	if (const FString Name = Id.ToString(); Name.StartsWith(TEXT("SQD_01")) || Name.StartsWith(TEXT("SQD_02")))
+		if (const TCHAR* City = ZvAPlace() == EZvAPlace::London ? TEXT("LON_1") : ZvAPlace() == EZvAPlace::Moscow ? TEXT("MOS_1") : nullptr) Ours = *(City + Name.Right(2));
+	const FZvALine* L = Lines.Find(Ours);
 	if (!L) { ++MissingLines; UE_LOG(LogZvA, Error, TEXT("Voice line %s is not in the sheet"), *Id.ToString()); return; }
 	Now = *L;
 	bTalking = true;
@@ -206,7 +209,7 @@ void AZvAMission::Go(EZvAPhase P)
 	S->bWeaponsFree = P >= EZvAPhase::Gun25 && P <= EZvAPhase::Live && P != EZvAPhase::Transit;
 	S->SetExternal(!S->bInputOn);
 	// The lessons are about the Spooky's three guns, so training is always flown in it.
-	S->SetAircraft(bPickGhost && (P == EZvAPhase::Title || Index > 0), P != EZvAPhase::Title && Index == 0, PlaneOf(P == EZvAPhase::Title ? Choice : Index));
+	Fit(P == EZvAPhase::Title ? Choice : Index, P == EZvAPhase::Title);
 	S->Rearm();
 	const uint8 Unlock[] = {1, 1, 1, 1, 3, 7, 7, 7, 7, 7, 7};
 	S->Unlocked = Index > 0 ? S->LoadMask() : Unlock[(int32)P];
@@ -322,6 +325,7 @@ void AZvAMission::Go(EZvAPhase P)
 			case EZvAJob::London: if (Sites[1].Hp <= 0 || Sites[2].Hp <= 0) Say({TEXT("LON_095")}); else if (Sites[0].Hp <= 0) Say({TEXT("LON_096")}); break;
 			case EZvAJob::School: if (AZvAGameMode::Get(this)->Rides->Lost) Say({TEXT("SCH_095")}); break;
 			case EZvAJob::Moscow: if (Sites[0].Hp <= 0) Say({TEXT("MOS_095")}); break;
+			case EZvAJob::Custom: if (Sites[0].Hp <= 0) Say({TEXT("CST_095")}); break;
 			default: break;
 			}
 			Say({TEXT("MIS_095"), TEXT("CTK_108")});
@@ -342,6 +346,7 @@ void AZvAMission::Finish(float Main, float Health)
 
 void AZvAMission::SaveGrade()
 {
+	if (Index == (int32)EZvAJob::Custom) return; // anyone could build themselves an easy one
 	auto Rank = [](const FString& S) { int32 I = -1; FString(TEXT("CBAS")).FindChar(S.IsEmpty() ? TEXT('?') : S[0], I); return I; };
 	const bool bFun = FZvAFun::Now().bOn;
 	const int32 Set = Index > 0 ? TopSet(bFun, AZvAGameMode::Get(this)->Weather.Flown) : bFun ? 3 : 0;
@@ -367,7 +372,7 @@ float AZvAMission::Accuracy() const
 {
 	const AZvACombat* C = AZvAGameMode::Get(this)->Combat;
 	int32 Shots = 0;
-	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) Shots += C->Fired[i] / (i == (int32)EZvAWeapon::Gun25 ? 20 : i == (int32)EZvAWeapon::Gun30 ? 4 : i == (int32)EZvAWeapon::Mini ? 45 : i == (int32)EZvAWeapon::Gun20 ? 26 : 1);
+	for (int32 i = 0; i < (int32)EZvAWeapon::Count; ++i) Shots += C->Fired[i] / (i == (int32)EZvAWeapon::Gun25 ? 20 : i == (int32)EZvAWeapon::Gun30 ? 4 : i == (int32)EZvAWeapon::Mini ? 45 : i == (int32)EZvAWeapon::Gun20 ? 26 : i == (int32)EZvAWeapon::Laser ? 30 : 1);
 	return Shots ? FMath::Min(1.f, (float)ShotHits / Shots) : 0;
 }
 
@@ -529,7 +534,7 @@ void AZvAMission::Tick(float Dt)
 		if (PhaseTime < 1) break;
 		if (Pressed({EKeys::R, EKeys::Gamepad_FaceButton_Bottom})) G->Restart(Index, (int32)EZvAPhase::Live);
 		else if (Pressed({EKeys::M, EKeys::Gamepad_FaceButton_Right})) G->Restart(-1);
-		else if (Phase == EZvAPhase::Debrief && Pressed({EKeys::N, EKeys::Gamepad_FaceButton_Left})) G->Restart((Index + 1) % NumMissions, 0, FZvAOptions::Get().bFlight);
+		else if (Phase == EZvAPhase::Debrief && Pressed({EKeys::N, EKeys::Gamepad_FaceButton_Left})) G->Restart((Index + 1) % (int32)EZvAJob::Custom, 0, FZvAOptions::Get().bFlight);
 		break;
 	}
 	// -ZvAGaze=X -ZvAGazeY=Y: just looks at that spot, in metres, for pictures
@@ -560,7 +565,7 @@ void AZvAMission::Bot(float Dt)
 		if (Phase == EZvAPhase::Live && Index == 0 && S->Sensor != EZvASensor::Day && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook="))) S->SetSensor(EZvASensor::Day);
 		if (Index == (int32)EZvAJob::Pass) { const EZvASensor Use = FMath::Fmod(LiveTime, 60.f) < 30 ? EZvASensor::Day : EZvASensor::WhiteHot; if (S->Sensor != Use) S->SetSensor(Use); }
 		// Takes the camera that sees best, if it has the choice.
-		if (!S->bOld && S->Era == EZvAPlane::Pick && Phase == EZvAPhase::Live && Index > 0 && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook=")))
+		if (S->Eyes == EZvAPlane::Pick && Phase == EZvAPhase::Live && Index > 0 && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook=")))
 			if (const EZvASensor Use = G->Weather.See(true) > G->Weather.See(false) + .2f ? EZvASensor::WhiteHot : EZvASensor::Day; Index < (int32)EZvAJob::Crash || Index >= (int32)EZvAJob::London) if (S->Sensor != Use) S->SetSensor(Use);
 		const float Sight = FMath::Max(.45f, G->Weather.See(S->Sensor != EZvASensor::Day));
 		// Goes under the cloud once it is thick, and back up when it thins or nothing is left in reach. -ZvAHigh: never does.
@@ -569,7 +574,8 @@ void AZvAMission::Bot(float Dt)
 		if (S->bLow && G->Weather.Now.Cloud < .25f) S->SetLow(false);
 		// Prefer zombies close to people, and lead them by the shell's flight time.
 		double Near = 1e12;
-		const EZvAWeapon Light = S->Load[0];
+		const EZvAWeapon* Gun = S->Load.FindByPredicate([](EZvAWeapon E) { return ZvASpec(E).Punch == EZvAPunch::Small && E != EZvAWeapon::Flare; });
+		const EZvAWeapon Light = S->bOwn && Gun ? *Gun : S->Load[0];
 		auto Close = [&](const FVector& P) { double D = FMath::Min(G->Units->NearestFriendly(P), 250.0 * M); for (const FSite& K : Sites) if (!K.bLost) D = FMath::Min(D, FMath::Max(FVector::Dist2D(P, K.P) - K.Radius, 0.0)); return D; };
 		for (const AZvAUnits::FUnit& U : G->Units->Units)
 		{
@@ -583,7 +589,15 @@ void AZvAMission::Bot(float Dt)
 			const double F = Close(T);
 			int32 Crowd = 0;
 			for (const AZvAUnits::FUnit& U : G->Units->Units) Crowd += U.IsZombie() && FVector::Dist2D(U.P, T) < 16 * M;
-			if (S->bGhost)
+			if (S->bOwn)
+			{
+				// Whatever the player hung on it: the biggest the crowd is worth, or the light gun.
+				static const TPair<EZvAWeapon, int32> Any[] = {{EZvAWeapon::Moab, 16}, {EZvAWeapon::Cluster, 9}, {EZvAWeapon::Napalm, 8}, {EZvAWeapon::SmallBomb, 11}, {EZvAWeapon::Gun105, 7}, {EZvAWeapon::SmallGlide, 7}, {EZvAWeapon::Hellfire, 6}, {EZvAWeapon::Griffin, 4}, {EZvAWeapon::Gun40, 1}};
+				W = Light;
+				for (const auto& C : Any) if (Crowd >= C.Value && S->Ammo[(int32)C.Key] > 0 && S->Cooldown[(int32)C.Key] <= 0 && F > ZvASpec(C.Key).Danger + 4 * M) { W = C.Key; break; }
+				if (S->Eyes == EZvAPlane::AC47 && S->Ammo[(int32)EZvAWeapon::Flare] > 0 && S->Cooldown[(int32)EZvAWeapon::Flare] <= 0 && !G->Fx->IsLit(T)) W = EZvAWeapon::Flare;
+			}
+			else if (S->bGhost)
 			{
 				// Biggest thing the crowd is worth that is loaded and safe to drop there.
 				static const TPair<EZvAWeapon, int32> Heavy[] = {{EZvAWeapon::SmallBomb, 11}, {EZvAWeapon::Gun105, 7}, {EZvAWeapon::SmallGlide, 7}, {EZvAWeapon::Hellfire, 6}, {EZvAWeapon::Griffin, 4}};

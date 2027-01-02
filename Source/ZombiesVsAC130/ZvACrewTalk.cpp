@@ -48,6 +48,9 @@ void AZvAMission::OnGuidedAway(EZvAWeapon W)
 	case EZvAWeapon::Hellfire: if (bLast) Talk({TEXT("GST_021")}, 9); else Chat({TEXT("GST_012"), TEXT("GST_013")}, 3); break;
 	case EZvAWeapon::SmallGlide: if (bLast) Talk({TEXT("GST_022")}, 9); else Chat({TEXT("GST_014")}, 3); break;
 	case EZvAWeapon::SmallBomb: if (bLast) Talk({TEXT("GST_023")}, 9); else Chat({TEXT("GST_015")}, 3); break;
+	case EZvAWeapon::Cluster: Chat({TEXT("CST_030")}, 14); break;
+	case EZvAWeapon::Napalm: Chat({TEXT("CST_031")}, 14); break;
+	case EZvAWeapon::Moab: Talk({TEXT("CST_032")}, 9); break;
 	default: break;
 	}
 }
