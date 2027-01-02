@@ -7,6 +7,7 @@
 #include "ZvASettings.h"
 #include "ZvATerrain.h"
 #include "ZvARides.h"
+#include "ZvAStreet.h"
 #include "ZvAWorks.h"
 #include "ZvAWorld.h"
 #include "Animation/AnimSequenceBase.h"
@@ -494,7 +495,7 @@ void AZvAUnits::Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear)
 	}
 	else if (Weapon >= 0)
 	{
-		if (U.IsZombie()) { if (Weapon == ByCrush) ++Crushed; else if (Weapon == ByFire) ++Burnt; else ++Kills[Weapon]; }
+		if (U.IsZombie()) { if (Weapon == ByCrush) ++Crushed; else if (Weapon == ByFire) ++Burnt; else if (Weapon == ByWire) ++Fried; else ++Kills[Weapon]; }
 		BiggestBlast = FMath::Max(BiggestBlast, ++Blast);
 		if (Blast == 6 && Weapon < (int32)EZvAWeapon::Count && ZvASpec((EZvAWeapon)Weapon).Punch == EZvAPunch::Large) G->BigHit();
 	}
@@ -515,6 +516,20 @@ void AZvAUnits::Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear)
 		return;
 	}
 	Dying.Add({U, Vel, Tear});
+}
+
+FIntPoint AZvAUnits::Shock(const FVector& P, double R)
+{
+	FIntPoint Hit(0, 0);
+	for (int32 i = Units.Num() - 1; i >= 0; --i)
+	{
+		FUnit& U = Units[i];
+		if (FVector::DistSquared2D(U.P, P) > R * R || FMath::Abs(U.P.Z - P.Z) > 300) continue;
+		if (U.Type == EZvAUnit::Brute && U.Hp > 60) { U.Hp -= 25; U.Down = FMath::Max(U.Down, .4f); continue; } // it takes a few seconds
+		++(U.IsFriendly() ? Hit.Y : Hit.X);
+		Kill(i, FVector(Rnd(-120, 120), Rnd(-120, 120), 210), U.IsFriendly() ? -1 : ByWire);
+	}
+	return Hit;
 }
 
 void AZvAUnits::CrushAt(const FVector& P, double Radius, const FVector& Vel)
@@ -730,6 +745,8 @@ void AZvAUnits::Tick(float Dt)
 	FZvATimer Timer(TEXT("units tick"));
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	AZvAWorld* World = G->WorldGen;
+	TArray<FVector> Sparks;
+	G->Street->Hot(Sparks);
 
 	for (int32 n = 0; n < RagdollsPerFrame && Dying.Num(); ++n)
 	{
@@ -867,6 +884,15 @@ void AZvAUnits::Tick(float Dt)
 			}
 		}
 
+		// Sparks and noise draw the dead. Everybody else keeps away from a live wire.
+		if (U.State == EState::Move)
+			for (const FVector& E : Sparks)
+			{
+				const FVector D = E - U.P;
+				const double L = D.Size2D();
+				if (!U.IsZombie()) { if (L < 9 * M && L > 1) Want = (Want - D.GetSafeNormal2D() * 1.6 * (1 - L / (9 * M))).GetSafeNormal2D(); }
+				else if (U.Type != EZvAUnit::Brute && U.Seed < .75f && L < AZvAStreet::Lure && !World->IsBlocked(U.P + D.GetSafeNormal2D() * 3 * M)) { Want = D.GetSafeNormal2D(); break; }
+			}
 		for (int32 j = 0; j < Units.Num(); ++j)
 		{
 			if (j == i || U.State == EState::Hold) continue;

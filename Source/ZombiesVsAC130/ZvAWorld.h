@@ -128,6 +128,15 @@ public:
 	/** Makes people walk round a box standing here, or lets them through again. */
 	void Obstruct(const FVector& P, const FVector& Size, const FQuat& Rot, int32 Delta);
 	struct FParked { EZvARide Type; FVector2D At; double Yaw; FLinearColor Paint; };
+	/** A road with a power line down one side, Off from its middle. */
+	struct FStreet { FVector2D A, B; double Off; };
+	/** The middle of a front garden's edge. Yaw faces the road, and the garden runs Half metres each way. */
+	struct FLot { FVector2D P; double Yaw, Half; bool bFence; };
+	TArray<FStreet> Streets;
+	TArray<FLot> Lots;
+	TArray<FVector2D> Piles; // burning rubbish
+	TArray<FVector2D> Embers; // houses that have nearly burnt out
+	static constexpr double StopsAt[4][2] = {{-130, 0}, {0, -64}, {64, 32}, {130, 64}}; // where the school bus calls
 	TArray<FParked> Parked; // where the town has cars; AZvARides puts them there
 
 	int32 AddBuilding(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, float Ruin, EZvAMat Skin);
@@ -319,8 +328,11 @@ private:
 	void BuildPanama();
 	void BuildLondon();
 	void BuildMoscow();
+	void BuildSuburb();
+	/** One of seven kinds of house, its front towards Yaw. */
+	int32 AddHouse(const FVector2D& At, double Yaw, int32 Kind, bool bBurnt);
 	/** A pitched roof in two slabs over a building two rooms wide. It goes with the rooms under it. */
-	void Gable(int32 B, const FLinearColor& Col);
+	void Gable(int32 B, const FLinearColor& Col, float Gaps = 0);
 	/** Something too solid to break. */
 	void Fixed(const FVector& P, const FVector& Size, const FRotator& R, const FLinearColor& Col);
 	void BuildLights();

@@ -170,7 +170,7 @@ void AZvAWorld::Generate()
 	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
-	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else if (ZvAPlace() == EZvAPlace::Moscow) BuildMoscow(); else BuildTown();
+	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else if (ZvAPlace() == EZvAPlace::Moscow) BuildMoscow(); else if (ZvAPlace() == EZvAPlace::Suburb) BuildSuburb(); else BuildTown();
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
 		UPhysicalMaterial* Pm = NewObject<UPhysicalMaterial>(this);
@@ -579,6 +579,7 @@ void AZvAWorld::BuildTown()
 				const EZvAMat Skin = D.Z >= 4 ? EZvAMat::Concrete : Pick < .55f ? EZvAMat::Brick : EZvAMat::Plywood;
 				const FLinearColor Col = Skin == EZvAMat::Concrete ? Concs[Rng.RandRange(0, 1)] : Skin == EZvAMat::Brick ? Bricks[Rng.RandRange(0, 2)] : Sidings[Rng.RandRange(0, 3)];
 				AddBuilding(L, Rng.RandRange(0, 1) * 90 + Rng.FRandRange(-2.f, 2.f), D, Col, .28f, Skin);
+				if (D.Z < 4) Lots.Add({L + FVector2D(0, (q & 2 ? 1 : -1) * 11.5 * M), q & 2 ? 90. : -90., 9, (i * 7 + j * 5 + q) % 3 == 0});
 			}
 		}
 	const FLinearColor Cars[] = {{.30f, .085f, .06f}, {.10f, .15f, .22f}, {.31f, .30f, .28f}, {.21f, .13f, .075f}};
@@ -629,6 +630,7 @@ void AZvAWorld::BuildTown()
 			if (k != 0 || FMath::Abs(j + .5) > 1) Lamps(FVector2D(k * Pitch, From), FVector2D(k * Pitch, To), 5.5 * M);
 		}
 	}
+	for (int32 k : {-2, 1, 2}) Streets.Add({FVector2D(-3 * Pitch, k * Pitch), FVector2D(3 * Pitch, k * Pitch), 8.6 * M});
 	AddWaterTower(FVector2D(-96, -98) * M);
 	AddWaterTower(FVector2D(165, 165) * M);
 	// Only held their places against the plants; each vehicle marks its own ground once it is there.

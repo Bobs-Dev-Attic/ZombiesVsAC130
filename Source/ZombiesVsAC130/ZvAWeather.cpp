@@ -23,6 +23,7 @@ const FZvAWeather::FForecast& FZvAWeather::Plan(int32 I)
 		/* Pacora      */ {{2.5f, 290, .3f, .25f, .2f}, {}},
 		/* London      */ {{2, 75, .3f, .68f, 0}, {{125, {7, 75, .8f, .42f, 0}, TEXT("WTH_002")}}},
 		/* Moscow      */ {{3, 60, .4f, .06f, 0, 0, 0, 0, .35f, 1}, {{78, {6, 70, .7f, .08f, 0, 0, 0, 0, .85f, 1}, TEXT("WTH_070")}}},
+		/* Maple Falls */ {{4, 230, .6f, .06f, .2f}, {}},
 	};
 	static_assert(UE_ARRAY_COUNT(P) == AZvAMission::NumMissions);
 	return P[FMath::Clamp(I, 0, AZvAMission::NumMissions - 1)];

@@ -5,7 +5,7 @@
 #include "ZvAWeather.h"
 #include "ZvAGameMode.generated.h"
 
-class AZvAWorld; class AZvAFx; class AZvAUnits; class AZvACombat; class AZvAGunship; class AZvAMission; class AZvARides; class AZvAWorks; class UZvAAudio; class AZvAFlight;
+class AZvAWorld; class AZvAFx; class AZvAUnits; class AZvACombat; class AZvAGunship; class AZvAMission; class AZvARides; class AZvAWorks; class AZvAStreet; class UZvAAudio; class AZvAFlight;
 
 UCLASS()
 class AZvAPlayerController : public APlayerController
@@ -39,6 +39,7 @@ public:
 	UPROPERTY() TObjectPtr<AZvAGunship> Gunship;
 	UPROPERTY() TObjectPtr<AZvARides> Rides;
 	UPROPERTY() TObjectPtr<AZvAWorks> Works;
+	UPROPERTY() TObjectPtr<AZvAStreet> Street;
 	UPROPERTY() TObjectPtr<AZvAMission> Mission;
 	UPROPERTY() TObjectPtr<UZvAAudio> Audio;
 	UPROPERTY() TObjectPtr<AZvAFlight> Flight; // only while the opening flight plays

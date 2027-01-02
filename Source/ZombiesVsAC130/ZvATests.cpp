@@ -5,6 +5,7 @@
 #include "ZvAOptions.h"
 #include "ZvAVehicle.h"
 #include "ZvARides.h"
+#include "ZvAStreet.h"
 #include "ZvAWorks.h"
 #include "ZvAWorld.h"
 #include "HAL/FileManager.h"
@@ -235,6 +236,16 @@ bool FZvAFencesAndDitches::RunTest(const FString&)
 	return true;
 }
 
+ZVA_TEST(PowerLines)
+bool FZvAPowerLines::RunTest(const FString&)
+{
+	TestTrue(TEXT("a wire hangs lowest in the middle and meets both poles"), AZvAStreet::Sag(0, 3000) == 0 && AZvAStreet::Sag(1, 3000) == 0 && AZvAStreet::Sag(.5, 3000) < AZvAStreet::Sag(.2, 3000));
+	TestTrue(TEXT("it clears a bus"), AZvAStreet::Tall - 20 + AZvAStreet::Sag(.5, 4800) > 450);
+	TestTrue(TEXT("rain carries the current further"), AZvAStreet::Reach(1) > AZvAStreet::Reach(0) + 100);
+	TestTrue(TEXT("but never across a road"), AZvAStreet::Reach(5) < 6 * M);
+	return true;
+}
+
 ZVA_TEST(VoiceSheet)
 bool FZvAVoiceSheet::RunTest(const FString&)
 {
@@ -242,7 +253,7 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 487);
+	TestEqual(TEXT("line count"), L.Num(), 507);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());

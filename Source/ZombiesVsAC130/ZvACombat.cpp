@@ -9,6 +9,7 @@
 #include "ZvAUnits.h"
 #include "ZvATerrain.h"
 #include "ZvAWorks.h"
+#include "ZvAStreet.h"
 #include "ZvAWorld.h"
 #include "Engine/World.h"
 
@@ -106,6 +107,7 @@ void AZvACombat::Detonate(const FVector& P, EZvAWeapon W, int32 Type)
 	{ FZvATimer T(TEXT("damage")); G->WorldGen->Damage(P, W, Am.Block); }
 	{ FZvATimer T(TEXT("vehicles")); G->Rides->BlastHulks(P, S.BlockRadius * FMath::Sqrt(Am.Block), S.BlockDamage * Am.Block, S.Throw * (bLarge ? .55f : bSmall ? .12f : .32f)); }
 	G->Works->Blast(P, S.BlockRadius * FMath::Sqrt(Am.Block), S.BlockDamage * Am.Block, S.Throw * .3f);
+	G->Street->Blast(P, S.BlockRadius * FMath::Sqrt(Am.Block), S.BlockDamage * Am.Block, S.Throw * .3f);
 	if (bGround && (Am.Crater > 0 || bIce)) { FZvATimer T(TEXT("crater")); Land->Crater(P, W, (Am.Crater > 0 ? Am.Crater : 1) * S.Size); }
 	if (bGround && bLarge) G->Works->Cave(P, 6.5 * M * FMath::Sqrt(S.Size));
 	{ FZvATimer T(TEXT("plants")); Land->BlastPlants(P, W); }

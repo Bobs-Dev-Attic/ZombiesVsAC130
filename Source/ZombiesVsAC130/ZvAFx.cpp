@@ -1,4 +1,5 @@
 #include "ZvAFx.h"
+#include "ZvAStreet.h"
 #include "ZvAMission.h"
 #include "ZvAOptions.h"
 #include "ZvAAudio.h"
@@ -635,6 +636,7 @@ void AZvAFx::Tick(float Dt)
 		if ((Lines[i].Life -= Dt) <= 0) Lines.RemoveAtSwap(i, EAllowShrinking::No);
 	}
 	for (const auto& B : Game->Units->Burning) Flames(B.Key, B.Value, 4, B.Value * 31 + (float)B.Key.X * .0001f);
+	if (Game->Street) for (const FVector4& B : Game->Street->Glows) Flames(FVector(B.X, B.Y, B.Z), .8f, 4, (float)B.W);
 	Shown.Sort([](const FShown& A, const FShown& B) { return A.Off > B.Off; });
 	for (int32 i = FMath::Max(0, Shown.Num() - 1700); i < Shown.Num(); ++i) { const FShown& X = Shown[i]; Puffs.Add(X.T, X.Col, X.Heat, X.Glow, X.Pack); } // too many: leave out the farthest
 	Puffs.Flush();
