@@ -92,6 +92,8 @@ private:
 	TArray<FFireSpot> Fires;
 	TArray<FSmolder> Smolders;
 	TArray<FHaze> Hazes;
+	struct FShown { double Off; FTransform T; FLinearColor Col; float Heat, Glow, Pack; };
+	TArray<FShown> Shown; // this frame's puffs, drawn from the far side forward because they are see-through
 	FZvAInstances Puffs, Chunks, RingInst, DomeInst, FlameInst, HazeInst;
 	double Clock = 0;
 	float NextGrit = 0, NextShimmer = 0, NextDrop = 0;

@@ -1361,9 +1361,8 @@ void AZvAMission::TickAnLoc(float Dt)
 		{148, [&] { Wave(Z, 20, -10, -215, 28, 1); Wave(Br, 2, 0, -190, 10, 1); }},
 		{158, [&] { Wave(Z, 16, 180, 70, 20, 1); }},
 		{168, [&] { Plane(10, 14); }},
-		{182, [&] { Wave(Rn, 6, -30, 250, 14, 2); Wave(Z, 12, -185, 150, 18, 2); }},
-		{192, [&] { Wave(Z, 14, 10, -220, 28, 1); Wave(Br, 1, 0, -195, 10, 1); }},
-		{200, [&] { Wave(Z, 9, 185, 40, 20, 1); }},
+		{182, [&] { Wave(Rn, 4, -30, 250, 14, 2); Wave(Z, 8, -185, 150, 18, 2); }},
+		{192, [&] { Wave(Z, 10, 10, -220, 28, 1); }},
 	};
 	Run(Events);
 
@@ -1385,7 +1384,7 @@ void AZvAMission::TickAnLoc(float Dt)
 		Markers.Add({FVector(B.Centre.X, B.Centre.Y, 1700), FString::Printf(TEXT("%s %.0f%%"), HiveName[h], FMath::Max(0.f, (Whole - .5f) * 200)), Red});
 		if (LiveTime < HiveNext[h]) continue;
 		HiveNext[h] = LiveTime + 15;
-		if (U->CountZombies() > 105) continue;
+		if (U->CountZombies() > (LiveTime > 140 ? 75 : 105)) continue; // the last crates are hard enough to reach
 		const double X = B.Centre.X / M, Y = B.Centre.Y / M + 17;
 		Wave(Z, 9, X, Y, 9, 1);
 		if (LiveTime > 60 && FMath::RandBool()) Wave(Rn, 3, X, Y, 9, 1);
