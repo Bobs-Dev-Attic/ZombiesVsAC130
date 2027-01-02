@@ -310,10 +310,10 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		Text(bOld ? ZvAPlane(G->Gunship->Era).Guns : Ms->Choice == 0 ? bGh ? TEXT("Training is always flown in the Spooky") : TEXT("25mm, 40mm, 105mm") : *Aboard(G->Gunship), L, Y, 15, FLinearColor(.85f, .87f, .85f), 0, TEXT("Regular"));
 		const FZvAOptions& Opt = FZvAOptions::Get();
 		const auto Nm = &FZvAOptions::Label;
-		const FString Keys[][2] = {{TEXT("MOUSE"), TEXT("Aim")}, {Nm(Opt.Fire), TEXT("Fire")}, {TEXT("WHEEL"), TEXT("Zoom level")}, {Nm(Opt.Zoom), TEXT("Closest zoom")}, {TEXT("NUMBERS"), TEXT("Choose weapon")}, {TEXT("SAME KEY / ") + Nm(Opt.Shell), TEXT("Shell or fuze")}, {Nm(Opt.Sensor), TEXT("Day / thermal")}, {Nm(Opt.Outside), TEXT("Outside view")}};
-		for (int32 i = 0; i < 8; ++i)
+		const FString Keys[][2] = {{TEXT("MOUSE"), TEXT("Aim")}, {Nm(Opt.Fire), TEXT("Fire")}, {TEXT("WHEEL"), TEXT("Zoom level")}, {Nm(Opt.Zoom), TEXT("Closest zoom")}, {TEXT("NUMBERS"), TEXT("Choose weapon")}, {TEXT("SAME KEY / ") + Nm(Opt.Shell), TEXT("Shell or fuze")}, {Nm(Opt.Sensor), TEXT("Day / thermal")}, {Nm(Opt.Outside), TEXT("Outside view")}, {Nm(Opt.Lower), TEXT("Lower orbit")}};
+		for (int32 i = 0; i < 9; ++i)
 		{
-			const float X0 = L + (i % 2) * 340 * K, Y0 = H * .75f + (i / 2) * 27 * K;
+			const float X0 = L + (i % 2) * 340 * K, Y0 = H * .75f + (i / 2) * 25 * K;
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
@@ -397,7 +397,7 @@ void AZvAHUD::Opening(AZvAGameMode* G)
 void AZvAHUD::Options(const FZvAOptionsPage& Page)
 {
 	const TArray<FZvAOptionsPage::FRow> R = Page.Rows();
-	const float Wide = 900 * K, L = W / 2 - Wide / 2, Step = 37 * K;
+	const float Wide = 900 * K, L = W / 2 - Wide / 2, Step = 35 * K;
 	Fill(0, 0, W, H, FLinearColor(.01f, .012f, .012f, .86f));
 	Text(Page.bHangar ? TEXT("HANGAR") : Page.bFun ? TEXT("FUN MODE") : TEXT("OPTIONS"), L, H * .05f, 38, White, 0, TEXT("Black"));
 	if (Page.bHangar)
@@ -496,7 +496,7 @@ void AZvAHUD::DrawHUD()
 		Text(Ms->Progress, L, 94 * K, 13, White);
 		const float R = W - 36 * K;
 		Text(FString::Printf(TEXT("%s   %.1fX"), ZvAPlane(S->Era).Sensors[(int32)S->Sensor], S->Magnification()), R, 36 * K, 13, White, 1);
-		Text(FString::Printf(TEXT("ALT %5.0f FT"), S->GetActorLocation().Z / 30.48), R, 58 * K, 13, White, 1);
+		Text(FString::Printf(TEXT("%sALT %5.0f FT"), S->bLow ? TEXT("LOW ORBIT   ") : TEXT(""), S->GetActorLocation().Z / 30.48), R, 58 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("SLANT %4.0f M"), S->SlantRange() / 100), R, 80 * K, 13, White, 1);
 		Text(FString::Printf(TEXT("HDG %03d"), ZvAHeading(S->GetActorRotation().Yaw)), R, 102 * K, 13, White, 1);
 		// The wind, with an arrow for the way it blows across the picture
@@ -511,7 +511,8 @@ void AZvAHUD::DrawHUD()
 			for (const FVector2D& Q : {End, C + Way * 4 * K + Side * 7 * K, C + Way * 4 * K - Side * 7 * K}) Ln(Q.X, Q.Y, Tip.X, Tip.Y, bGust ? Amber : White);
 		}
 		const float Sees = Sky.See(S->Sensor != EZvASensor::Day);
-		Text(Sees > .8f ? TEXT("SIGHT GOOD") : Sees > .55f ? TEXT("SIGHT FAIR") : TEXT("SIGHT POOR"), R, 146 * K, 13, Sees > .55f ? White : Amber, 1);
+		if (!S->bExternal && Sky.Hides(S->GetActorLocation(), S->Aim)) Text(TEXT("CLOUD IN THE WAY   ") + FZvAOptions::Label(FZvAOptions::Get().Lower) + TEXT(" GO LOWER"), R, 146 * K, 13, Amber, 1);
+		else Text(Sees > .8f ? TEXT("SIGHT GOOD") : Sees > .55f ? TEXT("SIGHT FAIR") : TEXT("SIGHT POOR"), R, 146 * K, 13, Sees > .55f ? White : Amber, 1);
 		if (S->Era == EZvAPlane::AC130A)
 		{
 			// The truck finder: a bar that fills as the aim nears a running engine

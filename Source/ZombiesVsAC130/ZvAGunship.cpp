@@ -319,7 +319,7 @@ FVector AZvAGunship::ClampAim(const FVector& P) const
 {
 	FVector D = P - OrbitGoal;
 	D.Z = 0;
-	D = D.GetClampedToMaxSize(AimLimit);
+	D = D.GetClampedToMaxSize(Reach());
 	FVector R = OrbitGoal + D;
 	R.Z = AZvAGameMode::Get(this)->WorldGen->HeightAt(R.X, R.Y);
 	return R;
@@ -328,15 +328,35 @@ FVector AZvAGunship::ClampAim(const FVector& P) const
 void AZvAGunship::SetOrbit(const FVector& C, bool bSnap)
 {
 	OrbitGoal = C;
-	if (bSnap) OrbitCentre = C;
+	if (bSnap) { OrbitCentre = C; bLow = false; Sunk = 0; FindLow(true); }
 	Aim = ClampAim(C);
+}
+
+double AZvAGunship::Reach() const { return FMath::Lerp(AimLimit, 185 * M, (double)Sunk); }
+double AZvAGunship::TurnR() const { return (OrbitR - Tuck) * FMath::Lerp(1., .58, (double)FMath::SmoothStep(0.f, 1.f, Sunk)); }
+double AZvAGunship::TurnZ() const { return FMath::Lerp(OrbitAlt + Climb, LowZ, (double)FMath::SmoothStep(0.f, 1.f, Sunk)); }
+
+void AZvAGunship::FindLow(bool bNow)
+{
+	// Well clear of the hills and of anything tall that still stands.
+	const double Top = AZvAGameMode::Get(this)->WorldGen->Highest(OrbitGoal, (OrbitR - Tuck) * .58, 45 * M), Usual = OrbitAlt + Climb;
+	const double Z = FMath::Clamp(Top + 45 * M, Usual * .56, Usual - 75 * M);
+	LowZ = bNow ? Z : FMath::FInterpConstantTo(LowZ, Z, 1., 12 * M);
+	if (bNow) UE_LOG(LogZvA, Display, TEXT("ZVA_ORBIT usual %.0f m, low %.0f m, tallest on the way round %.0f m"), Usual / M, LowZ / M, Top / M);
+}
+
+void AZvAGunship::SetLow(bool bOn)
+{
+	if (bOn == bLow || InLeft > 0) return;
+	bLow = bOn;
+	AZvAGameMode::Get(this)->Mission->OnOrbit(bOn);
 }
 
 FVector AZvAGunship::JoinPoint(FVector& Out, FVector& Fwd) const
 {
 	Out = FVector(FMath::Cos(Theta), FMath::Sin(Theta), 0);
 	Fwd = Out ^ FVector::UpVector;
-	return OrbitCentre + Out * (OrbitR - Tuck) + FVector(0, 0, OrbitAlt + Climb);
+	return OrbitCentre + Out * TurnR() + FVector(0, 0, TurnZ());
 }
 
 void AZvAGunship::Fly(float Dt)
@@ -346,10 +366,13 @@ void AZvAGunship::Fly(float Dt)
 	// On the way in the turn waits; whatever is left of the frame that arrives goes into it.
 	const float Spare = FMath::Max(Dt - InLeft, 0.f);
 	InLeft = FMath::Max(InLeft - Dt, 0.f);
-	Theta -= Spare * 2 * UE_DOUBLE_PI / OrbitSeconds;
+	if ((LookIn -= Dt) <= 0) { LookIn = 1; FindLow(false); }
+	if (const float Want = bLow ? 1.f : 0.f; Sunk != Want) { Sunk = FMath::FInterpConstantTo(Sunk, Want, Dt, 1 / 7.f); Aim = ClampAim(Aim); }
+	const double Round = FMath::Lerp(OrbitSeconds, 78., (double)Sunk);
+	Theta -= Spare * 2 * UE_DOUBLE_PI / Round;
 	Clock += Dt;
 	const FVector Out(FMath::Cos(Theta), FMath::Sin(Theta), 0), Fwd = Out ^ FVector::UpVector;
-	FVector P = OrbitCentre + Out * (OrbitR - Tuck) + FVector(0, 0, OrbitAlt + Climb + FMath::Sin(Clock * .35) * 180);
+	FVector P = OrbitCentre + Out * TurnR() + FVector(0, 0, TurnZ() + FMath::Sin(Clock * .35) * 180);
 	double Lean = 1;
 	if (InLeft > 0)
 	{
@@ -512,6 +535,7 @@ void AZvAGunship::ReadInput(float Dt)
 		SetSensor((EZvASensor)(((int32)Sensor + 1) % 3));
 		AZvAGameMode::Get(this)->Sound(TEXT("click"), .6f, .8f);
 	}
+	if (PC->WasInputKeyJustPressed(Opt.Lower) || PC->WasInputKeyJustPressed(EKeys::Gamepad_RightThumbstick)) SetLow(!bLow);
 	if (PC->WasInputKeyJustPressed(Opt.Outside) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right)) SetExternal(!bExternal);
 	bZoom = PC->IsInputKeyDown(Opt.Zoom) || PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis) > .4f;
 

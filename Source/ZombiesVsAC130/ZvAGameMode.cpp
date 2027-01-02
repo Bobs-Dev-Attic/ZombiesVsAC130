@@ -421,6 +421,9 @@ void AZvAGameMode::Tick(float Dt)
 	Weather.Tick(Dt, Mission->Phase == EZvAPhase::Title ? 0 : Mission->LiveTime);
 	WorldGen->SetAir(FMath::Max(Weather.Now.Fog, .16f * Weather.Now.Rain));
 	WorldGen->SetStorm(Weather.Now.Rain, Weather.Flash());
+	Weather.Mid = FVector2D(Gunship->TurnCentre());
+	Weather.Ceiling = Gunship->CloudBase();
+	WorldGen->ShowCloud(Weather, !Flight && Mission->Phase != EZvAPhase::Title);
 	Audio->Tick(Dt);
 	TestHooks(Dt);
 }

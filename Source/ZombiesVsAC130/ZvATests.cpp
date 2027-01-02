@@ -75,6 +75,31 @@ bool FZvAWindAndSight::RunTest(const FString&)
 		}
 	TestTrue(TEXT("one camera can always see"), bFair);
 	TestTrue(TEXT("a seed repeats"), bSame);
+	// Low cloud: seen from the usual turn it comes and goes; from the low one it is never in the way.
+	for (float Cover : {.4f, .7f, 1.f})
+	{
+		FZvAWeather Grey;
+		Grey.Cast.From = FZvASky{6, 70, .5f, 0, 0, 0, 0, Cover};
+		int32 Hid = 0, Under = 0, All = 0, Spells = 0;
+		float Long = 0, Spell[9] = {};
+		for (int32 i = 0; i < 9000; ++i)
+		{
+			Grey.Tick(.1f, i * .1f);
+			const double A = -i * .1 * 2 * UE_DOUBLE_PI / 105;
+			const FVector Out(FMath::Cos(A), FMath::Sin(A), 0), High = Out * 400 * M + FVector(0, 0, 350 * M), Down = Out * 232 * M + FVector(0, 0, 196 * M);
+			for (int32 k = 0; k < 9; ++k)
+			{
+				const FVector At((k % 3 - 1) * 90 * M, (k / 3 - 1) * 90 * M, 0);
+				const bool b = Grey.Hides(High, At);
+				++All; Hid += b; Under += Grey.Hides(Down, At);
+				if (b) { Spells += Spell[k] == 0; Spell[k] += .1f; Long = FMath::Max(Long, Spell[k]); } else Spell[k] = 0;
+			}
+		}
+		const float Share = Hid / (float)All, Mean = Hid * .1f / FMath::Max(1, Spells);
+		TestTrue(FString::Printf(TEXT("cover %.1f hides %.0f%%, %.1f s at a time, %.1f s at most, %d from below"), Cover, Share * 100, Mean, Long, Under), Under == 0 && Share > Cover * .2f && Share < Cover * .65f && Mean > 2.5f && Mean < 15 && Long < 30);
+		UE_LOG(LogZvA, Display, TEXT("ZVA_CLOUD cover %.1f hides %.0f%%, %.1f s at a time, %.1f s at most"), Cover, Share * 100, Mean, Long);
+	}
+	TestFalse(TEXT("a clear sky hides nothing"), FZvAWeather().Hides(FVector(0, 0, 350 * M), FVector::ZeroVector));
 	const int32 Rolls = 299 * (AZvAMission::NumMissions - 1);
 	TestTrue(FString::Printf(TEXT("random weather varies: %d calm, %d windy, %d foggy, %d rainy of %d"), Calm, Windy, Foggy2, Rainy, Rolls), Calm < Rolls * .4f && Windy > Rolls * .15f && Foggy2 > Rolls * .12f && Rainy > Rolls * .12f);
 	return true;
@@ -179,7 +204,7 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 449);
+	TestEqual(TEXT("line count"), L.Num(), 455);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());
@@ -375,6 +400,10 @@ bool FZvASettings::RunTest(const FString&)
 	FZvAOptions C;
 	C.Load(Ini);
 	TestTrue(TEXT("bad values are put right"), C.Aim == 3 && C.Shake == 1 && C.Subs == 0 && C.Fire == Fresh.Fire);
+	FZvAStore::Save(Ini, {{TEXT("KeyFire"), TEXT("C")}});
+	FZvAOptions Older;
+	Older.Load(Ini);
+	TestTrue(TEXT("an older file keeps its keys, and the new one finds room"), Older.Fire == EKeys::C && Older.Lower == EKeys::X && Older.Zoom == Fresh.Zoom && C.Lower == EKeys::C);
 	TestFalse(TEXT("weapon and pause keys are kept"), FZvAOptions::CanBind(EKeys::One) || FZvAOptions::CanBind(EKeys::P) || FZvAOptions::CanBind(EKeys::Escape) || FZvAOptions::CanBind(EKeys::SpaceBar) || FZvAOptions::CanBind(EKeys::MouseX));
 	IFileManager::Get().Delete(*Ini, false, true, true);
 	return true;

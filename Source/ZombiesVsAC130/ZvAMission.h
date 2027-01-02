@@ -38,6 +38,8 @@ public:
 	void OnDrifted() { bDrifted = true; }
 	/** Lightning came down in view. */
 	void OnStruck() { bStruck = true; }
+	/** The aircraft starts down to the low orbit, or back up. */
+	void OnOrbit(bool bDown);
 	struct FMarker { FVector P; FString Label; FLinearColor Col; };
 
 	AZvAMission();
@@ -116,6 +118,8 @@ private:
 	void Bark(const TCHAR* Id, float Cooldown);
 	void TickWeather();
 	bool bDrifted = false, bWindTold = false, bStruck = false;
+	float BotUp = 0, BotIdle = 0;
+	float Blind = 0; // seconds the aim has been behind cloud
 	bool Quiet() const { return !bTalking && Queue.IsEmpty() && Chatter.IsEmpty(); }
 	// Crew talk, in ZvACrewTalk.cpp
 	struct FRemark { FName Id; double Until; bool bReply = false; }; // a reply goes unsaid if what it answers did

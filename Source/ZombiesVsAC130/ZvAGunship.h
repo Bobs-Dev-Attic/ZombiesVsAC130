@@ -38,6 +38,13 @@ public:
 
 	double Climb = 0, Tuck = 0; // flies this much higher and closer in, to see down between mountains
 	void SetOrbit(const FVector& Centre, bool bSnap);
+	/** Goes down to a smaller turn under low cloud, or back up. Closer to see, with less ground in reach. */
+	void SetLow(bool bOn);
+	bool bLow = false;
+	/** How far from the middle of the turn the sight can be laid. */
+	double Reach() const;
+	double CloudBase() const { return LowZ + 42 * M; } // the cloud lies between the two turns
+	const FVector& TurnCentre() const { return OrbitGoal; }
 	/** Moves the orbit along with something without disturbing the gunner's aim. */
 	void Follow(const FVector& Centre) { OrbitGoal = Centre; Aim = ClampAim(Aim); }
 	void Select(EZvAWeapon W);
@@ -87,7 +94,11 @@ private:
 	struct FKick { float Amount, Delay; };
 	TArray<FKick> Kicks;
 	FVector OrbitCentre = FVector::ZeroVector, OrbitGoal = FVector::ZeroVector;
-	float InFor = 0, InLeft = 0;
+	float InFor = 0, InLeft = 0, Sunk = 0, LookIn = 0; // Sunk: 0 in the usual turn, 1 in the low one
+	double LowZ = 196 * M;
+	double TurnR() const;
+	double TurnZ() const;
+	void FindLow(bool bNow);
 	double InDist = 0;
 	float Glare = 0;
 	double Theta = 1.2, ShakeAmt = 0, Clock = 0;

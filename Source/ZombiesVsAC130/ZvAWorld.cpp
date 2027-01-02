@@ -1,4 +1,5 @@
 #include "ZvAWorld.h"
+#include "ZvAWeather.h"
 #include "Async/Async.h"
 #include "ZvAAudio.h"
 #include "Misc/Parse.h"
@@ -289,6 +290,67 @@ void AZvAWorld::SetStorm(float Rain, float Flash)
 	Sun->SetIntensity(LookPower * (1 - .55f * Rain) + 3.2f * Flash);
 	Fog->SetFogInscatteringColor(LookFogCol * (1 - .55f * Rain) + FLinearColor(.16f, .18f, .22f) * Flash);
 	Amb->SetIntensity(LookAmb * (1 - .15f * Rain) + 2.5f * Flash);
+}
+
+void AZvAWorld::ShowCloud(const FZvAWeather& Sky, bool bShow)
+{
+	CloudIn = bShow && Sky.Now.Cloud > .01f ? FMath::Min(1.f, CloudIn + GetWorld()->GetDeltaSeconds() / 3) : 0.f;
+	if (CloudIn > 0 && !CloudBanks.Num())
+	{
+		// Four shapes, each a heap of flattened lumps that fills an ellipse one unit across.
+		UStaticMesh* Shapes[4];
+		for (int32 s = 0; s < 4; ++s)
+		{
+			FRandomStream R(61 + s);
+			FZvASoup S;
+			auto Lump = [&](double X, double Y, double Size, double Up, double Z, float Shade, int32 Seed)
+			{
+				const int32 From = S.Tris.Num();
+				S.Ico(FVector::ZeroVector, Size, Size > 40 ? 2 : 1, FLinearColor(.40f, .43f, .47f) * Shade, .10, Seed);
+				for (int32 t = From; t < S.Tris.Num(); ++t) for (FVector* P : {&S.Tris[t].A, &S.Tris[t].B, &S.Tris[t].C}) { P->Z *= P->Z < 0 ? .4 : Up; *P += FVector(X, Y, Z); }
+			};
+			// A dim sheet to close the gaps, then rounded heads that crowd together and get smaller towards the rim.
+			Lump(0, 0, 80, .35, -6, .82f, s * 100);
+			for (int32 k = 0; k < 54; ++k)
+			{
+				const double Far = FMath::Sqrt((k + .5) / 54), A = k * 2.39996 + R.FRandRange(-.2f, .2f), D = Far * 84;
+				Lump(FMath::Cos(A) * D, FMath::Sin(A) * D, FMath::Lerp(21., 12., Far) * R.FRandRange(.8f, 1.25f), R.FRandRange(1.7f, 2.9f), 14 * (1 - Far * Far), R.FRandRange(.88f, 1.1f), s * 100 + k + 1);
+			}
+			Shapes[s] = S.Build(this, ZvAMaterial(TEXT("M_Vert")));
+		}
+		for (int32 i = 0; i < FZvAWeather::Banks; ++i)
+		{
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetupAttachment(RootComponent);
+			C->SetStaticMesh(Shapes[i % 4]);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			C->RegisterComponent();
+			CloudBanks.Add(C);
+		}
+	}
+	for (int32 i = 0; i < CloudBanks.Num(); ++i)
+	{
+		const FZvAWeather::FBank B = CloudIn > 0 ? Sky.Bank(i) : FZvAWeather::FBank{};
+		const double Size = CloudIn > 0 ? B.Size * FMath::SmoothStep(0.f, 1.f, CloudIn) : 0;
+		const bool bOn = Size > .02;
+		if (CloudBanks[i]->IsVisible() != bOn) CloudBanks[i]->SetVisibility(bOn);
+		if (bOn) CloudBanks[i]->SetWorldTransform(FTransform(FRotator(0, B.Yaw, 0), FVector(B.At, Sky.Ceiling), FVector(B.Half.X / 100, B.Half.Y / 100, 14 * M / 100) * FVector(Size, Size, .5 + .5 * Size)));
+	}
+}
+
+double AZvAWorld::Highest(const FVector& C, double R, double Wide) const
+{
+	double Z = 0;
+	for (int32 i = 0; i < 48; ++i)
+		for (int32 k = -1; k <= 1; ++k) { const double A = i * UE_DOUBLE_PI / 24, D = R + k * Wide; Z = FMath::Max(Z, HeightAt(C.X + FMath::Cos(A) * D, C.Y + FMath::Sin(A) * D)); }
+	for (const FBuilding& B : Buildings)
+	{
+		if (B.Alive <= 0 || FMath::Abs(FVector::Dist2D(B.Centre, C) - R) > Wide + B.Radius) continue;
+		for (const FBlock& K : B.Blocks) if (K.Hp > 0) Z = FMath::Max(Z, K.P.Z + K.Size.Z / 2);
+	}
+	return Z;
 }
 
 void AZvAWorld::SetAir(float Thick)
