@@ -759,7 +759,7 @@ void AZvAUnits::Tick(float Dt)
 		if (U.Hp <= 0) Kill(i, U.V * .5 + FVector(0, 0, 40), ByFire);
 	}
 
-	TArray<int32> Eaten, Saved;
+	TArray<int32> Eaten, Saved, Under;
 	for (int32 i = 0; i < Units.Num(); ++i)
 	{
 		FUnit& U = Units[i];
@@ -874,8 +874,9 @@ void AZvAUnits::Tick(float Dt)
 			if (L2 < Gap * Gap && L2 > 1) Want += D / FMath::Sqrt(L2) * .8;
 		}
 		const double Mud = G->Weather.Going();
+		const bool bSnowy = G->Weather.White > .5f;
 		const bool bWade = U.State != EState::Hold && World->IsWading(U.P.X, U.P.Y);
-		const double Spd = (U.State == EState::Attack ? U.Speed * .15 : U.State == EState::Hold ? 0 : U.Speed) * (bWade ? .45 : Mud < 1 && World->Terrain->SurfaceAt(U.P) <= EZvASurf::Grass ? Mud : 1);
+		const double Spd = (U.State == EState::Attack ? U.Speed * .15 : U.State == EState::Hold ? 0 : U.Speed) * (bWade ? .45 : Mud < 1 && World->Terrain->SurfaceAt(U.P) <= EZvASurf::Grass ? Mud : bSnowy && World->Terrain->SurfaceAt(U.P) != EZvASurf::Cement && World->Terrain->IceTop(U.P.X, U.P.Y) <= AZvATerrain::NoWater ? G->Weather.Trudge() : 1);
 		if (bWade && FMath::FRand() < Dt * 2.5f) G->Fx->Splash(FVector(U.P.X, U.P.Y, World->Terrain->WaterAt(U.P.X, U.P.Y)), .22f);
 		U.V = FMath::VInterpTo(U.V, Want.GetClampedToMaxSize2D(1) * Spd, Dt, 5);
 		U.V.Z = 0;
@@ -885,12 +886,20 @@ void AZvAUnits::Tick(float Dt)
 		else if (!World->IsBlocked(FVector(U.P.X, N.Y, 0))) U.P.Y = N.Y;
 		if (U.State != EState::Hold) G->Rides->PushOut(U.P, 32 * U.Scale);
 		if (U.IsZombie() && U.State != EState::Hold && G->Works->Meet(U.P, U.V * Dt, 24 * U.Scale, U.Type == EZvAUnit::Brute ? 40.f : 2.f, Dt)) U.State = EState::Attack;
+		if (World->Terrain->IsHole(U.P.X, U.P.Y)) { Under.Add(U.Id); continue; }
 		Stand(U);
+		if (bSnowy)
+			if (const double Went = FVector::DistSquared2D(U.P, U.Trod); Went > FMath::Square(2.4 * M))
+			{
+				if (Went < FMath::Square(5 * M) && World->Terrain->SurfaceAt(U.P) != EZvASurf::Cement) World->Terrain->Track(U.Trod, U.P, (U.bCrawl ? 75 : 48) * U.Scale / 1.3);
+				U.Trod = U.P;
+			}
 		if (U.Gone && FMath::FRand() < Dt * 3) G->Fx->BloodPuff(U.P + FVector(0, 0, U.bCrawl ? 20 : 120));
 		if (U.bCrawl && FMath::FRand() < Dt * 1.1f) World->Terrain->Decal(U.P, Rnd(18, 34), FLinearColor(.13f, .007f, .006f), .28f);
 		if (U.V.SizeSquared2D() > 400) U.Yaw += FMath::FindDeltaAngleDegrees(U.Yaw, U.V.Rotation().Yaw) * FMath::Min(1.f, Dt * 8);
 		U.Phase += Dt * (U.State == EState::Attack ? 7 : FMath::Clamp(U.V.Size2D() / (34 * U.Scale), 0.6, 13.0));
 	}
+	const AZvAWorld* Map = G->WorldGen;
 	auto Find = [&](int32 Id) { return Units.IndexOfByPredicate([&](const FUnit& U) { return U.Id == Id; }); };
 	for (const FHurt& S : Shots)
 	{
@@ -898,6 +907,15 @@ void AZvAUnits::Tick(float Dt)
 		if (I != INDEX_NONE && (Units[I].Hp -= S.Dmg) <= 0) Kill(I, S.Dir * 260 + FVector(0, 0, 90), -1);
 	}
 	Shots.Reset();
+	for (int32 Id : Under)
+	{
+		const int32 I = Find(Id);
+		if (I == INDEX_NONE) continue;
+		const FVector P = Units[I].P;
+		++(Units[I].IsZombie() ? Sunk : SunkOurs);
+		G->Fx->Splash(FVector(P.X, P.Y, Map->Terrain->WaterAt(P.X, P.Y)), .6f);
+		Kill(I, FVector(0, 0, -150), -1);
+	}
 	for (int32 Id : Eaten) { const int32 I = Find(Id); if (I != INDEX_NONE) Kill(I, FMath::VRand() * 120, -1); }
 	for (int32 Id : Saved)
 	{

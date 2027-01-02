@@ -117,7 +117,7 @@ double AZvAWorld::HeightAt(double X, double Y) const { return Terrain->HeightAt(
 
 double AZvAWorld::StandAt(double X, double Y) const
 {
-	const double H = Terrain->HeightAt(X, Y);
+	const double H = FMath::Max(Terrain->HeightAt(X, Y), Terrain->IceTop(X, Y));
 	for (const FDeck& D : Decks)
 	{
 		const FBuilding& B = Buildings[D.B];
@@ -169,7 +169,7 @@ void AZvAWorld::Generate()
 	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
-	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else BuildTown();
+	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else if (ZvAPlace() == EZvAPlace::Moscow) BuildMoscow(); else BuildTown();
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
 		UPhysicalMaterial* Pm = NewObject<UPhysicalMaterial>(this);
@@ -683,6 +683,11 @@ void AZvAWorld::RebuildWet()
 void AZvAWorld::TerrainChanged(const FVector& P, double Radius)
 {
 	Shaken.Emplace(P, Radius);
+	Rewet(P, Radius);
+}
+
+void AZvAWorld::Rewet(const FVector& P, double Radius)
+{
 	if (Wet.IsEmpty()) return;
 	const int32 R = FMath::CeilToInt32(Radius / CellSize) + 1, CX = CellAt(P.X), CY = CellAt(P.Y);
 	for (int32 y = FMath::Max(0, CY - R); y <= FMath::Min(GridN - 1, CY + R); ++y)
@@ -691,7 +696,7 @@ void AZvAWorld::TerrainChanged(const FVector& P, double Radius)
 			const double X = (x - GridN / 2 + .5) * CellSize, Y = (y - GridN / 2 + .5) * CellSize;
 			const bool bDeck = StandAt(X, Y) > Terrain->HeightAt(X, Y) + 20;
 			// Craters slow walkers down but never trap them.
-			Wet[y * GridN + x] = bDeck ? 1 : Wet[y * GridN + x] == 255 ? 255 : Terrain->WaterAt(X, Y) > AZvATerrain::NoWater ? 4 : 2;
+			Wet[y * GridN + x] = bDeck ? 1 : (Terrain->IsHole(X - 1 * M, Y - 1 * M) || Terrain->IsHole(X + 1 * M, Y - 1 * M) || Terrain->IsHole(X - 1 * M, Y + 1 * M) || Terrain->IsHole(X + 1 * M, Y + 1 * M)) ? 255 : Terrain->HasIce() ? 2 : Wet[y * GridN + x] == 255 ? 255 : Terrain->WaterAt(X, Y) > AZvATerrain::NoWater ? 4 : 2;
 		}
 	bFlowDirty = true;
 }

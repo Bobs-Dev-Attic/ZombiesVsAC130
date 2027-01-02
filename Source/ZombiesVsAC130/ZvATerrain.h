@@ -32,6 +32,17 @@ public:
 	/** Water level here, or NoWater. */
 	double WaterAt(double X, double Y) const;
 	EZvASurf SurfaceAt(const FVector& P) const;
+	/** Top of the ice here, or NoWater where there is none or it is broken. */
+	double IceTop(double X, double Y) const;
+	bool HasIce() const { return Ice.Num() > 0; }
+	/** True where somebody would go under: open water too deep to stand in, on a river that is otherwise frozen. */
+	bool IsHole(double X, double Y) const;
+	/** Breaks the ice round P. Light rounds only wear it down. Returns the squares opened. */
+	int32 BreakIce(const FVector& P, double Radius, float Harm);
+	int32 IceOpened = 0, IceMended = 0;
+	static constexpr float Refreeze = 46; // seconds until a hole can be walked on again
+	/** A trodden line in the snow from A to B. */
+	void Track(const FVector& A, const FVector& B, double Width);
 	/** Too deep or too steep to walk. */
 	bool IsImpassable(double X, double Y) const;
 	double StreamDistance(double X, double Y) const;
@@ -86,6 +97,17 @@ private:
 	void BuildChunk(int32 CX, int32 CY);
 	void BuildFar();
 	void BuildWater();
+	void BuildIce();
+	double LevelAt(double X, double Y) const; // of the river, also just under its banks
+	void DrawIce(int32 Section);
+	TArray<float> Ice;       // thickness of each 2 m square, 0 to 1; under a half it is open water
+	TArray<int32> Thin;      // squares that are freezing over
+	TSet<int32> IceDirty;
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> IceMesh;
+	UInstancedStaticMeshComponent* TrackIsm = nullptr;
+	TArray<FVector> TrackAt;
+	int32 NextTrack = 0;
+	float IceIn = 0;
 	void BuildPlants();
 	void SetPlant(FPlant& T, const FQuat& Lean);
 	void BreakPlant(FPlant& T, const FVector& From, float Force);

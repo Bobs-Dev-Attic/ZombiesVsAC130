@@ -320,6 +320,7 @@ void AZvAMission::Go(EZvAPhase P)
 			case EZvAJob::AnLoc: if (Sites[0].Hp <= 0) Say({TEXT("ANL_095")}); break;
 			case EZvAJob::Pacora: Say({AZvAGameMode::Get(this)->WorldGen->BridgeHealth(AZvAGameMode::Get(this)->WorldGen->Bridges[1]) <= 0 ? TEXT("PAN_096") : TEXT("PAN_095")}); break;
 			case EZvAJob::London: if (Sites[1].Hp <= 0 || Sites[2].Hp <= 0) Say({TEXT("LON_095")}); else if (Sites[0].Hp <= 0) Say({TEXT("LON_096")}); break;
+			case EZvAJob::Moscow: if (Sites[0].Hp <= 0) Say({TEXT("MOS_095")}); break;
 			default: break;
 			}
 			Say({TEXT("MIS_095"), TEXT("CTK_108")});
@@ -556,7 +557,7 @@ void AZvAMission::Bot(float Dt)
 		if (Index == (int32)EZvAJob::Pass) { const EZvASensor Use = FMath::Fmod(LiveTime, 60.f) < 30 ? EZvASensor::Day : EZvASensor::WhiteHot; if (S->Sensor != Use) S->SetSensor(Use); }
 		// Takes the camera that sees best, if it has the choice.
 		if (!S->bOld && S->Era == EZvAPlane::Pick && Phase == EZvAPhase::Live && Index > 0 && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook=")))
-			if (const EZvASensor Use = G->Weather.See(true) > G->Weather.See(false) + .2f ? EZvASensor::WhiteHot : EZvASensor::Day; Index < (int32)EZvAJob::Crash || Index == (int32)EZvAJob::London) if (S->Sensor != Use) S->SetSensor(Use);
+			if (const EZvASensor Use = G->Weather.See(true) > G->Weather.See(false) + .2f ? EZvASensor::WhiteHot : EZvASensor::Day; Index < (int32)EZvAJob::Crash || Index >= (int32)EZvAJob::London) if (S->Sensor != Use) S->SetSensor(Use);
 		const float Sight = FMath::Max(.45f, G->Weather.See(S->Sensor != EZvASensor::Day));
 		// Goes under the cloud once it is thick, and back up when it thins or nothing is left in reach. -ZvAHigh: never does.
 		static const bool bHigh = FParse::Param(FCommandLine::Get(), TEXT("ZvAHigh"));

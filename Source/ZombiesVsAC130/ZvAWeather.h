@@ -12,6 +12,8 @@ struct FZvASky
 	float Rain = 0;     // 0 dry to 1 a downpour. It cools everything to the same grey on thermal
 	float Storm = 0;    // how often lightning comes, and how hard the gusts shake the aircraft
 	float Cloud = 0;    // how much of the ground low cloud hides from above, 0 to 1. At 1 it is about half
+	float Snow = 0;     // 0 none to 1 heavy. Hides the ground by day and hardly at all on thermal
+	float Cold = 0;     // 1 is hard frost: guns overheat later, and rivers stay frozen
 	FVector Blow() const { return FRotator(0, Yaw, 0).Vector() * Wind * M; }
 };
 
@@ -62,6 +64,8 @@ struct FZvAWeather
 	float Flash() const;
 	/** How fast anything moves over soft ground compared with dry ground. */
 	float Going() const { return 1 - .28f * Mud; }
+	float White = 0;    // snow lying on everything, 0 to 1
+	float Trudge() const { return 1 - .2f * White; }
 	/** Banks of low cloud lie on a square that repeats, drift with the wind and never touch the ground. */
 	struct FBank { FVector2D At, Half; double Yaw; float Size; }; // Size 0 to 1 while it forms or thins out
 	static constexpr int32 Banks = 16;
