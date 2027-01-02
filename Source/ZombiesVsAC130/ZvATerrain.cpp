@@ -586,6 +586,29 @@ EZvASurf AZvATerrain::Crater(const FVector& P, EZvAWeapon W, float Scale)
 	return S;
 }
 
+void AZvATerrain::Trench(const FVector2D& A, const FVector2D& B, double HalfWide, double Depth)
+{
+	const FVector2D Dir = (B - A).GetSafeNormal();
+	const double Long = FVector2D::Distance(A, B), Out = HalfWide + 180;
+	auto At = [](double V) { return FMath::RoundToInt32((V + Half) / Fine); };
+	TSet<int32> Dirty;
+	for (int32 j = FMath::Max(1, At(FMath::Min(A.Y, B.Y) - Out)); j <= FMath::Min(FN - 1, At(FMath::Max(A.Y, B.Y) + Out)); ++j)
+		for (int32 i = FMath::Max(1, At(FMath::Min(A.X, B.X) - Out)); i <= FMath::Min(FN - 1, At(FMath::Max(A.X, B.X) + Out)); ++i)
+		{
+			const FVector2D D = FVector2D(-Half + i * Fine, -Half + j * Fine) - A;
+			const double L = D | Dir, S = FMath::Abs(D ^ Dir);
+			if (L < 0 || L > Long || S > Out) continue;
+			float& Z = Dig[j * (FN + 1) + i];
+			if (S < HalfWide) Z = FMath::Min((double)Z, -Depth * FMath::Clamp((HalfWide - S) / (HalfWide * .55), .12, 1.) * FMath::Clamp(FMath::Min(L, Long - L) / 150, .15, 1.));
+			else Z += 34 * (1 - (S - HalfWide) / 180) * Rng.FRandRange(.6f, 1.2f);
+			for (int32 b = (j - 1) / Sub; b <= j / Sub; ++b)
+				for (int32 a = (i - 1) / Sub; a <= i / Sub; ++a)
+					if (a < N && b < N) { Refined[b * N + a] = true; Dirty.Add((b / ChunkCells) * (N / ChunkCells) + a / ChunkCells); }
+		}
+	for (int32 C : Dirty) BuildChunk(C % (N / ChunkCells), C / (N / ChunkCells));
+	for (double s = 0; s < Long; s += 8 * M) AZvAGameMode::Get(this)->WorldGen->TerrainChanged(FVector(A + Dir * s, 0), 6 * M);
+}
+
 void AZvATerrain::Decal(const FVector& P, double Radius, const FLinearColor& Col, float Heat)
 {
 	const double W = WaterAt(P.X, P.Y), Top = IceTop(P.X, P.Y);

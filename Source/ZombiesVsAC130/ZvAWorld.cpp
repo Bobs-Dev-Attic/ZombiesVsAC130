@@ -10,6 +10,7 @@
 #include "ZvARides.h"
 #include "ZvATerrain.h"
 #include "ZvAUnits.h"
+#include "ZvAWorks.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -689,12 +690,16 @@ void AZvAWorld::TerrainChanged(const FVector& P, double Radius)
 void AZvAWorld::Rewet(const FVector& P, double Radius)
 {
 	if (Wet.IsEmpty()) return;
+	const AZvAWorks* Works = AZvAGameMode::Get(this)->Works;
 	const int32 R = FMath::CeilToInt32(Radius / CellSize) + 1, CX = CellAt(P.X), CY = CellAt(P.Y);
 	for (int32 y = FMath::Max(0, CY - R); y <= FMath::Min(GridN - 1, CY + R); ++y)
 		for (int32 x = FMath::Max(0, CX - R); x <= FMath::Min(GridN - 1, CX + R); ++x)
 		{
 			const double X = (x - GridN / 2 + .5) * CellSize, Y = (y - GridN / 2 + .5) * CellSize;
-			const bool bDeck = StandAt(X, Y) > Terrain->HeightAt(X, Y) + 20;
+			// The dead do not think of going round a ditch.
+			double Lift = 0;
+			bool bStakes = false;
+			const bool bDeck = StandAt(X, Y) > Terrain->HeightAt(X, Y) + 20 || Works->Ditched(FVector(X, Y, 0), false, Lift, bStakes) < 1;
 			// Craters slow walkers down but never trap them.
 			Wet[y * GridN + x] = bDeck ? 1 : (Terrain->IsHole(X - 1 * M, Y - 1 * M) || Terrain->IsHole(X + 1 * M, Y - 1 * M) || Terrain->IsHole(X - 1 * M, Y + 1 * M) || Terrain->IsHole(X + 1 * M, Y + 1 * M)) ? 255 : Terrain->HasIce() ? 2 : Wet[y * GridN + x] == 255 ? 255 : Terrain->WaterAt(X, Y) > AZvATerrain::NoWater ? 4 : 2;
 		}
@@ -1585,6 +1590,7 @@ static bool Burns(EZvAMat Mt) { return Mt == EZvAMat::Plywood || Mt == EZvAMat::
 
 void AZvAWorld::Burn(const FVector& P, double Radius, float Dmg)
 {
+	AZvAGameMode::Get(this)->Works->Burn(P, Radius, Dmg);
 	for (int32 b = 0; b < Buildings.Num(); ++b)
 	{
 		FBuilding& B = Buildings[b];

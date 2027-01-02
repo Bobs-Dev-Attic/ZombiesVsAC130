@@ -151,6 +151,8 @@ void AZvAGameMode::Demo(float Dt)
 			Works->Line(EZvAWork::Block, DemoP + FVector(5, -12, 0) * M, DemoP + FVector(5, -2, 0) * M);
 			Works->Line(EZvAWork::Bags, DemoP + FVector(5, 1, 0) * M, DemoP + FVector(5, 8, 0) * M);
 			Works->Line(EZvAWork::Wire, DemoP + FVector(11, -13, 0) * M, DemoP + FVector(11, 13, 0) * M);
+			for (int32 k = 0; k < 6; ++k) Works->Line((EZvAWork)((int32)EZvAWork::Planks + k), DemoP + FVector(15, -13 + k * 4.4, 0) * M, DemoP + FVector(15, -10 + k * 4.4, 0) * M);
+			Works->Dig(DemoP + FVector(20, -13, 0) * M, DemoP + FVector(20, 13, 0) * M, true);
 			for (int32 i = 0; i < 40; ++i) Units->Spawn(EZvAUnit::Zombie, DemoP + FVector(FMath::FRandRange(14., 40.), FMath::FRandRange(-14., 14.), 0) * M, 80);
 		}
 		DemoCount = FIntVector4(Units->Crushed, Units->Severed, Units->Burst, WorldGen->PiecesBroken);

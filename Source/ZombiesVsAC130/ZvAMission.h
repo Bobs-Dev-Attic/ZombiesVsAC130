@@ -165,6 +165,9 @@ private:
 	TArray<FVector2D> WayOut;
 	void TickAllies(float Dt);
 	void TickCarrier(float Dt);
+	void TickFences();
+	int32 WasOurs = 0, WasCaved = 0, WasBreached = 0, WasMended = 0;
+	float FenceRest = 0;
 	int32 Casualties() const;
 	/** Radio call that is dropped if it cannot be said soon. */
 	bool Call(const TCHAR* Id, float Cooldown, float Patience = 5);
