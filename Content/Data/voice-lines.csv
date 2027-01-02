@@ -413,6 +413,8 @@ vo_wth_004_bastion,"female US Air Force mission controller in her 40s, calm low 
 vo_wth_040_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, alert","Rain is moving in, Six-One. Thermal will not show you much while it lasts.",English,radio filter,,6.2
 vo_wth_041_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, warning","Six-One, there is a thunderstorm about to roll over you. Expect gusts and lightning.",English,radio filter,,6.9
 vo_wth_042_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, calm","The rain is easing off, Six-One.",English,radio filter,,3.4
+vo_wth_005_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, warning","Low cloud is drifting in under you, Six-One. You will lose the ground now and then.",English,radio filter,,6.6
+vo_wth_006_bastion,"female US Air Force mission controller in her 40s, calm low alto voice, slight Southern US accent, hopeful","The cloud is breaking up, Six-One.",English,radio filter,,3.5
 vo_pan_004_fire_control,"female US Air Force fire control officer in her 30s, crisp, precise, quick and clear, precise",Forty for anything on the bridge. Keep the one-oh-five on the road. We need that bridge at dawn.,English,a quiet room,,7.4
 vo_pan_005_sensor,"male US Air Force sensor operator in his 20s, quick tenor, slightly nervous, New York accent, nervous","I have three trucks, engines hot. The beds are full of people, and they are standing very still.",English,a quiet room,,7.4
 vo_pan_006_pilot,"male US Air Force pilot in his 50s, relaxed gravelly baritone, dry and unhurried, grim",Nobody alive is driving those. They only remember the way.,English,a quiet room,,4.8
@@ -448,3 +450,7 @@ vo_wth_050_sensor,"male US Air Force sensor operator in his 20s, quick tenor, sl
 vo_wth_051_sensor,"male US Air Force sensor operator in his 20s, quick tenor, slightly nervous, New York accent, excited",The lightning lit them up. I saw every one of them!,English,a quiet room,,4.6
 vo_wth_052_sensor,"male US Air Force sensor operator in his 20s, quick tenor, slightly nervous, New York accent, practical","The ground is turning to mud. It slows them down, and it slows our people too.",English,a quiet room,,6.5
 vo_wth_053_pilot,"male US Air Force pilot in his 50s, relaxed gravelly baritone, dry and unhurried, startled",Lightning strike on the ground! That was close.,English,a quiet room,,4.4
+vo_wth_060_pilot,"male US Air Force pilot in his 50s, relaxed gravelly baritone, dry and unhurried, helpful","I can take us down under this cloud. We will see better, but we will reach less ground.",English,a quiet room,,6.7
+vo_wth_061_sensor,"male US Air Force sensor operator in his 20s, quick tenor, slightly nervous, New York accent, frustrated","Cloud in the way. Give it a few seconds, or take us lower.",English,a quiet room,,5.0
+vo_wth_062_pilot,"male US Air Force pilot in his 50s, relaxed gravelly baritone, dry and unhurried, calm",Going down under the cloud. Hold on.,English,a quiet room,,3.8
+vo_wth_063_pilot,"male US Air Force pilot in his 50s, relaxed gravelly baritone, dry and unhurried, calm",Climbing back up.,English,a quiet room,,2.5

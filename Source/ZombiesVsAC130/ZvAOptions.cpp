@@ -43,8 +43,13 @@ void FZvAOptions::Load(const FString& File)
 	I(TEXT("SoftFlash"), Soft, 1); bSoftFlash = Soft != 0;
 	I(TEXT("Subtitles"), Subs, 2); I(TEXT("View"), View, 3); I(TEXT("Weather"), Weather, 2);
 	auto Key = [&](const TCHAR* Name, FKey FZvAOptions::* A) { if (const FString* S = In.Find(Name); S && CanBind(FKey(**S))) Bind(A, FKey(**S)); };
+	// A file from before there was a lower orbit may have given its key to something else, so that one is settled last.
+	if (!In.Contains(TEXT("KeyLower"))) Lower = EKeys::Invalid;
 	Key(TEXT("KeyFire"), &FZvAOptions::Fire); Key(TEXT("KeyZoom"), &FZvAOptions::Zoom); Key(TEXT("KeyShell"), &FZvAOptions::Shell);
 	Key(TEXT("KeySensor"), &FZvAOptions::Sensor); Key(TEXT("KeyOutside"), &FZvAOptions::Outside);
+	Key(TEXT("KeyLower"), &FZvAOptions::Lower);
+	auto Used = [&](const FKey& K) { return !K.IsValid() || K == Fire || K == Zoom || K == Shell || K == Sensor || K == Outside; };
+	for (const FKey& K : {EKeys::C, EKeys::X, EKeys::L, EKeys::B, EKeys::G, EKeys::Z}) if (Used(Lower)) Lower = K;
 }
 
 bool FZvAOptions::Save(const FString& File) const
@@ -56,13 +61,13 @@ bool FZvAOptions::Save(const FString& File) const
 	Out.Add(TEXT("SoftFlash"), bSoftFlash ? TEXT("1") : TEXT("0"));
 	Out.Add(TEXT("OpeningFlight"), bFlight ? TEXT("1") : TEXT("0"));
 	Out.Add(TEXT("KeyFire"), Fire.ToString()); Out.Add(TEXT("KeyZoom"), Zoom.ToString()); Out.Add(TEXT("KeyShell"), Shell.ToString());
-	Out.Add(TEXT("KeySensor"), Sensor.ToString()); Out.Add(TEXT("KeyOutside"), Outside.ToString());
+	Out.Add(TEXT("KeySensor"), Sensor.ToString()); Out.Add(TEXT("KeyOutside"), Outside.ToString()); Out.Add(TEXT("KeyLower"), Lower.ToString());
 	return FZvAStore::Save(File, Out);
 }
 
 void FZvAOptions::Save() const { if (!IsTest()) Save(OptionsFile()); }
 
-static FKey FZvAOptions::* const Actions[] = {&FZvAOptions::Fire, &FZvAOptions::Zoom, &FZvAOptions::Shell, &FZvAOptions::Sensor, &FZvAOptions::Outside};
+static FKey FZvAOptions::* const Actions[] = {&FZvAOptions::Fire, &FZvAOptions::Zoom, &FZvAOptions::Shell, &FZvAOptions::Sensor, &FZvAOptions::Outside, &FZvAOptions::Lower};
 
 void FZvAOptions::Bind(FKey FZvAOptions::* Action, const FKey& K)
 {
@@ -106,6 +111,7 @@ TArray<FZvAOptionsPage::FRow> FZvAOptionsPage::Rows() const
 	Key(TEXT("Change shell or fuze"), &FZvAOptions::Shell, TEXT("ENTER, then press the new key."));
 	Key(TEXT("Day or thermal view"), &FZvAOptions::Sensor, TEXT("ENTER, then press the new key."));
 	Key(TEXT("Outside view"), &FZvAOptions::Outside, TEXT("ENTER, then press the new key."));
+	Key(TEXT("Lower orbit"), &FZvAOptions::Lower, TEXT("ENTER, then press the new key. It takes the aircraft down under low cloud, and back up."));
 	C = TEXT("Sound");
 	Share(C, TEXT("Weapons and explosions"), &FZvAOptions::Effects, 0, 1.5f, TEXT("Guns, blasts, debris and fire."));
 	Share(C, TEXT("Radio and crew"), &FZvAOptions::Voices, 0, 1.5f, TEXT("Changes with the next line spoken."));

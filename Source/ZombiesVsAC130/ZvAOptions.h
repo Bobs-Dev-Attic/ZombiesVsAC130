@@ -12,7 +12,7 @@ struct FZvAOptions
 	int32 Subs = 1; // 0 off, 1 normal, 2 large
 	int32 Weather = 0; // 0 as planned for the mission, 1 random, 2 clear
 	int32 View = 0; // view a mission starts in: 0 the mission's own, 1 day, 2 white hot, 3 black hot
-	FKey Fire = EKeys::LeftMouseButton, Zoom = EKeys::RightMouseButton, Shell = EKeys::F, Sensor = EKeys::T, Outside = EKeys::V;
+	FKey Fire = EKeys::LeftMouseButton, Zoom = EKeys::RightMouseButton, Shell = EKeys::F, Sensor = EKeys::T, Outside = EKeys::V, Lower = EKeys::C;
 
 	static FZvAOptions& Get();
 	/** Test runs use the built-in settings and save nothing, so results do not depend on who played last. */
@@ -20,7 +20,7 @@ struct FZvAOptions
 	void Load(const FString& File);
 	bool Save(const FString& File) const;
 	void Save() const;
-	/** Gives a key to one of the five actions. If another has it, the two swap. */
+	/** Gives a key to one of the six actions. If another has it, the two swap. */
 	void Bind(FKey FZvAOptions::* Action, const FKey& K);
 	static bool CanBind(const FKey& K);
 	/** The key as the screen texts write it: LEFT MOUSE, F. */

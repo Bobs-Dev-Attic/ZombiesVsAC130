@@ -166,6 +166,13 @@ void AZvAMission::TickWeather()
 	if (Sky.Cast.From.Fog > .5f && Sky.Now.Fog < .46f) Call(TEXT("WTH_032"), 9999, 6);
 	if (Sky.Flash() > .4f && S->bOld && G->Units->CountZombies() > 6) Call(TEXT("WTH_051"), 50, 3);
 	if (Sky.Mud > .6f && LiveTime > 20) Call(TEXT("WTH_052"), 9999, 8);
+	Blind = !S->bExternal && Sky.Hides(S->GetActorLocation(), S->Aim) ? Blind + GetWorld()->GetDeltaSeconds() : 0;
+	if (!S->bLow && Sky.Now.Cloud > .3f && LiveTime > 20 && Blind > 2) { if (!Call(TEXT("WTH_060"), 9999, 6)) Call(TEXT("WTH_061"), 45, 3); }
 	if (bStruck) { bStruck = false; Call(TEXT("WTH_053"), 60, 4); }
 	if (bDrifted) { bDrifted = false; Call(TEXT("WTH_021"), 50, 3); }
+}
+
+void AZvAMission::OnOrbit(bool bDown)
+{
+	if (!Call(bDown ? TEXT("WTH_062") : TEXT("WTH_063"), 20, 3)) AZvAGameMode::Get(this)->Sound(TEXT("click"), .5f);
 }

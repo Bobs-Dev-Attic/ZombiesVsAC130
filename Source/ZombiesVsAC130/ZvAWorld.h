@@ -187,6 +187,10 @@ public:
 	void SetAir(float Thick);
 	/** Rain dims the light. Lightning fills the whole map with it. */
 	void SetStorm(float Rain, float Flash);
+	/** Draws the banks of low cloud where the weather has them. */
+	void ShowCloud(const struct FZvAWeather& Sky, bool bShow);
+	/** The highest ground or building on a ring round C. */
+	double Highest(const FVector& C, double R, double Wide) const;
 	FLinearColor LookFogCol = FLinearColor::Gray;
 	float AirFog = -1, LookFog = .006f, LookPower = 1, LookAmb = 1, StormRain = 0, StormFlash = 0;
 	void SetSensorLook(bool bThermal);
@@ -219,6 +223,8 @@ private:
 	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> Sun;
 	UPROPERTY() TObjectPtr<class USkyLightComponent> Amb;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Dome;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CloudBanks;
+	float CloudIn = 0;
 	UInstancedStaticMeshComponent *BlockIsm = nullptr, *TrimIsm = nullptr, *HardIsm = nullptr, *SoftIsm = nullptr, *RubbleIsm = nullptr, *BaseIsm = nullptr;
 	TArray<int32> FreeHard, FreeSoft;
 	TArray<FRef> BlockRef, HardRef; // which block an instance belongs to

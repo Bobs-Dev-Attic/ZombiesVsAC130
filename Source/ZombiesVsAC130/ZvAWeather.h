@@ -11,6 +11,7 @@ struct FZvASky
 	float Heat = 0;     // how warm the ground is, 0 to 1. Warm ground hides warm bodies
 	float Rain = 0;     // 0 dry to 1 a downpour. It cools everything to the same grey on thermal
 	float Storm = 0;    // how often lightning comes, and how hard the gusts shake the aircraft
+	float Cloud = 0;    // how much of the ground low cloud hides from above, 0 to 1. At 1 it is about half
 	FVector Blow() const { return FRotator(0, Yaw, 0).Vector() * Wind * M; }
 };
 
@@ -61,10 +62,20 @@ struct FZvAWeather
 	float Flash() const;
 	/** How fast anything moves over soft ground compared with dry ground. */
 	float Going() const { return 1 - .28f * Mud; }
+	/** Banks of low cloud lie on a square that repeats, drift with the wind and never touch the ground. */
+	struct FBank { FVector2D At, Half; double Yaw; float Size; }; // Size 0 to 1 while it forms or thins out
+	static constexpr int32 Banks = 16;
+	static constexpr double Field = 700 * M;
+	FVector2D Mid = FVector2D::ZeroVector; // what the field of banks is centred on
+	double Ceiling = 238 * M;              // height of the cloud
+	FBank Bank(int32 I) const;
+	/** True when cloud lies between two points. */
+	bool Hides(const FVector& From, const FVector& To) const;
 	int32 Bolts = 0;    // flashes so far, so that others can tell a new one
 	int32 Called = 0; // changes announced so far
 private:
 	float GustAt(float Late) const;
+	FVector2D Blown = FVector2D::ZeroVector; // how far the cloud has drifted
 	float Clock = 0, GustFrom = 9, GustFor = 3, BoltAt = -100, NextBolt = 6;
 	static int32 Dice;
 };

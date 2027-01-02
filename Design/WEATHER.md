@@ -1,6 +1,6 @@
 # Weather
 
-**Status: steps 1 and 2 are built (wind, fog, heat, rain, storms and lightning). Low cloud, snow, cold and dust storms are still plans.**
+**Status: steps 1 to 3 are built (wind, fog, heat, rain, storms, lightning and low cloud). Snow, cold and dust storms are still plans.**
 
 Weather should change how you fly and shoot, not only how the sky looks. Each kind takes one thing away and leaves a way round it.
 
@@ -94,7 +94,11 @@ About 20 lines (forecast, changes, wind calls, lost sight and found again) and 7
    - Mud takes up to 28% off the speed of everyone on dirt and grass, and of convoys on dirt roads. It builds up in about half a minute and dries slowly.
    - Options has a soft setting for lightning, with no sharp flashes.
    - Left for later: flares lighting the cloud from below, and bolts hitting masts.
-3. **Low cloud** and the lower orbit. First used in Laos.
+3. **Low cloud** and the lower orbit. **Built.** First used in Laos.
+   - Up to sixteen banks drift with the wind between the aircraft and the ground. At their thickest they hide about a third of the ground, for five seconds at a time on average and never more than fifteen.
+   - C (or the right stick) takes the aircraft down under them in seven seconds, and back up. The turn is a little over half as wide and high, so things look bigger, but the sight reaches 185 m from the middle instead of 300 m. The height keeps clear of hills and tall buildings.
+   - Laos starts with a few banks, closes in after about a minute and breaks up again at two and a half. Random weather can bring cloud to every mission but training and the delta.
+   - Left for later: the AC-130U's radar that shows vehicles and buildings through cloud.
 4. **Snow and cold**, with river ice. Built together with Moscow.
 5. **Heat and dust storm.** Built together with the Iraq convoy.
 

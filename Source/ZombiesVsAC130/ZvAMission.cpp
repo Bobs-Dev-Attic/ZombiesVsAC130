@@ -558,6 +558,10 @@ void AZvAMission::Bot(float Dt)
 		if (!S->bOld && S->Era == EZvAPlane::Pick && Phase == EZvAPhase::Live && Index > 0 && !FCString::Stristr(FCommandLine::Get(), TEXT("ZvALook=")))
 			if (const EZvASensor Use = G->Weather.See(true) > G->Weather.See(false) + .2f ? EZvASensor::WhiteHot : EZvASensor::Day; Index < (int32)EZvAJob::Crash || Index == (int32)EZvAJob::London) if (S->Sensor != Use) S->SetSensor(Use);
 		const float Sight = FMath::Max(.45f, G->Weather.See(S->Sensor != EZvASensor::Day));
+		// Goes under the cloud once it is thick, and back up when it thins or nothing is left in reach. -ZvAHigh: never does.
+		static const bool bHigh = FParse::Param(FCommandLine::Get(), TEXT("ZvAHigh"));
+		if (!bHigh && Phase == EZvAPhase::Live && !S->bLow && LiveTime > BotUp && G->Weather.Now.Cloud > .35f) S->SetLow(true);
+		if (S->bLow && G->Weather.Now.Cloud < .25f) S->SetLow(false);
 		// Prefer zombies close to people, and lead them by the shell's flight time.
 		double Near = 1e12;
 		const EZvAWeapon Light = S->Load[0];
@@ -565,6 +569,7 @@ void AZvAMission::Bot(float Dt)
 		for (const AZvAUnits::FUnit& U : G->Units->Units)
 		{
 			if (!U.IsZombie() || FVector::Dist2D(U.P, S->Aim) > (Index == (int32)EZvAJob::Pass ? 420 : 290) * M * Sight) continue;
+			if (FVector::Dist2D(U.P, S->TurnCentre()) > S->Reach() - 2 * M || G->Weather.Hides(S->GetActorLocation(), U.P)) continue;
 			const double D = Close(U.P) + FVector::Dist2D(U.P, S->Aim) * .35;
 			if (D < Near) { Near = D; T = U.P + U.V * .5; bGot = true; }
 		}
@@ -661,6 +666,9 @@ void AZvAMission::Bot(float Dt)
 		W = Phase == EZvAPhase::Gun40 ? EZvAWeapon::Gun40 : Phase == EZvAPhase::Gun105 ? EZvAWeapon::Gun105 : EZvAWeapon::Gun25;
 		bGot = true;
 	}
+	// Nothing in reach from down here: climb, and stay up for a while.
+	if (S->bLow && (!bGot || FVector::Dist2D(T, S->TurnCentre()) > S->Reach())) { if ((BotIdle += Dt) > 5) { S->SetLow(false); BotUp = LiveTime + 30; BotIdle = 0; } }
+	else BotIdle = 0;
 	if (!bGot) return;
 	S->Select(W);
 	S->AimAt(FMath::VInterpConstantTo(S->Aim, T, Dt, 95 * M));
