@@ -7,7 +7,7 @@ const FZvAPin& ZvAPin(int32 I)
 	// Only the Trail, the delta, Point Salines, An Loc, the Pacora bridge, London and Moscow are real places. The others are in made-up towns, so each has been given a part of the world that suits it.
 	static const FZvAPin P[] = {
 		{TEXT("Gulf coast, Florida"), 30.6, -86.3, 300}, {TEXT("Eastern Tennessee"), 35.9, -83.6, 215}, {TEXT("Ohio River valley"), 38.7, -85.0, 200}, {TEXT("Kansas"), 38.6, -97.4, 130},
-		{TEXT("Northern California"), 39.6, -121.6, 90}, {TEXT("Northern Minnesota"), 47.4, -93.2, 160}, {TEXT("Laos"), 17.5, 105.7, 235}, {TEXT("Mekong Delta, South Vietnam"), 9.7, 105.6, 40}, {TEXT("Point Salines, Grenada"), 12.0, -61.8, 320}, {TEXT("An Loc, South Vietnam"), 11.65, 106.6, 70}, {TEXT("Pacora River, Panama"), 9.1, -79.3, 300}, {TEXT("London, England"), 51.5, -0.1, 25}, {TEXT("Moscow, Russia"), 55.75, 37.6, 20}};
+		{TEXT("Northern California"), 39.6, -121.6, 90}, {TEXT("Northern Minnesota"), 47.4, -93.2, 160}, {TEXT("Laos"), 17.5, 105.7, 235}, {TEXT("Mekong Delta, South Vietnam"), 9.7, 105.6, 40}, {TEXT("Point Salines, Grenada"), 12.0, -61.8, 320}, {TEXT("An Loc, South Vietnam"), 11.65, 106.6, 70}, {TEXT("Pacora River, Panama"), 9.1, -79.3, 300}, {TEXT("London, England"), 51.5, -0.1, 25}, {TEXT("Moscow, Russia"), 55.75, 37.6, 20}, {TEXT("Iowa"), 42.0, -93.6, 75}};
 	static_assert(UE_ARRAY_COUNT(P) == AZvAMission::NumMissions);
 	return P[FMath::Clamp(I, 0, (int32)UE_ARRAY_COUNT(P) - 1)];
 }

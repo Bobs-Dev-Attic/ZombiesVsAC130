@@ -71,6 +71,9 @@ public:
 	virtual void Tick(float Dt) override;
 
 	int32 Spawn(EZvAUnit T, const FVector& P, int32 Group = 0, bool bHold = false, int32 Goal = 0);
+	/** A live wire: kills everyone within R of P. Returns how many of the dead, and how many of ours. */
+	FIntPoint Shock(const FVector& P, double R);
+	int32 Fried = 0;
 	/** Something heavy landed on this spot. */
 	void CrushAt(const FVector& P, double Radius, const FVector& Vel);
 	/** A flying piece of wreckage passed through here. */
@@ -126,6 +129,7 @@ private:
 	void Pose(const FUnit& U, FPart (&Out)[NumParts]) const;
 	static constexpr int32 ByCrush = 100; // killed by wreckage the player brought down
 	static constexpr int32 ByFire = 101;
+	static constexpr int32 ByWire = 102;
 	void Kill(int32 I, const FVector& Vel, int32 Weapon, float Tear = 0.f);
 	void Sever(FUnit& U, int32 Part, const FVector& Vel);
 	/** Marks a limb as gone and hides it. */

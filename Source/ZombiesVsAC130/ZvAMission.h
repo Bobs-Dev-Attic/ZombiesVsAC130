@@ -16,7 +16,7 @@ struct FZvALine
 
 enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
 
-enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Moscow, Count };
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Moscow, School, Count };
 
 /** What the menu, the briefing and the results say about a mission. */
 struct FZvAMissionDef
@@ -167,7 +167,6 @@ private:
 	void TickCarrier(float Dt);
 	void TickFences();
 	int32 WasOurs = 0, WasCaved = 0, WasBreached = 0, WasMended = 0;
-	float FenceRest = 0;
 	int32 Casualties() const;
 	/** Radio call that is dropped if it cannot be said soon. */
 	bool Call(const TCHAR* Id, float Cooldown, float Patience = 5);
@@ -195,6 +194,16 @@ private:
 	void TickLondon(float Dt);
 	/** People and the dead cross the same frozen river. Break the ice behind the last of the people, and keep it broken. */
 	void TickMoscow(float Dt);
+	/** The school bus drives round and stops at four houses. Nobody gets on while it is moving. */
+	void TickSchool(float Dt);
+	int32 Calls = 0, OnBus = 0, Gathered = 0;            // stops made, and people aboard when it last set off
+	bool bBoarding = false;
+	float CallAt = 0;
+	int32 SchoolHouse[4] = {};
+	FVector SchoolHome(int32 k, FVector& Side) const;
+	void ComeOut(int32 k);
+	void TickStreet();
+	int32 WasSnapped = 0, WasFried = 0, WasOursFried = 0;
 	int32 OursSunk = 0, Mended = 0;
 	bool bAcross = false, bSankSome = false, bTrucksOff = false;
 	/** A truck full of the dead. They climb out wherever it stops. */

@@ -320,6 +320,7 @@ void AZvAMission::Go(EZvAPhase P)
 			case EZvAJob::AnLoc: if (Sites[0].Hp <= 0) Say({TEXT("ANL_095")}); break;
 			case EZvAJob::Pacora: Say({AZvAGameMode::Get(this)->WorldGen->BridgeHealth(AZvAGameMode::Get(this)->WorldGen->Bridges[1]) <= 0 ? TEXT("PAN_096") : TEXT("PAN_095")}); break;
 			case EZvAJob::London: if (Sites[1].Hp <= 0 || Sites[2].Hp <= 0) Say({TEXT("LON_095")}); else if (Sites[0].Hp <= 0) Say({TEXT("LON_096")}); break;
+			case EZvAJob::School: if (AZvAGameMode::Get(this)->Rides->Lost) Say({TEXT("SCH_095")}); break;
 			case EZvAJob::Moscow: if (Sites[0].Hp <= 0) Say({TEXT("MOS_095")}); break;
 			default: break;
 			}

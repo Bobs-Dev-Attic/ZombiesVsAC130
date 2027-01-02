@@ -30,7 +30,9 @@ static bool InLondon() { return ZvAPlace() == EZvAPlace::London; }
 /** No lakes, no snow and no gunnery range. */
 static bool InMoscow() { return ZvAPlace() == EZvAPlace::Moscow; }
 static bool Flat() { return InLondon() || InMoscow(); } // a city with its river running across
-static bool Plain() { return Jungle() || Flat(); }
+/** A small town in the corn country: level ground, no water. */
+static bool InSuburb() { return ZvAPlace() == EZvAPlace::Suburb; }
+static bool Plain() { return Jungle() || Flat() || InSuburb(); }
 static constexpr double Spring = 70 * M; // the stream in the pass starts here and runs south
 static double Broad() { return InValley() ? 3.5 : InPass() ? .55 : InDelta() ? 1.3 : InPanama() ? 1.9 : InLondon() ? 3.2 : InMoscow() ? 2.7 : 1; }
 
@@ -117,7 +119,7 @@ double AZvATerrain::Raw(double X, double Y) const
 {
 	if (InDelta()) return Delta(X, Y).H;
 	if (InIsland()) return Island(X, Y);
-	if (InAnLoc())
+	if (InAnLoc() || InSuburb())
 	{
 		// Level red ground under the town, low swells of plantation round it, hills far off.
 		const double Out = FMath::Max(FMath::Abs(X) - 20 * M, FMath::Abs(Y)), R = FMath::Sqrt(X * X + Y * Y);
@@ -185,7 +187,7 @@ double AZvATerrain::StreamX(double Y) const
 	return -160 * M + 11 * M * FMath::Sin(Y / (46 * M)) + Smooth(230 * M, 420 * M, FMath::Abs(Y)) * 46 * M * FMath::Sin(Y / (95 * M));
 }
 
-double AZvATerrain::StreamDistance(double X, double Y) const { return InIsland() || InAnLoc() || (InPass() && Y < Spring) ? 1e9 : InMoscow() ? FMath::Abs(Y - 20 * M - 6 * M * FMath::Sin(X / (190 * M))) : InLondon() ? FMath::Abs(Y - 7 * M * FMath::Sin(X / (170 * M))) : FMath::Abs(X - StreamX(Y)); }
+double AZvATerrain::StreamDistance(double X, double Y) const { return InIsland() || InAnLoc() || InSuburb() || (InPass() && Y < Spring) ? 1e9 : InMoscow() ? FMath::Abs(Y - 20 * M - 6 * M * FMath::Sin(X / (190 * M))) : InLondon() ? FMath::Abs(Y - 7 * M * FMath::Sin(X / (170 * M))) : FMath::Abs(X - StreamX(Y)); }
 
 double AZvATerrain::StreamLevel(double Y) const
 {
@@ -281,7 +283,7 @@ void AZvATerrain::Generate()
 		if (InDelta()) { StreamLvl[j] = -.9 * M; continue; }
 		if (InPanama()) { StreamLvl[j] = -3.2 * M; continue; }
 		if (Flat()) { StreamLvl[j] = -1 * M; continue; }
-		if (InIsland() || InAnLoc()) { StreamLvl[j] = 0; continue; }
+		if (InIsland() || InAnLoc() || InSuburb()) { StreamLvl[j] = 0; continue; }
 		StreamLvl[j] = Lvl = FMath::Min(Lvl, FMath::FloorToDouble((Raw(StreamX(Y), Y) - 2.0 * M) / (1.2 * M)) * 1.2 * M);
 	}
 	Base.SetNum((N + 1) * (N + 1));
@@ -309,6 +311,7 @@ void AZvATerrain::Generate()
 			else if (InDelta()) S = L > NoWater || CampEdge(X, Y) < 9 * M || (X < 0 && X > -236 * M && FMath::Abs(Y) < 5 * M) || Noise(X, Y, 34) > .3 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InAnLoc()) S = FMath::Abs(X) < 130 * M && FMath::Abs(Y + 15 * M) < 142 * M ? (Noise(X, Y, 30) > .22 ? EZvASurf::Grass : EZvASurf::Dirt) : Noise(X, Y, 46) > .2 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InMoscow()) S = EZvASurf::Snow;
+			else if (InSuburb()) S = Noise(X, Y, 44) + Noise(X, Y, 13) * .5 > .24 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InLondon()) S = L > NoWater || Noise(X, Y, 38) > (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) < 290 * M ? -.38 : .1) ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InPanama()) S = Noise(X, Y, 46) > .24 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InIsland()) S = L > NoWater && H < 1.7 * M ? EZvASurf::Sand : (FMath::Abs(Y + 20 * M) < 66 * M && X < 290 * M ? Noise(X, Y, 44) > -.12 : Noise(X, Y, 44) > .34) ? EZvASurf::Dirt : EZvASurf::Grass;

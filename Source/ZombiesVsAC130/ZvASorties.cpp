@@ -11,6 +11,7 @@
 #include "ZvASupply.h"
 #include "ZvATerrain.h"
 #include "ZvATransport.h"
+#include "ZvAStreet.h"
 #include "ZvAWorks.h"
 #include "ZvAWorld.h"
 #include "Algo/Reverse.h"
@@ -48,10 +49,14 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Cover the crossing, then drop the roadway"), TEXT("T changes to thermal, which sees through fog. Wait for the order, then put the 105 on the middle of the span. Both towers must stand"), TEXT("THE BOATS ARE AWAY"), TEXT("Nothing followed them over the river"), EZvALook::Mist, EZvAPlace::London},
 		{TEXT("Thin Ice"), TEXT("Moscow River, midwinter, snow"), TEXT("The last trucks out of Moscow are loading on Red Square. The bridge is down, but the river has frozen hard, and the dead are walking over it behind the survivors."),
 			TEXT("Hold Red Square until the trucks leave"), TEXT("The 40 and the 105 break the ice, and whoever stands on it goes under. Holes freeze over in under a minute. Our people need a way across too"), TEXT("THE TRUCKS ARE AWAY"), TEXT("The river kept the rest"), EZvALook::Overcast, EZvAPlace::Moscow},
+		{TEXT("School run"), TEXT("Maple Falls, Iowa, dusk"), TEXT("The power is still on in Maple Falls, and so is the school bus. Four families are waiting along its old route. See it round the town and out again."),
+			TEXT("Cover the school bus while it picks up four families"), TEXT("Hit a power pole and the sparks draw the dead onto the live wire. It kills our people too, so drop poles well away from the families"), TEXT("EVERYONE IS ABOARD"), TEXT("The school bus is on the highway"), EZvALook::Dusk, EZvAPlace::Suburb},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
 }
 
+/** Metres along the bus route, for the front of the column. The bus is one length behind. */
+static const double SchoolStops[4] = {220 + 24, 414 + 24, 574 + 24, 672 + 24};
 static const FVector BridgeC(-160 * M, 0, 0), Block(-116 * M, 0, 0), CrashC(40 * M, -290 * M, 0), CrashPad(66 * M, -276 * M, 0);
 static constexpr double FieldBlock[] = {-150, 10, 165}; // where the runway is blocked, in metres
 static constexpr int32 RescueMaxLost = 14, BridgeMaxLost = 15, TownMaxLost = 16, CrashMinAlive = 5, ConvoyMinLeft = 3;
@@ -60,7 +65,7 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f || G->Flight) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals, EKeys::LeftBracket};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals, EKeys::LeftBracket, EKeys::RightBracket};
 	static_assert(UE_ARRAY_COUNT(Keys) >= NumMissions);
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
@@ -109,6 +114,7 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::Pacora: return FVector(0, 0, 0);
 	case EZvAJob::London: return FVector(5, 0, 0) * M;
 	case EZvAJob::Moscow: return FVector(20, -35, 0) * M;
+	case EZvAJob::School: return FVector(-130, 0, 0) * M;
 	default: return FVector::ZeroVector;
 	}
 }
@@ -119,7 +125,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f, 2.1f, 2.1f, 2.1f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1, 1};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f, 2.1f, 2.1f, 2.1f, 1.55f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1, 1, 1};
 	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
@@ -237,6 +243,7 @@ void AZvAMission::TickAllies(float Dt)
 	if (G->Works->Broken >= WasBroken + 3) { WasBroken = G->Works->Broken; Call(TEXT("ALY_033"), 50, 6); }
 	TickCarrier(Dt);
 	TickFences();
+	TickStreet();
 }
 
 /** What the crew and the people on the ground say about fences and ditches. */
@@ -368,6 +375,7 @@ void AZvAMission::StartSortie()
 	CivTotal = NextEvent = Lift = Seats = Helo = Called = 0;
 	LiveTime = DoorCd = HeldFor = 0;
 	HeldWaves = 0;
+	WasSnapped = WasFried = WasOursFried = 0;
 	WasOurs = WasCaved = WasBreached = WasMended = 0;
 	bDone = false;
 	FailReason.Reset();
@@ -677,6 +685,34 @@ void AZvAMission::StartSortie()
 		Say({TEXT("LON_002"), TEXT("LON_003"), TEXT("LON_004"), TEXT("LON_005")});
 		break;
 	}
+	case EZvAJob::School:
+	{
+		World->SetGoal(1, FVector(-300, 0, 0) * M, 6 * M);
+		U->bOpen[1] = false;
+		U->TurnGoal = 1;
+		Calls = OnBus = Gathered = 0;
+		bBoarding = false;
+		CallAt = 0;
+		Orbit = FVector(-130, 0, 0) * M;
+		Tracked = Orbit;
+		// A gun truck at each end, and the bus between them
+		Rd->StartConvoy({Spot(-350, 0), Spot(-64, 0), Spot(-64, -64), Spot(64, -64), Spot(64, 64), Spot(350, 64)}, {EZvARide::GunTruck, EZvARide::Bus, EZvARide::GunTruck}, 96 * M);
+		Rd->StopAt = SchoolStops[0] * M;
+		CivTotal = 40;
+		for (int32 k = 0; k < 4; ++k)
+		{
+			// Each family has put up a fence across the front.
+			FVector Side;
+			const FVector Home = SchoolHome(k, Side), Along(Side.Y, -Side.X, 0);
+			Wk->Fence(Home - Along * (k == 2 ? 9 : 17) * M + Side * 15 * M, Home + Along * (k == 2 ? 9 : 17) * M + Side * 15 * M);
+			SchoolHouse[k] = INDEX_NONE;
+			double Near = 1e12;
+			for (int32 b = 0; b < World->Buildings.Num(); ++b) if (const double HowFar = FVector::Dist2D(World->Buildings[b].Centre, Home); HowFar < Near) { Near = HowFar; SchoolHouse[k] = b; }
+		}
+		ComeOut(0);
+		Say({TEXT("SCH_001"), TEXT("SCH_002"), TEXT("SCH_004")});
+		break;
+	}
 	case EZvAJob::Moscow:
 	{
 		const FVector Square = AZvAWorld::SquareAt();
@@ -765,6 +801,7 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::Pacora: TickPacora(Dt); break;
 	case EZvAJob::London: TickLondon(Dt); break;
 	case EZvAJob::Moscow: TickMoscow(Dt); break;
+	case EZvAJob::School: TickSchool(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -778,6 +815,7 @@ void AZvAMission::TickSortie(float Dt)
 		int32 n = 0;
 		for (const auto& W : Where) if (n++ < 6) Thick += FString::Printf(TEXT(" %d at (%d,%d)"), W.Value, W.Key.X, W.Key.Y);
 		UE_LOG(LogZvA, Display, TEXT("ZVA_CROWD%s | ground forces killed %d, barriers broken %d, fences breached %d, by us %d, put up again %d, caved %d, in ditches %d (%d ditches, fullest %.2f)"), *Thick, G->Units->TheirKills, G->Works->Broken, G->Works->Breached, G->Works->Ours, G->Works->Mended, G->Works->Caved, G->Works->Buried, G->Works->Ditches.Num(), G->Works->Fullest);
+		if (const AZvAStreet* St = G->Street) UE_LOG(LogZvA, Display, TEXT("ZVA_STREETS shocked %d, ours %d, wires %d, pushed over %d, props %d, fires %d"), St->Shocked, St->ShockedOurs, St->Snapped, St->Shoved, St->PropsBroken, St->Lit);
 	}
 	if (Phase != EZvAPhase::Live) return;
 	if (G->Units->FriendlyFire + G->Rides->LostToYou * 2 >= 6) Fail(TEXT("Too many friendlies hit by your guns"));
@@ -1804,6 +1842,124 @@ void AZvAMission::TickLondon(float Dt)
 		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), (Quay.Hp + Worst) / 2);
 		Go(EZvAPhase::Debrief);
 		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("LON_090") : TEXT("LON_091"), TEXT("LON_092")});
+	}
+}
+
+/** Where the family at a stop waits. Side points away from the road. */
+FVector AZvAMission::SchoolHome(int32 k, FVector& Side) const
+{
+	Side = k == 2 ? FVector(-1, 0, 0) : FVector(0, k == 3 ? 1 : -1, 0);
+	return AZvAGameMode::Get(this)->WorldGen->FindOpen(FVector(AZvAWorld::StopsAt[k][0], AZvAWorld::StopsAt[k][1], 0) * M + Side * 11.5 * M, 0, 3 * M);
+}
+
+/** They stay indoors until they hear the bus. Anybody in a house that has been shot to pieces does not come out. */
+void AZvAMission::ComeOut(int32 k)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	FVector Side;
+	const FVector Home = SchoolHome(k, Side);
+	const float Whole = SchoolHouse[k] == INDEX_NONE ? 1.f : G->WorldGen->Buildings[SchoolHouse[k]].Integrity();
+	const int32 Alive = FMath::Clamp(FMath::CeilToInt32(10 * (Whole + .35f)), 0, 10);
+	for (int32 i = 0; i < Alive; ++i) G->Units->Spawn(EZvAUnit::Civilian, G->WorldGen->FindOpen(Home, 0, 4 * M), 41 + k, true, 1);
+	for (int32 i = 0; i < 3; ++i) G->Units->Spawn(EZvAUnit::Soldier, G->WorldGen->FindOpen(Home, 1 * M, 6 * M), 45 + k, true, 1);
+	G->Units->CiviliansLost += 10 - Alive;
+	if (Alive < 10) UE_LOG(LogZvA, Display, TEXT("ZVA_SCHOOL %d lost in the house at stop %d, %.0f%% of it left"), 10 - Alive, k + 1, Whole * 100);
+}
+
+/** What the crew says about power lines. */
+void AZvAMission::TickStreet()
+{
+	const AZvAStreet* T = AZvAGameMode::Get(this)->Street;
+	if (T->Snapped > WasSnapped) { WasSnapped = T->Snapped; if (T->HotEnds()) Call(TEXT("PWR_001"), 45, 5); }
+	if (T->ShockedOurs > WasOursFried) { WasOursFried = T->ShockedOurs; Bark(TEXT("PWR_003"), 20); }
+	else if (T->Shocked >= WasFried + 4) { WasFried = T->Shocked; Call(TEXT("PWR_002"), 45, 4); }
+	const AZvARides* Rd = AZvAGameMode::Get(this)->Rides;
+	for (const AZvAStreet::FLive& E : T->Ends)
+	{
+		if (!E.bHot || T->Power[E.Line] <= 0) continue;
+		Markers.Add({E.P + FVector(0, 0, 200), FString::Printf(TEXT("LIVE WIRE %d s"), FMath::CeilToInt32(T->Power[E.Line])), Amber});
+		if (Index == (int32)EZvAJob::School) for (const AZvARides::FRide& R : Rd->Rides) if (FVector::Dist2D(R.P, E.P) < 25 * M) { Call(TEXT("PWR_004"), 60, 5); break; }
+	}
+}
+
+void AZvAMission::TickSchool(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvAWorld* World = G->WorldGen;
+	AZvARides* Rd = G->Rides;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	constexpr int32 MaxLost = 18;
+	const FEvent Events[] = {
+		{3,   [&] { Wave(Z, 10, -150, 110, 14, 1); Wave(Z, 8, -190, -100, 14, 1); }},
+		{45,  [&] { Call(TEXT("SCH_003"), 60, 20); Wave(Z, 12, 10, -140, 16, 1); }},
+		{80,  [&] { Wave(Z, 14, 0, 125, 18, 1); Wave(Br, 1, 110, -120, 6, 1); }},
+		{120, [&] { Wave(Z, 16, 215, 0, 14, 1); Wave(Br, 1, 205, 110, 8, 1); }},
+		{160, [&] { Wave(Z, 16, 40, 0, 16, 1); Wave(Rn, 9, 225, -20, 12, 1); }},
+		{200, [&] { Wave(Z, 20, 215, 110, 20, 1); Wave(Br, 2, 230, 20, 8, 1); }},
+	};
+	// They hear the engine. Some are waiting by the time the bus gets to a stop, and more come while it loads.
+	auto Gather = [&](int32 k, bool bLoading)
+	{
+		static const double Ways[4][3] = {{40, 90, 155}, {30, 90, 150}, {-60, 20, 90}, {200, 270, 335}}; // degrees round each stop, from across the road
+		for (int32 w = 0; w < 3; ++w)
+		{
+			const double A = FMath::DegreesToRadians(Ways[k][w]), D = bLoading ? 58 : 62, X = AZvAWorld::StopsAt[k][0] + FMath::Cos(A) * D, Y = AZvAWorld::StopsAt[k][1] + FMath::Sin(A) * D;
+			if (bLoading) Wave(Rn, 3 + k / 2, X, Y, 9, 1); else Wave(Z, 7 + k * 2, X, Y, 12, 1);
+		}
+		if (!bLoading && k > 0) Wave(Br, k > 1 ? 2 : 1, AZvAWorld::StopsAt[k][0] - 30, AZvAWorld::StopsAt[k][1] + 50, 8, 1);
+	};
+	if (!bBoarding && Gathered == Calls && Calls < 4 && LiveTime > 8) { Gather(Calls, false); ++Gathered; }
+	Run(Events);
+
+	const AZvARides::FRide* Bus = Rd->Rides.FindByPredicate([](const AZvARides::FRide& R) { return R.Type == EZvARide::Bus; });
+	if (Bus) { Tracked = Bus->P; Markers.Add({Bus->P + FVector(0, 0, 820), FString::Printf(TEXT("SCHOOL BUS %.0f%%"), 100 * Bus->Hp / FMath::Max(Bus->MaxHp, 1.f)), Bus->Hp < Bus->MaxHp * .4f ? Red : Blue}); }
+	if (FVector::Dist2D(Tracked, World->GoalAt(1)) > (bBoarding ? 2 : 10) * M) { World->SetGoal(1, Tracked, 4.5 * M, false); G->Gunship->Follow(Tracked); }
+
+	int32 Waiting[4] = {}, Left = 0;
+	for (const AZvAUnits::FUnit& X : U->Units) if (X.Type == EZvAUnit::Civilian && X.Group >= 41 && X.Group < 45) { ++Waiting[X.Group - 41]; ++Left; }
+	for (int32 k = Calls + 1; k < 4; ++k) Waiting[k] = 10; // still indoors
+	for (int32 k = Calls; k < 4; ++k) if (Waiting[k]) Markers.Add({FVector(AZvAWorld::StopsAt[k][0], AZvAWorld::StopsAt[k][1], 0) * M + FVector(0, 0, 600), FString::Printf(TEXT("STOP %d: %d"), k + 1, Waiting[k]), k == Calls ? Green : FLinearColor(.95f, .97f, .95f)});
+	static const TCHAR* const Here[] = {TEXT("SCH_010"), TEXT("SCH_011"), TEXT("SCH_012"), TEXT("SCH_013")};
+	FString Doing(TEXT("LEAVING TOWN"));
+	if (Calls < 4)
+	{
+		Doing = FString(bBoarding ? TEXT("LOADING AT STOP ") : TEXT("DRIVING TO STOP ")) + FString::FromInt(Calls + 1);
+		if (!bBoarding && Bus && Rd->LeadAlong() > SchoolStops[Calls] * M - 10.5 * M)
+		{
+			bBoarding = true;
+			CallAt = LiveTime;
+			U->bOpen[1] = true;
+			World->SetGoal(1, Tracked, 4.5 * M, false);
+			for (AZvAUnits::FUnit& X : U->Units) if (X.Group == 41 + Calls) X.State = AZvAUnits::EState::Move;
+			Say({Here[Calls]});
+			Gather(Calls, true);
+			UE_LOG(LogZvA, Display, TEXT("ZVA_SCHOOL stop %d at %.0f s, %d waiting"), Calls + 1, LiveTime, Waiting[Calls]);
+		}
+		else if (bBoarding && LiveTime > CallAt + 15 && (Waiting[Calls] == 0 || LiveTime > CallAt + 32))
+		{
+			bBoarding = false;
+			OnBus = U->CiviliansSaved;
+			UE_LOG(LogZvA, Display, TEXT("ZVA_SCHOOL left stop %d at %.0f s, %d aboard, %d left behind"), Calls + 1, LiveTime, OnBus, Waiting[Calls]);
+			++Calls;
+			if (Calls < 4) ComeOut(Calls);
+			Rd->StopAt = Calls < 4 ? SchoolStops[Calls] * M : 1e12;
+			Say({Calls < 4 ? TEXT("SCH_020") : TEXT("SCH_021")});
+		}
+	}
+	const int32 Dead = Casualties();
+	Progress = FString::Printf(TEXT("%s   ABOARD %d/%d   LOST %d/%d   SHOCKED %d"), *Doing, U->CiviliansSaved, CivTotal, Dead, MaxLost, G->Street->Shocked);
+	Results = {{TEXT("People on the bus"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("Dead killed by power lines"), FString::FromInt(G->Street->Shocked)}, {TEXT("Our people killed by power lines"), FString::FromInt(G->Street->ShockedOurs)}, {TEXT("Our people lost"), FString::FromInt(Dead)}};
+	const bool bThrough = !Bus && Calls >= 4 && Rd->Arrived > 0;
+	if (!Bus && !bThrough) Fail(TEXT("The school bus was lost"));
+	if (Dead >= MaxLost) Fail(TEXT("Too many people were lost"));
+	if (FailReason.IsEmpty() && bThrough)
+	{
+		U->CiviliansLost += Left;
+		UE_LOG(LogZvA, Display, TEXT("ZVA_SCHOOL done: shocked %d, ours %d, wires %d, props %d, fires %d"), G->Street->Shocked, G->Street->ShockedOurs, G->Street->Snapped, G->Street->PropsBroken, G->Street->Lit);
+		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), 100);
+		Go(EZvAPhase::Debrief);
+		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("SCH_090") : TEXT("SCH_091"), TEXT("SCH_092")});
 	}
 }
 

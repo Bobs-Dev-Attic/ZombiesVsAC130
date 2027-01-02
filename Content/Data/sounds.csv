@@ -55,3 +55,5 @@ wind_strong,loop,12,"strong wind rushing and moaning around the outside of a lar
 thunder_near,shot,6,"one close lightning strike, a sharp tearing crack then a deep heavy boom that rolls away, no rain, no voices"
 thunder_far,shot,8,"one distant roll of thunder, low and long, rumbling away over flat country, no rain, no voices"
 ice_crack,shot,4,"thick river ice cracking and breaking apart, one sharp loud crack then groaning ice and a heavy splash of water, no voices, no music"
+power_snap,shot,3,"a wooden power pole cracking and a heavy electric cable snapping and whipping down, one loud twang and a burst of sparks, no voices, no music"
+power_zap,shot,1.5,"a high voltage electric arc crackling and buzzing near the ground, sharp bright sparks, no voices, no music"
