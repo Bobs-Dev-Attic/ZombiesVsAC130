@@ -629,7 +629,75 @@ void AZvATerrain::BuildPlants()
 	if (!Use(Bush, TEXT("bush"), 18)) { S[Bush].Ico(FVector(0, 0, 40), 80, 1, W, .3, 9); S[Bush].Ico(FVector(70, 30, 25), 50, 0, W, .2, 3); }
 	if (!Use(StreetLight, TEXT("streetlight"), 10)) S[StreetLight].Frustum(FVector(0, 0, -20), FVector(0, 0, 700), 14, 8, 5, W);
 	if (!Use(WaterTower, TEXT("water_tower"), 20)) S[WaterTower].Frustum(FVector(0, 0, 700), FVector(0, 0, 1400), 250, 250, 8, W);
-	for (int32 k = 0; k < NumPlants; ++k) PlantIsm[k] = FZvAInstances::MakeComponent(this, S[k].Build(this, Inst), Inst, true, false);
+	Shapes.Reset();
+	auto Add = [&](int32 Kind, const FZvASoup& Body, float Share, const FLinearColor& Tint) { Shapes.Add({Kind, Tint, Share, FZvAInstances::MakeComponent(this, Body.Build(this, Inst), Inst, true, false)}); };
+	for (int32 k = 0; k < NumPlants; ++k) Add(k, S[k], 1, W);
+	// More looks for each kind. Bark is a share of the leaf colour, because the copy's colour goes over everything.
+	const FLinearColor Bark(1, .55f, .62f);
+	using FDraw = TFunctionRef<void(FZvASoup&)>;
+	auto Look = [&](int32 Kind, float Share, const FLinearColor& Tint, FDraw Draw) { FZvASoup B; Draw(B); Add(Kind, B, Share, Tint); };
+	auto Blade = [&](FZvASoup& B, double Turn, double Out, double High, double Wd, double Droop)
+	{
+		const double Cs = FMath::Cos(Turn), Sn = FMath::Sin(Turn);
+		const FVector Foot(Cs * 6, Sn * 6, -8), Mid(Cs * Out * .5, Sn * Out * .5, High), Tip(Cs * Out, Sn * Out, High - Droop), Side(-Sn * Wd, Cs * Wd, 0);
+		B.Quad(Foot, Mid + Side, Tip, Mid - Side, Mid - FVector(0, 0, 900), W);
+		B.Quad(Foot, Mid + Side, Tip, Mid - Side, Mid + FVector(0, 0, 900), W * .7f);
+	};
+	if (Jungle())
+	{
+		Look(DeadTree, .7f, FLinearColor(1.1f, 1.05f, .9f), [&](FZvASoup& B) // banana: short, with a few broad leaves
+		{
+			B.Frustum(FVector(0, 0, -30), FVector(10, 0, 190), 15, 9, 5, W * .8f);
+			for (int32 k = 0; k < 6; ++k) { FZvASoup L; Blade(L, k * 1.05, 230, 130, 40, 120); for (FZvASoup::FTri T : L.Tris) { T.A.Z += 170; T.B.Z += 170; T.C.Z += 170; B.Tris.Add(T); } }
+		});
+		Look(Pine, .5f, FLinearColor(1.5f, 1.25f, .9f), [&](FZvASoup& B) // a clump of bamboo
+		{
+			for (int32 k = 0; k < 7; ++k)
+			{
+				const double A = k * .9, R = 20 + 14 * (k % 3), H = 560 + 60 * (k % 4);
+				const FVector Foot(FMath::Cos(A) * R, FMath::Sin(A) * R, -30), Top(FMath::Cos(A) * R * 3.6, FMath::Sin(A) * R * 3.6, H);
+				B.Frustum(Foot, Top, 7, 4, 4, W);
+				B.Ico(Top - FVector(0, 0, 50), 62, 0, W * .85f, .3, k + 1);
+			}
+		});
+	}
+	else
+	{
+		Look(Pine, .7f, FLinearColor(1.35f, 1.2f, .85f), [&](FZvASoup& B) // broad and round
+		{
+			B.Frustum(FVector(0, 0, -40), FVector(8, 0, 330), 30, 17, 6, Bark);
+			B.Frustum(FVector(4, 0, 220), FVector(130, 50, 400), 12, 6, 4, Bark);
+			B.Ico(FVector(0, 0, 470), 215, 1, W, .2, 21); B.Ico(FVector(150, 60, 420), 140, 1, W * .92f, .2, 22); B.Ico(FVector(-130, -80, 430), 150, 1, W * .86f, .2, 23);
+		});
+		Look(Pine, .3f, FLinearColor(1.15f, 1.12f, .9f), [&](FZvASoup& B) // tall and narrow
+		{
+			B.Frustum(FVector(0, 0, -40), FVector(0, 0, 160), 20, 15, 5, Bark);
+			B.Frustum(FVector(0, 0, 110), FVector(0, 0, 420), 42, 88, 6, W * .9f); B.Frustum(FVector(0, 0, 420), FVector(6, 4, 930), 88, 8, 6, W);
+		});
+		Look(Pine, .28f, FLinearColor(2.6f, 1.15f, .55f), [&](FZvASoup& B) // turned for autumn, half its leaves gone
+		{
+			const FLinearColor Dark(.45f, .5f, .65f);
+			B.Frustum(FVector(0, 0, -40), FVector(-10, 6, 390), 20, 9, 5, Dark);
+			B.Frustum(FVector(-6, 3, 230), FVector(-120, 60, 400), 9, 4, 4, Dark); B.Frustum(FVector(-7, 3, 270), FVector(110, -40, 430), 8, 3, 4, Dark);
+			B.Ico(FVector(-10, 10, 470), 120, 1, W, .3, 31); B.Ico(FVector(-130, 70, 420), 74, 0, W * .85f, .25, 32); B.Ico(FVector(118, -44, 450), 82, 0, W * .9f, .25, 33);
+		});
+		Look(DeadTree, .35f, FLinearColor(.9f, .9f, .95f), [&](FZvASoup& B) // snapped off half way up
+		{
+			B.Frustum(FVector(0, 0, -40), FVector(12, 0, 210), 33, 22, 6, W);
+			B.Frustum(FVector(4, 6, 205), FVector(20, 14, 290), 12, 1, 4, W * .9f); B.Frustum(FVector(20, -6, 205), FVector(14, -10, 250), 9, 1, 4, W * .9f);
+			B.Frustum(FVector(8, 0, 130), FVector(-70, 40, 190), 9, 3, 4, W);
+		});
+		Look(DeadTree, .45f, FLinearColor(2.2f, 2.7f, 3.1f), [&](FZvASoup& B) // bare birch, pale and thin
+		{
+			B.Frustum(FVector(0, 0, -40), FVector(18, 8, 700), 13, 4, 5, W);
+			for (int32 k = 0; k < 7; ++k) { const double A = k * 2.4, Z = 270 + k * 56, L = 150 - k * 12; B.Frustum(FVector(Z * .026, Z * .011, Z), FVector(FMath::Cos(A) * L, FMath::Sin(A) * L, Z + 105), 5, 1.5, 3, W * .6f); }
+		});
+	}
+	Look(Bush, .7f, FLinearColor(1.5f, 1.3f, .8f), [&](FZvASoup& B) { for (int32 k = 0; k < 11; ++k) Blade(B, k * 2.4, 34 + 9 * (k % 4), 58 + 13 * (k % 3), 6, 14); }); // tall grass
+	Look(Bush, .45f, FLinearColor(.9f, 1.15f, .85f), [&](FZvASoup& B) { for (int32 k = 0; k < 8; ++k) Blade(B, k * .785 + .2 * (k % 2), 88 + 14 * (k % 2), 52, 17, 34); }); // fern
+	Look(Bush, .5f, FLinearColor(.85f, .9f, .8f), [&](FZvASoup& B) { B.Ico(FVector(0, 0, 32), 64, 1, W, .25, 41); B.Ico(FVector(82, 24, 26), 54, 1, W * .9f, .25, 42); B.Ico(FVector(-76, 36, 24), 50, 1, W * .84f, .25, 43); B.Ico(FVector(20, -70, 20), 44, 0, W, .25, 44); }); // low and spreading
+	Look(Bush, .25f, FLinearColor(2.1f, 1.1f, 1.f), [&](FZvASoup& B) { for (int32 k = 0; k < 9; ++k) { const double A = k * 2.4; B.Frustum(FVector(0, 0, -10), FVector(FMath::Cos(A) * (40 + 5 * k), FMath::Sin(A) * (40 + 5 * k), 125 - 7 * k), 3.5, 1, 3, W * (k % 2 ? 1.f : .75f)); } }); // dry brush
+	Look(Boulder, .6f, FLinearColor(1.05f, 1.f, .95f), [&](FZvASoup& B) { B.Hex({{-120, -70, -40}, {115, -85, -40}, {130, 60, -40}, {-95, 90, -40}, {-90, -50, 48}, {80, -62, 70}, {96, 44, 62}, {-66, 62, 40}}, W); B.Ico(FVector(125, 70, 6), 42, 0, W * .9f, .2, 51); }); // a slab
 }
 
 void AZvATerrain::Plant(int32 Kind, const FVector2D& P, double Scale, double Yaw)
@@ -644,20 +712,27 @@ void AZvATerrain::Plant(int32 Kind, const FVector2D& P, double Scale, double Yaw
 	T.Col = PlantCol[Kind];
 	if (S == EZvASurf::Snow && Kind != DeadTree) T.Col = FMath::Lerp(T.Col, FLinearColor(.55f, .6f, .66f), .45f);
 	if (!bMade) T.Col *= Rng.FRandRange(.8f, 1.2f); // made things take nothing from the dice, so the rest of the place stays as it was
-	T.Inst = AddInst(PlantIsm[Kind], FTransform(FRotator(0, T.Yaw, 0), T.P, FVector(T.Scale)), T.Col, .2f);
+	float All = 0;
+	for (const FShape& X : Shapes) if (X.Kind == Kind) All += X.Share;
+	float Pick = Kin.FRand() * All;
+	T.Shape = Kind;
+	for (int32 i = 0; i < Shapes.Num(); ++i) if (Shapes[i].Kind == Kind && (Pick -= Shapes[i].Share) <= 0) { T.Shape = i; break; }
+	T.Wide = bMade ? 1 : Kin.FRandRange(.84f, 1.18f);
+	T.Col = T.Col * Shapes[T.Shape].Tint;
+	T.Inst = AddInst(Shapes[T.Shape].Ism, FTransform(FRotator(0, T.Yaw, 0), T.P, FVector(T.Scale * T.Wide, T.Scale * T.Wide, T.Scale)), T.Col, .2f);
 	Plants.Add(T);
 }
 
 void AZvATerrain::SetPlant(FPlant& T, const FQuat& Lean)
 {
-	PlantIsm[T.Kind]->UpdateInstanceTransform(T.Inst, FTransform(Lean * FRotator(0, T.Yaw, 0).Quaternion(), T.P, FVector(T.Scale)), true, true, true);
+	Shapes[T.Shape].Ism->UpdateInstanceTransform(T.Inst, FTransform(Lean * FRotator(0, T.Yaw, 0).Quaternion(), T.P, FVector(T.Scale * T.Wide, T.Scale * T.Wide, T.Scale)), true, true, true);
 }
 
 void AZvATerrain::BreakPlant(FPlant& T, const FVector& From, float Force)
 {
 	T.State = 3;
 	++PlantsBroken;
-	PlantIsm[T.Kind]->UpdateInstanceTransform(T.Inst, FTransform(FQuat::Identity, FVector(0, 0, -300000), FVector(.01)), true, true, true);
+	Shapes[T.Shape].Ism->UpdateInstanceTransform(T.Inst, FTransform(FQuat::Identity, FVector(0, 0, -300000), FVector(.01)), true, true, true);
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	const FVector Away = (T.P - From).GetSafeNormal2D();
 	if (T.Kind == Bush || T.Kind == Pine) G->Fx->Leaves(T.P + FVector(0, 0, T.Kind == Pine ? 350 * T.Scale : 40), Away * Force * .5, T.Col, T.Kind == Pine ? 22 : 7);
@@ -704,7 +779,7 @@ void AZvATerrain::BlastPlants(const FVector& P, EZvAWeapon W)
 			T.Dir = ((T.P - P).GetSafeNormal2D() + FMath::VRand() * .2).GetSafeNormal2D();
 			if (T.Kind == Pine) AZvAGameMode::Get(this)->Fx->Leaves(T.P + FVector(0, 0, 300 * T.Scale), T.Dir * 500, T.Col, 6);
 		}
-		else if (T.State == 0 && T.Kind == Bush) { T.Col *= .4f; const float C[] = {T.Col.R, T.Col.G, T.Col.B, .4f, 0.f, 0.f}; PlantIsm[Bush]->SetCustomData(T.Inst, MakeArrayView(C), true); }
+		else if (T.State == 0 && T.Kind == Bush) { T.Col *= .4f; const float C[] = {T.Col.R, T.Col.G, T.Col.B, .4f, 0.f, 0.f}; Shapes[T.Shape].Ism->SetCustomData(T.Inst, MakeArrayView(C), true); }
 	}
 }
 

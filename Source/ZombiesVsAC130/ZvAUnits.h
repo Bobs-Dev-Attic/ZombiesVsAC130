@@ -42,6 +42,9 @@ public:
 		FVector P = FVector::ZeroVector, V = FVector::ZeroVector;
 		double Yaw = 0;
 		float Girth = 1.f; // thin below 1, fat above
+		uint8 Age = 0;     // civilians: 0 young, 1 middle-aged, 2 old
+		bool bWalk = false; // getting its breath back
+		float Walk = 0, Run = 0, Stamina = 1e9f, Rest = 0, Breath = 0; // civilians: two paces, and how long each lasts
 		float Hp = 40, Phase = 0, Speed = 200, Scale = 1.3f, Timer = 0, Down = 0, Seed = 0;
 		int32 Group = 0;
 		float Fire = 0;    // seconds left burning
@@ -60,6 +63,8 @@ public:
 	};
 
 	AZvAUnits();
+	/** Gives a civilian an age, a height, a weight and two paces. */
+	static void Live(FUnit& U, FRandomStream& R);
 	void Setup();
 	virtual void Tick(float Dt) override;
 

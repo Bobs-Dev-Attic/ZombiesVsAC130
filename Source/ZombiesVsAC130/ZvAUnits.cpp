@@ -181,6 +181,23 @@ void AZvAUnits::Vary(FUnit& U)
 	if (U.Girth > 1.25f) U.Speed *= .88f;
 }
 
+/** No children among them: the guns do not spare anyone. */
+void AZvAUnits::Live(FUnit& U, FRandomStream& R)
+{
+	const float K = R.FRand(), W = R.FRand();
+	U.Age = K < .36f ? 0 : K < .76f ? 1 : 2;
+	U.Scale *= (.925f + .075f * (R.FRand() + R.FRand())) * (U.Age == 2 ? .965f : 1.f); // most are near the middle
+	U.Girth = W < .24f ? R.FRandRange(.72f, .86f) : W < (U.Age == 0 ? .84f : .66f) ? R.FRandRange(.9f, 1.1f) : R.FRandRange(1.2f, 1.6f);
+	// Together these cover ground at the pace the missions were timed for, about 325.
+	const float Run[] = {R.FRandRange(390.f, 470.f), R.FRandRange(330.f, 410.f), R.FRandRange(225.f, 290.f)}, Walk[] = {R.FRandRange(135.f, 165.f), R.FRandRange(115.f, 145.f), R.FRandRange(65.f, 90.f)};
+	const float Far[] = {R.FRandRange(18.f, 30.f), R.FRandRange(13.f, 20.f), R.FRandRange(9.f, 14.f)}, Rest[] = {2, 3, 3.5f};
+	const float Heavy = U.Girth > 1.15f ? .92f : 1;
+	U.Run = Run[U.Age] * Heavy; U.Walk = Walk[U.Age]; U.Stamina = Far[U.Age] * Heavy; U.Rest = Rest[U.Age] / Heavy;
+	U.Breath = R.FRandRange(0.f, U.Stamina);
+	U.Speed = U.Run;
+	U.Hp *= (U.Age == 2 ? .8f : 1.f) * FMath::Clamp(U.Girth, .9f, 1.2f);
+}
+
 /** Old wounds: most have none, some have lost an arm, and the crawlers have lost legs. */
 void AZvAUnits::Maim(FUnit& U)
 {
@@ -222,7 +239,7 @@ int32 AZvAUnits::Spawn(EZvAUnit T, const FVector& P, int32 Group, bool bHold, in
 	{
 	case EZvAUnit::Runner: U.Hp = 26; U.Speed = Rnd(560, 680); break;
 	case EZvAUnit::Brute: U.Hp = 420; U.Speed = Rnd(170, 210); U.Scale = 2.3f; break;
-	case EZvAUnit::Civilian: U.Hp = 30; U.Speed = Rnd(290, 360); break;
+	case EZvAUnit::Civilian: { U.Hp = 30; FRandomStream R(FMath::Rand()); Live(U, R); break; }
 	case EZvAUnit::Soldier: U.Hp = 60; U.Speed = 400; break;
 	case EZvAUnit::Dummy: U.Hp = 20; U.Speed = 0; U.State = EState::Hold; break;
 	default: U.Hp = 40; U.Speed = Rnd(210, 320); break;
@@ -806,15 +823,23 @@ void AZvAUnits::Tick(float Dt)
 			const bool bThere = World->FlowDistance(U.P, U.Goal) <= 1;
 			Want = bThere ? FVector::ZeroVector : World->FlowDir(U.P, U.Goal);
 			FVector Flee = FVector::ZeroVector;
+			double Close = 1e9;
 			for (const FUnit& Z : Units)
 				if (Z.IsZombie())
 				{
 					const FVector D = U.P - Z.P;
 					const double L = D.Size2D();
+					Close = FMath::Min(Close, L);
 					if (L < 14 * M && L > 1) Flee += D / L * (1 - L / (14 * M));
 				}
 			Want = (Want + Flee.GetClampedToMaxSize(1.2) * .8).GetSafeNormal2D();
 			if (bThere && bOpen[U.Goal]) { Saved.Add(U.Id); continue; }
+			if (U.Type == EZvAUnit::Civilian && U.Run > 0)
+			{
+				// They run, then walk until they have their breath back. Nobody stops for breath with the dead close behind.
+				U.Breath = FMath::Fmod(U.Breath + Dt, U.Stamina + U.Rest);
+				if (const bool bWalk = !U.bRun && Close > 30 * M && U.Breath > U.Stamina; bWalk != U.bWalk) { U.bWalk = bWalk; U.Speed = bWalk ? U.Walk : U.Run; PickStride(U); U.AnimState = -1; }
+			}
 		}
 		else if (U.Type == EZvAUnit::Soldier)
 		{

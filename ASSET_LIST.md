@@ -44,7 +44,7 @@ Subfolders are fine. There is nothing to import. If several takes are there, the
 
 ## Characters (row 3)
 
-In the game now: a zombie, a runner and a brute of your own (Walker, Sprinter, Hulk), three zombies from the packs, 19 civilians and the soldiers. A type can have any number of models, and each new character picks one. The lists are in Project Settings > Game > Zombies vs AC130 Art.
+In the game now: a zombie, a runner and a brute of your own (Walker, Sprinter, Hulk), three zombies from the packs, 25 civilians and the soldiers. A type can have any number of models, and each new character picks one. The lists are in Project Settings > Game > Zombies vs AC130 Art.
 
 For each new character, make:
 
@@ -60,7 +60,7 @@ About 4,000 triangles is fine. The zombies are heavier, so `Tools/light_zombies.
 | runner | Running, Fast Run |
 | brute | Shamble. Yours has a lumber, a pound and a crawl |
 | Walker, Sprinter | shamble, jog, swipe and crawl, and a sprint for the runner, made by `Tools/make_clips.py` |
-| civilian | Slow Run, Injured Run, and a run and a crouch made by `Tools/make_clips.py` |
+| civilian | Slow Run, Injured Run, and a run, walk, hobble and crouch made by `Tools/make_clips.py`. Any build works: the game varies age, height and weight itself |
 | soldier | none yet. The zombie packs already hold rifle clips that could be transferred |
 
 Death animations are not needed: physics does that.

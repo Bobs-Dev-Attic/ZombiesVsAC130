@@ -128,7 +128,7 @@ void AZvAGameMode::Demo(float Dt)
 				Row(EZvAUnit::Civilian, 9, 3, true);
 				Units->FirstLook = 9; Row(EZvAUnit::Civilian, 9, 0, false); Units->FirstLook = 0;
 				Row(EZvAUnit::Soldier, 7, -3, true);
-				Row(EZvAUnit::Civilian, 1, -5.5, false); Units->FirstLook = 18; Row(EZvAUnit::Civilian, 1, -5.5, false); Units->FirstLook = 0;
+				Units->FirstLook = 18; Row(EZvAUnit::Civilian, 7, -5.5, false); Units->FirstLook = 0;
 				Units->NextLook = -1;
 			}
 			static const bool bDead = FParse::Param(FCommandLine::Get(), TEXT("ZvADead"));
