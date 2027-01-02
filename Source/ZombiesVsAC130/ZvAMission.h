@@ -16,7 +16,7 @@ struct FZvALine
 
 enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
 
-enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Moscow, School, Count };
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Moscow, School, Capitol, Midtown, Count };
 
 /** What the menu, the briefing and the results say about a mission. */
 struct FZvAMissionDef
@@ -196,6 +196,12 @@ private:
 	void TickMoscow(float Dt);
 	/** The school bus drives round and stops at four houses. Nobody gets on while it is moving. */
 	void TickSchool(float Dt);
+	void TickCapitol(float Dt);
+	void TickMidtown(float Dt);
+	/** Helicopters that come for whoever has reached the landing circle. Most go on each. Returns how many people are still waiting. */
+	int32 TickLift(int32 Most, const TCHAR* Down, const TCHAR* Off);
+	void CallLift(const TCHAR* Line);
+	int32 AtDoor = 0, Shut = 0;
 	int32 Calls = 0, OnBus = 0, Gathered = 0;            // stops made, and people aboard when it last set off
 	bool bBoarding = false;
 	float CallAt = 0;

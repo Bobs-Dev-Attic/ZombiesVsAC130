@@ -284,8 +284,8 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 		const float L = 80 * K;
 		Fill(0, 0, 800 * K, H, FLinearColor(.01f, .012f, .012f, .70f));
 		Text(TEXT("ZOMBIES VS AC130"), L, H * .07f, 46, White, 0, TEXT("Black"));
-		float Y = H * .17f;
-		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 27 * K)
+		float Y = H * .155f;
+		for (int32 i = 0; i < AZvAMission::NumMissions; ++i, Y += 25 * K)
 		{
 			const bool bOn = i == Ms->Choice;
 			if (bOn) { Fill(L - 18 * K, Y - 5 * K, 680 * K, 26 * K, FLinearColor(1.f, .72f, .2f, .16f)); Fill(L - 18 * K, Y - 5 * K, 4 * K, 26 * K, Amber); }
@@ -317,7 +317,8 @@ void AZvAHUD::Menus(AZvAGameMode* G)
 			Text(Keys[i][0], X0, Y0, 12, White);
 			Text(Keys[i][1], X0 + 160 * K, Y0, 12, FLinearColor(.85f, .87f, .85f));
 		}
-		Text(TEXT("UP / DOWN or 1-9, 0, -, =, [, ] mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
+		Text(TEXT("UP / DOWN or 1-9, 0, -, =, [, ], ;, ' mission    LEFT / RIGHT aircraft    O options    SPACE fly"), L, H * .89f, 15, Amber, 0, TEXT("Bold"));
+		if (D.Land >= EZvAPlace::London && D.Land != EZvAPlace::Moscow && D.Land != EZvAPlace::Suburb) Text(TEXT("Street layout from OpenStreetMap. Map data \u00A9 OpenStreetMap contributors: openstreetmap.org/copyright"), L, H * .925f, 12, FLinearColor(.75f, .78f, .75f), 0, TEXT("Regular"));
 		return;
 	}
 	if (Ms->Phase == EZvAPhase::Debrief || Ms->Phase == EZvAPhase::Failed)

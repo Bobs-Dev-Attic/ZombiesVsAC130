@@ -67,7 +67,7 @@ bool AZvAMission::ParseLines(const FString& Csv, TArray<FZvALine>& Out, FString&
 bool AZvAMission::LoadSheets(TArray<FZvALine>& Out, FString& Error)
 {
 	// One sheet for everything that is said. Its Sound column tells radio from crew voices.
-	const TCHAR* Name = TEXT("voice-lines.csv");
+	const TCHAR* Name = TEXT("all-voice-lines.csv");
 	FString Csv;
 	if (!FFileHelper::LoadFileToString(Csv, *(FPaths::ProjectContentDir() / TEXT("Data") / Name))) { Error = FString(Name) + TEXT(" is missing"); return false; }
 	if (!ParseLines(Csv, Out, Error)) { Error = FString(Name) + TEXT(": ") + Error; return false; }
