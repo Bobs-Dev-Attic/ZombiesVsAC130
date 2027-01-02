@@ -8,7 +8,9 @@ const FZvAPin& ZvAPin(int32 I)
 	static const FZvAPin P[] = {
 		{TEXT("Gulf coast, Florida"), 30.6, -86.3, 300}, {TEXT("Eastern Tennessee"), 35.9, -83.6, 215}, {TEXT("Ohio River valley"), 38.7, -85.0, 200}, {TEXT("Kansas"), 38.6, -97.4, 130},
 		{TEXT("Northern California"), 39.6, -121.6, 90}, {TEXT("Northern Minnesota"), 47.4, -93.2, 160}, {TEXT("Laos"), 17.5, 105.7, 235}, {TEXT("Mekong Delta, South Vietnam"), 9.7, 105.6, 40}, {TEXT("Point Salines, Grenada"), 12.0, -61.8, 320}, {TEXT("An Loc, South Vietnam"), 11.65, 106.6, 70}, {TEXT("Pacora River, Panama"), 9.1, -79.3, 300}, {TEXT("London, England"), 51.5, -0.1, 25}, {TEXT("Moscow, Russia"), 55.75, 37.6, 20}, {TEXT("Iowa"), 42.0, -93.6, 75}, {TEXT("Washington DC"), 38.9, -77.0, 60}, {TEXT("New York City"), 40.75, -74.0, 210}};
-	static_assert(UE_ARRAY_COUNT(P) == AZvAMission::NumMissions);
+	static_assert(UE_ARRAY_COUNT(P) == (int32)EZvAJob::Custom);
+	// A scene of the player's own is where its map is.
+	if (I == (int32)EZvAJob::Custom) for (int32 k = 1; k < I; ++k) if (ZvAMissionDef(k).Land == ZvAMissionDef(I).Land) return P[k];
 	return P[FMath::Clamp(I, 0, (int32)UE_ARRAY_COUNT(P) - 1)];
 }
 

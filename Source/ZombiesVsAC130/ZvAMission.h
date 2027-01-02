@@ -16,7 +16,7 @@ struct FZvALine
 
 enum class EZvAPhase : uint8 { Title, Intro, Slew, Gun25, Gun40, Gun105, Thermal, Transit, Live, Debrief, Failed };
 
-enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Moscow, School, Capitol, Midtown, Count };
+enum class EZvAJob : uint8 { Training, Rescue, Bridge, Town, Convoy, Crash, Pass, Delta, Field, AnLoc, Pacora, London, Moscow, School, Capitol, Midtown, Custom, Count }; // Custom: the scene the player built, always last
 
 /** What the menu, the briefing and the results say about a mission. */
 struct FZvAMissionDef
@@ -55,6 +55,8 @@ public:
 	static EZvAPlane PlaneOf(int32 I) { return ZvAMissionDef(I).Plane; }
 	/** A shell of the player's burst here. */
 	void OnBlast(const FVector& P, EZvAWeapon W);
+	/** Moves the menu to a mission and shows its light, weather and aircraft. */
+	void Choose(int32 I);
 	/** Puts up the aircraft for the mission picked in the menu. */
 	void Dress();
 	void OnAllyHurt(int32 Id, bool bTank, float Was, float Now, bool bYou);
@@ -198,6 +200,16 @@ private:
 	void TickSchool(float Dt);
 	void TickCapitol(float Dt);
 	void TickMidtown(float Dt);
+	// The player's own scene, in ZvAScene.cpp
+	void Fit(int32 For, bool bMenu);
+	/** What the soldiers on the ground call themselves: our own, or whoever still holds the city. */
+	static const TCHAR* Locals();
+	void StartCustom();
+	void TickCustom(float Dt);
+	TArray<FVector> Gates; // where the dead come from
+	float NextWave = 0;
+	int32 WaveNo = 0, LastGate = -1;
+	bool bHalf = false;
 	/** Helicopters that come for whoever has reached the landing circle. Most go on each. Returns how many people are still waiting. */
 	int32 TickLift(int32 Most, const TCHAR* Down, const TCHAR* Off);
 	void CallLift(const TCHAR* Line);

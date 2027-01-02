@@ -41,12 +41,18 @@ const FZvAWeaponSpec& ZvASpec(EZvAWeapon W)
 		{ TEXT("MK 24 FLARE"), TEXT("FLARE"),     15.f,  30000.f, 30.f, 15.f, 0.f,    0.f,    1.f, 9000.f,   0.f,    0.f,   0.f,    0.f,   20, EZvAPunch::Small, 1.f, 0.f },
 		// The Spectre of 1983 had a pair of these where the later Spooky has its 25 mm.
 		{ TEXT("TWIN 20MM VULCANS"), TEXT("20MM"), 2400.f, 100000.f, 13.f, 6.5f, 0.22f, 150.f, 360.f, 9000.f, 48.f, 190.f, 6.f, 560.f, 6000, EZvAPunch::Small, .85f, 380.f },
+		// For the scene builder only. The bomblets are what a cluster bomb lets go; nobody can fire them.
+		{ TEXT("CBU-87 CLUSTER BOMB"), TEXT("CBU-87"), 8.f, 12000.f, 24.f, 12.f, 0.f, 0.f,    1.f, 9000.f,   0.f,    0.f,   0.f,    0.f,    8, EZvAPunch::Large, 1.f, 5500.f, EZvAGuide::Fixed },
+		{ TEXT("BOMBLET"), TEXT("BOMBLET"),      600.f,  4000.f, 24.f, 12.f, 0.f,    380.f,  950.f, 9000.f, 150.f,  330.f,  38.f, 1000.f,    0, EZvAPunch::Small, 2.1f, 900.f },
+		{ TEXT("MK 77 NAPALM"), TEXT("NAPALM"),     8.f, 13000.f, 24.f, 12.f, 0.f,    520.f, 1000.f, 7000.f, 120.f,  300.f,  14.f,  500.f,    8, EZvAPunch::Large, 1.f, 5000.f, EZvAGuide::Fixed },
+		{ TEXT("GBU-43 MOAB"), TEXT("GBU-43"),      3.f,  9000.f, 30.f, 15.f, 0.f,   4600.f, 14000.f, 17000.f, 2600.f, 3000.f, 1900.f, 3800.f, 1, EZvAPunch::Large, 2.3f, 9000.f, EZvAGuide::Fixed },
+		{ TEXT("HIGH ENERGY LASER"), TEXT("LASER"), 1200.f, 100000.f, 14.f, 7.f, 0.f, 140.f,  210.f, 9000.f,  52.f,  130.f,  10.f,  160.f, 4000, EZvAPunch::Small, .6f, 350.f },
 	};
 	static_assert(UE_ARRAY_COUNT(S) == (int32)EZvAWeapon::Count);
 	return S[(int32)W];
 }
 
-int32 ZvAAmmoCount(EZvAWeapon W) { return W == EZvAWeapon::Gun105 ? 3 : W == EZvAWeapon::Flare ? 1 : 2; }
+int32 ZvAAmmoCount(EZvAWeapon W) { return W == EZvAWeapon::Gun105 ? 3 : W == EZvAWeapon::Flare || W == EZvAWeapon::Bomblet || W == EZvAWeapon::Laser ? 1 : 2; }
 
 const FZvAAmmoSpec& ZvAAmmo(EZvAWeapon W, int32 T)
 {
@@ -74,6 +80,14 @@ const FZvAAmmoSpec& ZvAAmmo(EZvAWeapon W, int32 T)
 		{ { TEXT(""),      TEXT("Parachute flare. Lights the ground under the crosshair"), 1, 1, 0, 0 }, {}, {} },
 		{ { TEXT("HEI"),   TEXT("High explosive incendiary"), 1,     1,     1,     0 },
 		  { TEXT("API"),   TEXT("Armour piercing incendiary"), .3f,  .3f,   1,     0,   true },  {} },
+		{ { TEXT("WIDE"),  TEXT("Cluster bomb. Opens over the spot you mark and covers 60 m"), 1, 1, 0, 0, false, false, true },
+		  { TEXT("TIGHT"), TEXT("Cluster bomb. Opens over the spot you mark and covers 30 m"), 1, 1, 0, 0, false, false, true }, {} },
+		{ { TEXT(""),      TEXT("Bomblet"), 1, 1, .4f, 0 }, {}, {} },
+		{ { TEXT("LINE"),  TEXT("Napalm. A wall of fire 70 m long, the way the aircraft is flying"), 1, 1, 0, 30 },
+		  { TEXT("POOL"),  TEXT("Napalm. A pool of fire 35 m across"), 1, 1, 0, 30 }, {} },
+		{ { TEXT("AIR"),   TEXT("Bursts overhead. Flies to the spot you mark"), 1, .8f, 0, 14, false, false, true },
+		  { TEXT("IMPACT"), TEXT("Bursts on the ground. Flies to the spot you mark"), .8f, 1, 1, 14 }, {} },
+		{ { TEXT(""),      TEXT("Laser. Hold the crosshair on it until it burns"), 1, 1, 0, 0 }, {}, {} },
 	};
 	return A[(int32)W][FMath::Clamp(T, 0, ZvAAmmoCount(W) - 1)];
 }

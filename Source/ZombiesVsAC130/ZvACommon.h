@@ -13,7 +13,7 @@ constexpr double M = 100.0;
 /** Compass heading for a yaw. On this map +X is east and -Y is north. */
 inline int32 ZvAHeading(double Yaw) { return ((FMath::RoundToInt32(Yaw) + 90) % 360 + 360) % 360; }
 
-enum class EZvAWeapon : uint8 { Gun25, Gun40, Gun105, Gun30, Griffin, Hellfire, SmallGlide, SmallBomb, Mini, Flare, Gun20, Count };
+enum class EZvAWeapon : uint8 { Gun25, Gun40, Gun105, Gun30, Griffin, Hellfire, SmallGlide, SmallBomb, Mini, Flare, Gun20, Cluster, Bomblet, Napalm, Moab, Laser, Count };
 
 /** How big a bang it makes: this picks the kind of explosion, crater and injuries. */
 enum class EZvAPunch : uint8 { Small, Medium, Large };
@@ -46,7 +46,7 @@ struct FZvAWeaponSpec
 
 const FZvAWeaponSpec& ZvASpec(EZvAWeapon W);
 /** Guns whose barrels have to rest. */
-inline bool ZvARunsHot(EZvAWeapon W) { return W == EZvAWeapon::Gun25 || W == EZvAWeapon::Gun20 || W == EZvAWeapon::Mini; }
+inline bool ZvARunsHot(EZvAWeapon W) { return W == EZvAWeapon::Gun25 || W == EZvAWeapon::Gun20 || W == EZvAWeapon::Mini || W == EZvAWeapon::Laser; }
 /** Rounds that leave with each shell that is worked out. The three miniguns fire far too many to follow every one. */
 inline int32 ZvARoundsPer(EZvAWeapon W) { return W == EZvAWeapon::Mini ? 5 : W == EZvAWeapon::Gun20 ? 2 : 1; }
 
@@ -61,6 +61,8 @@ struct FZvAAmmoSpec
 	float Fire;     // seconds it leaves burning, 0 for none
 	bool bPierce = false, bDelay = false, bAirburst = false;
 };
+/** Height a round with a proximity fuze goes off at. Cluster bombs open far higher. */
+inline double ZvABurstAt(EZvAWeapon W) { return (W == EZvAWeapon::Cluster ? 45 : W == EZvAWeapon::Moab ? 14 : 9) * M; }
 constexpr int32 ZvAMaxAmmo = 3;
 int32 ZvAAmmoCount(EZvAWeapon W);
 const FZvAAmmoSpec& ZvAAmmo(EZvAWeapon W, int32 Type);

@@ -140,6 +140,70 @@ void AZvAFx::Flash(const FVector& P, float Intensity, float Radius)
 	LightAge[I] = 0;
 }
 
+void AZvAFx::Pop(const FVector& P)
+{
+	Flash(P, 8, 4000);
+	Rings.Add({P, 700, 5000, 0, .35f, FLinearColor(.9f, .88f, .8f), true});
+	Puff(P, FVector::ZeroVector, 90, 240, .14f, Hot, Flame, 9, 1, 0, 0);
+	for (int32 i = 0; i < 8; ++i) Puff(P + FMath::VRand() * 80, FMath::VRand() * Rnd(300, 900), 60, Rnd(150, 260), Rnd(.8f, 1.6f), FLinearColor(.5f, .5f, .48f), FLinearColor(.35f, .35f, .34f), 0, .4f, 3, -120);
+	for (int32 i = 0; i < 6; ++i) Chunk(P, FMath::VRand() * Rnd(400, 1400), FVector(Rnd(40, 120), Rnd(20, 50), 5), Rnd(1.6f, 2.6f), FLinearColor(.3f, .32f, .28f), 0, false);
+}
+
+void AZvAFx::Blaze(const FVector& P, const FVector& Along, float Late)
+{
+	if (Late < .12f) Flash(P + FVector(0, 0, 500), 26, 9000);
+	const float Way = 1 - Late;
+	for (int32 i = 0; i < 7; ++i) // low, fast, bright
+		Puff(P + FVector(Rnd(-330, 330), Rnd(-330, 330), Rnd(30, 200)), Along * Rnd(300, 1500) + FVector(0, 0, Rnd(200, 900)), 130, Rnd(360, 620), Rnd(.7f, 1.5f), FMath::Lerp(Hot, Flame, Rnd(.2f, 1)), i % 3 ? Ember : Soot, Rnd(3, 8), 1, 2.2f, 300);
+	for (int32 i = 0; i < 4; ++i) // then it climbs and goes black
+	{
+		Puff(P + FVector(Rnd(-260, 260), Rnd(-260, 260), Rnd(250, 500)), Along * Rnd(50, 350) + FVector(0, 0, Rnd(500, 1050) * Way), 220, Rnd(520, 820), Rnd(2.6f, 4.6f), i % 2 ? Ember : Soot, Soot, i % 2 ? 1.6f : 0, .8f, .8f, 110);
+		if (Parts.Num()) { Last().Under = Flame; Last().UnderGlow = 2.4f; Last().Swirl = 240; Last().Turn = Rnd(0, 6.28f); }
+	}
+	for (int32 i = 0; i < 3; ++i) Chunk(P, Along * Rnd(300, 1600) + FVector(Rnd(-500, 500), Rnd(-500, 500), Rnd(500, 1500)), FVector(Rnd(14, 34)), Rnd(.9f, 1.8f), Flame, 8, true); // burning drops
+	Haze(P + FVector(0, 0, 300), FVector(0, 0, 320), 350, 800, 2.4f, .7f);
+}
+
+void AZvAFx::Mushroom(const FVector& P)
+{
+	Flash(P + FVector(0, 0, 1800), 60, 22000);
+	Rings.Add({P + FVector(0, 0, 90), 11000, 15000, 0, .8f, FLinearColor(1.f, .93f, .8f), false});
+	Rings.Add({P, 9000, 13000, 0, 1.f, FLinearColor(.95f, .9f, .8f), true});
+	const FLinearColor Dust(.44f, .36f, .27f), Pale(.55f, .48f, .4f);
+	constexpr float Turn_ = 6.2832f;
+	for (int32 i = 0; i < 56; ++i) // rolls outward along the ground
+	{
+		const float A = Turn_ * i / 56 + Rnd(-.05f, .05f);
+		const FVector Out(FMath::Cos(A), FMath::Sin(A), 0);
+		Puff(P + Out * Rnd(600, 1500) + FVector(0, 0, Rnd(80, 300)), Out * Rnd(4200, 7000) + FVector(0, 0, Rnd(80, 420)), 420, Rnd(950, 1500), Rnd(3.2f, 5.5f), i % 2 ? Dust : Pale, Dust, 0, .5f, 1.5f, 25);
+	}
+	for (int32 i = 0; i < 26; ++i) // the fireball
+		Puff(P + FVector(Rnd(-900, 900), Rnd(-900, 900), Rnd(300, 1700)), FVector(Rnd(-900, 900), Rnd(-900, 900), Rnd(600, 2000)), 700, Rnd(1300, 1900), Rnd(.8f, 1.7f), FMath::Lerp(Hot, Flame, Rnd(0, 1)), Ember, Rnd(6, 12), 1, 1.6f, 200);
+	for (int32 i = 0; i < 20; ++i) // the stem
+		Puff(P + FVector(Rnd(-300, 300), Rnd(-300, 300), i * 130), FVector(Rnd(-60, 60), Rnd(-60, 60), 500 + i * 95), 420, Rnd(700, 950), Rnd(5.5f, 8), i % 3 ? Dust : Ember, Soot * 1.6f, i % 3 ? 0 : 2, .7f, .45f, 20);
+	for (int32 i = 0; i < 30; ++i) // the cap, curling over at the edge
+	{
+		const float A = Turn_ * i / 15;
+		const FVector Out(FMath::Cos(A), FMath::Sin(A), 0);
+		Puff(P + Out * (i < 15 ? 900 : 350) + FVector(0, 0, i < 15 ? 1500 : 2000), Out * (i < 15 ? 620 : 240) + FVector(0, 0, i < 15 ? 2100 : 2600), 800, Rnd(1500, 2100), Rnd(6, 9), i % 2 ? Flame : Ember, Soot * 1.5f, i % 2 ? 2.2f : 1.f, .8f, .55f, 30);
+		if (Parts.Num()) { Last().Under = Flame; Last().UnderGlow = 3; Last().Swirl = 300; Last().Turn = Rnd(0, Turn_); }
+	}
+	for (int32 i = 0; i < 24; ++i) Chunk(P + FVector(0, 0, 200), FVector(Rnd(-3500, 3500), Rnd(-3500, 3500), Rnd(2200, 5200)), FVector(Rnd(40, 130)), Rnd(3, 5), i % 2 ? Dust : Soot, 0, true);
+	for (int32 i = 0; i < 3; ++i) Haze(P + FVector(0, 0, 400 + i * 900), FVector(0, 0, 700), 1200, 2800, 3.2f, 1);
+}
+
+void AZvAFx::Sear(const FVector& P, bool bWet)
+{
+	static int32 N = 0;
+	++N;
+	if (bWet) { if (N % 3 == 0) Puff(P, FVector(Rnd(-60, 60), Rnd(-60, 60), Rnd(300, 600)), 40, Rnd(160, 280), Rnd(.8f, 1.5f), FLinearColor(.7f, .74f, .76f), FLinearColor(.55f, .6f, .62f), 0, .7f, 2, 60); return; }
+	if (N % 3 == 0) Flash(P + FVector(0, 0, 120), 7, 1900);
+	Puff(P + FVector(0, 0, 20), FVector(0, 0, 60), 45, 95, .1f, FLinearColor(1, .8f, .7f), FLinearColor(1, .15f, .05f), 14, 1, 0, 0);
+	Chunk(P, FVector(Rnd(-500, 500), Rnd(-500, 500), Rnd(300, 1100)), FVector(Rnd(5, 10)), Rnd(.3f, .7f), Flame, 9, false);
+	if (N % 3 == 0) Puff(P + FVector(0, 0, 40), FVector(Rnd(-60, 60), Rnd(-60, 60), Rnd(200, 420)), 30, Rnd(110, 190), Rnd(.9f, 1.8f), Soot, Smoke, 0, .6f, 1.4f, 50);
+	if (N % 2 == 0) AZvAGameMode::Get(this)->WorldGen->Terrain->Decal(P, Rnd(45, 75), FLinearColor(.025f, .02f, .018f), .9f);
+}
+
 void AZvAFx::Explosion(const FVector& P, EZvAWeapon W, EZvASurf Surf, bool bGround, float Scale)
 {
 	AZvATerrain* Land = AZvAGameMode::Get(this)->WorldGen->Terrain;

@@ -63,13 +63,14 @@ public:
 		FKey FZvAOptions::* Key = nullptr;
 		TFunction<void()> Do;
 	};
-	bool bOpen = false, bListening = false, bFun = false, bHangar = false; // bFun, bHangar: those pages instead of the options
+	bool bOpen = false, bListening = false, bFun = false, bHangar = false, bScene = false; // bFun, bHangar, bScene: those pages instead of the options
 	int32 Line = 0;
 	/** Handles this frame's keys. True when the page had them, so nothing else should. */
 	bool Tick(class APlayerController* PC);
-	void Open(bool bInFun = false, bool bInHangar = false) { bOpen = true; bFun = bInFun; bHangar = bInHangar; bListening = false; Line = 0; }
+	void Open(bool bInFun = false, bool bInHangar = false, bool bInScene = false) { bOpen = true; bScene = bInScene; bFun = bInFun; bHangar = bInHangar; bListening = false; Line = 0; }
 	TArray<FRow> Rows() const;
 private:
 	TArray<FRow> FunRows() const;
 	TArray<FRow> HangarRows() const; // in ZvAHangar.cpp
+	TArray<FRow> SceneRows() const;  // in ZvAScene.cpp
 };
