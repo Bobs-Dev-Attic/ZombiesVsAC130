@@ -187,6 +187,29 @@ void FZvASoup::Loft(const TArray<FSection>& S, int32 Sides, const FLinearColor& 
 	}
 }
 
+bool FZvASoup::Model(const TCHAR* Name, const FTransform& At, FLinearColor* Base)
+{
+	TArray<FString> Lines;
+	if (!FFileHelper::LoadFileToStringArray(Lines, *(FPaths::ProjectContentDir() / TEXT("Data/models") / FString(Name) + TEXT(".txt"))) || Lines.Num() < 2)
+	{
+		UE_LOG(LogZvA, Warning, TEXT("model %s is missing"), Name);
+		return false;
+	}
+	TArray<FString> V;
+	auto At3 = [&V](int32 i) { return FVector(FCString::Atod(*V[i]), FCString::Atod(*V[i + 1]), FCString::Atod(*V[i + 2])); };
+	FLinearColor Top = FLinearColor::White;
+	Lines[0].ParseIntoArrayWS(V);
+	if (V.Num() == 3) Top = FLinearColor(At3(0));
+	if (Base) { *Base = Top; Top = FLinearColor::White; } // the caller multiplies it in
+	for (int32 n = 1; n < Lines.Num(); ++n)
+	{
+		V.Reset();
+		if (Lines[n].ParseIntoArrayWS(V) != 12) continue;
+		Tris.Add({At.TransformPosition(At3(0)), At.TransformPosition(At3(3)), At.TransformPosition(At3(6)), FLinearColor(At3(9)) * Top});
+	}
+	return true;
+}
+
 UStaticMesh* FZvASoup::Build(UObject* Outer, UMaterialInterface* Mat, bool bCollision) const
 {
 	FMeshDescription MD;

@@ -55,7 +55,9 @@ public:
 	static constexpr double NestRange = 62 * M, NestArc = 65; // degrees to either side
 
 private:
-	FZvAInstances Boxes, Guns;
+	FZvAInstances Boxes, Guns, Walls;
+	FLinearColor BagCol;
+	bool bBags = false;
 	bool bStale = true;
 	void Break(FZvABarrier& B, const FVector& Push);
 	void Draw(const FZvABarrier& B);

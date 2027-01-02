@@ -103,6 +103,8 @@ struct FZvASoup
 	void Ico(const FVector& Centre, double Radius, int32 Subdiv, const FLinearColor& Col, double Jitter = 0.0, int32 Seed = 1);
 	void Frustum(const FVector& A, const FVector& B, double RA, double RB, int32 Sides, const FLinearColor& Col);
 	void Loft(const TArray<FSection>& S, int32 Sides, const FLinearColor& Col);
+	/** Adds a model from Content/Data/models, made by Tools/make_props.py. Base is the colour its own shades are measured against. False if the file is missing. */
+	bool Model(const TCHAR* Name, const FTransform& At = FTransform::Identity, FLinearColor* Base = nullptr);
 	UStaticMesh* Build(UObject* Outer, UMaterialInterface* Mat, bool bCollision = false) const;
 };
 

@@ -282,6 +282,7 @@ void AZvAWorld::BuildValley()
 		AddBuilding(FVector2D(-127, Y) * M, Rng.FRandRange(-4.f, 4.f), FIntVector(Rng.RandRange(3, 4), Rng.RandRange(3, 5), Rng.RandRange(1, 2)), Walls[n % 4], .15f, n & 1 ? EZvAMat::Plywood : EZvAMat::Brick);
 	}
 	AddRadioMast(FVector2D(-150, 40) * M, 45 * M);
+	AddWaterTower(FVector2D(128, -60) * M);
 	AddRadioMast(FVector2D(312, -40) * M, 30 * M);
 
 	auto Leave = [&](EZvARide T, double X, double Y, double Yaw, const FLinearColor& C) { Parked.Add({T, FVector2D(X, Y) * M, Yaw, C}); };
@@ -562,11 +563,14 @@ void AZvAWorld::BuildLondon()
 		Terrain->Pave(A, B, W * M, 5.5 * M, Asphalt);
 		for (double s = 5 * M; s < (B - A).Size(); s += 10 * M) if (const FVector2D P = A + D * s; Terrain->WaterAt(P.X, P.Y) <= AZvATerrain::NoWater) Terrain->PaintMark(FVector(P, 17), FVector(400, 20, 8), FVector(D, 0).Rotation().Yaw, Lines);
 	};
+	struct FLane { double X0, Y0, X1, Y1, W; };
+	TArray<FLane> Lanes; // the lit ones
 	Road(0, Reach, 0, 430, 11);
 	Road(0, -Reach, 0, -400, 11);
 	Road(-230, 112, 230, 112, 9);
 	Road(-230, 188, 230, 188, 9);
 	Road(-230, 264, 230, 264, 9);
+	Lanes.Add({0, Reach, 0, 430, 11}); Lanes.Add({-230, 112, 230, 112, 9}); Lanes.Add({-230, 188, 230, 188, 9}); Lanes.Add({0, -Reach, 0, -400, 11}); Lanes.Add({-230, -168, 230, -168, 9});
 	Road(5, -72, 190, -72, 11);
 	Road(-230, -168, 230, -168, 9);
 	Road(-230, -244, 230, -244, 9);
@@ -639,6 +643,7 @@ void AZvAWorld::BuildLondon()
 		const float Pick = Rng.FRand();
 		Terrain->Plant(Pick < .34f ? 0 : Pick < .42f ? 1 : 3, P, Rng.FRandRange(.7f, 1.35f));
 	}
+	for (const FLane& L : Lanes) Lamps(At(L.X0, L.Y0), At(L.X1, L.Y1), L.W * .5 * M);
 }
 
 /** -ZvATour: photographs the landmarks of a place, then shells them. Use with -ZvAPlace=1. */

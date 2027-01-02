@@ -1669,7 +1669,7 @@ void AZvAMission::TickLondon(float Dt)
 		Markers.Add({R.P + FVector(0, 0, 620), TEXT("BUS"), Blue});
 	}
 	const bool bHammer = Squads.Num() && Squads[0].Left > 0;
-	auto Step_ = [&](ESpan S) { RoadStep = S; SpanAt = LiveTime; };
+	auto Step_ = [&](ESpan S) { RoadStep = S; SpanAt = LiveTime; UE_LOG(LogZvA, Display, TEXT("ZVA_TOWERS step %d at %.0f s: north %.0f%% south %.0f%%"), (int32)S, LiveTime, Sites[1].Hp, Sites[2].Hp); };
 	const float In = LiveTime - SpanAt;
 	FString Doing;
 	switch (RoadStep)

@@ -127,8 +127,18 @@ void AZvAGameMode::Demo(float Dt)
 				auto Row = [&](EZvAUnit U, int32 N, double X, bool bHold) { for (int32 i = 0; i < N; ++i) { Units->NextLook = i; Put(U, X, (i - (N - 1) * .5) * 2.1, bHold); Units->Units.Last().Yaw = 180; } };
 				Row(EZvAUnit::Civilian, 9, 3, true);
 				Units->FirstLook = 9; Row(EZvAUnit::Civilian, 9, 0, false); Units->FirstLook = 0;
-				Row(EZvAUnit::Soldier, 6, -3, true);
-				Row(EZvAUnit::Dummy, 1, -5.5, true);
+				Row(EZvAUnit::Soldier, 7, -3, true);
+				Row(EZvAUnit::Civilian, 1, -5.5, false); Units->FirstLook = 18; Row(EZvAUnit::Civilian, 1, -5.5, false); Units->FirstLook = 0;
+				Units->NextLook = -1;
+			}
+			static const bool bDead = FParse::Param(FCommandLine::Get(), TEXT("ZvADead"));
+			if (bDead)
+			{
+				// And only the dead: walking, and then attacking and crawling.
+				for (AZvAUnits::FUnit& U : Units->Units) if (U.Skel) U.Skel->DestroyComponent();
+				Units->Units.Reset();
+				auto Row = [&](EZvAUnit U, double X, bool bCrawl, double Gap, bool bHit) { for (int32 i = 0; i < 4; ++i) { Units->NextLook = i; Put(U, X, (i - 1.5) * Gap, false, bCrawl); Units->Units.Last().Yaw = 180; if (bHit) Units->Units.Last().State = AZvAUnits::EState::Attack; } };
+				Row(EZvAUnit::Zombie, 5, false, 2.4, false); Row(EZvAUnit::Runner, 2, false, 2.4, false); Row(EZvAUnit::Brute, -2, false, 4.5, false); Row(EZvAUnit::Zombie, -5, true, 2.6, false);
 				Units->NextLook = -1;
 			}
 		}

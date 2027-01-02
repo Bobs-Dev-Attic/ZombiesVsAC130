@@ -37,7 +37,7 @@ void AZvASupply::Setup(const FVector& InOnto)
 	FZvASoup B;
 	const FLinearColor Wood(.34f, .24f, .12f), Strap(.07f, .07f, .05f);
 	B.Box(FVector(0, 0, 12), FVector(150, 130, 12), Wood * .6f);
-	for (int32 i = -1; i <= 1; i += 2) { B.Box(FVector(i * 70, 0, 84), FVector(62, 112, 60), Wood); B.Box(FVector(i * 70, 0, 86), FVector(8, 116, 63), Strap); }
+	for (int32 i = -1; i <= 1; i += 2) { for (int32 j = -1; j <= 1; j += 2) if (!B.Model(TEXT("crate"), FTransform(FRotator::ZeroRotator, FVector(i * 70, j * 58, 24), FVector(1.28, 1.1, 1.58)))) B.Box(FVector(i * 70, j * 58, 84), FVector(62, 54, 60), Wood); B.Box(FVector(i * 70, 0, 86), FVector(8, 116, 63), Strap); }
 	B.Box(FVector(0, 0, 170), FVector(90, 80, 28), Wood * 1.15f);
 	Box = Make(B);
 	FZvASoup C;
