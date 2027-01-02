@@ -179,7 +179,7 @@ void AZvAWorks::Tick(float Dt)
 		{
 			N.Look = .5f;
 			// In the dark they only see what is nearly on them, unless a flare is up.
-			const bool bBlind = G->Gunship->bOld && !G->Fx->IsLit(N.P + FRotator(0, N.Yaw, 0).Vector() * 40 * M);
+			const bool bBlind = G->Gunship->bOld && G->Weather.Flash() < .3f && !G->Fx->IsLit(N.P + FRotator(0, N.Yaw, 0).Vector() * 40 * M);
 			N.Target = G->Units->Pick(Muzzle, 2.5 * M, bBlind ? NestRange * .35 : NestRange * (G->Gunship->bOld ? 1.3 : 1.), N.Yaw, NestArc);
 		}
 		const AZvAUnits::FUnit* T = N.Target ? G->Units->Units.FindByPredicate([&](const AZvAUnits::FUnit& U) { return U.Id == N.Target; }) : nullptr;

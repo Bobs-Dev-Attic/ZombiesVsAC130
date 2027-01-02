@@ -256,6 +256,10 @@ void AZvAWorld::SetLook(EZvALook L)
 	Sun->SetIntensity(K.Power);
 	Sun->SetLightColor(K.SunCol);
 	LookFog = K.Fog;
+	LookPower = K.Power;
+	LookAmb = K.Amb;
+	LookFogCol = K.FogCol;
+	StormRain = StormFlash = 0;
 	AirFog = -1;
 	SetAir(0);
 	Fog->SetFogInscatteringColor(K.FogCol);
@@ -275,6 +279,16 @@ void AZvAWorld::HideSky(bool bHide)
 {
 	Fog->SetVisibility(!bHide);
 	Dome->SetVisibility(!bHide);
+}
+
+void AZvAWorld::SetStorm(float Rain, float Flash)
+{
+	if (FMath::Abs(Rain - StormRain) < .01f && FMath::Abs(Flash - StormFlash) < .01f) return;
+	StormRain = Rain;
+	StormFlash = Flash;
+	Sun->SetIntensity(LookPower * (1 - .55f * Rain) + 3.2f * Flash);
+	Fog->SetFogInscatteringColor(LookFogCol * (1 - .55f * Rain) + FLinearColor(.16f, .18f, .22f) * Flash);
+	Amb->SetIntensity(LookAmb * (1 - .15f * Rain) + 2.5f * Flash);
 }
 
 void AZvAWorld::SetAir(float Thick)

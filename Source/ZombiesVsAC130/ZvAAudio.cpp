@@ -211,7 +211,7 @@ void UZvAAudio::Init(UWorld* InWorld)
 		{TEXT("click"), .15f}, {TEXT("ready"), .9f}, {TEXT("squelch"), .5f}, {TEXT("warn"), .5f}, {TEXT("good"), .7f}, {TEXT("hit_stone"), .6f}, {TEXT("hit_wood"), .6f},
 		{TEXT("hit_metal"), 1.f}, {TEXT("glass"), 1.6f}, {TEXT("splash"), 2.5f}, {TEXT("creak"), 1.6f}, {TEXT("collapse"), 5.5f},
 		{TEXT("burst_air"), 3.5f}, {TEXT("burst_inside"), 4.5f}, {TEXT("ignite"), 2.f}, {TEXT("debris_metal"), 1.2f}, {TEXT("debris_stone"), 1.2f}, {TEXT("metal_bend"), 2.5f},
-		{TEXT("dirt_rain"), 3.f}, {TEXT("smoke_whoosh"), 3.f}, {TEXT("gun30"), .4f}, {TEXT("missile_launch"), 3.f}, {TEXT("bomb_release"), 1.2f}};
+		{TEXT("dirt_rain"), 3.f}, {TEXT("smoke_whoosh"), 3.f}, {TEXT("gun30"), .4f}, {TEXT("missile_launch"), 3.f}, {TEXT("bomb_release"), 1.2f}, {TEXT("thunder_near"), 6.f}, {TEXT("thunder_far"), 8.f}};
 	struct FJob { FName Name; FString Path; FZvAClip Clip; bool bRead = false; };
 	TArray<FJob> Jobs;
 	for (const FName Name : Names) for (const FString& F : FZvAClip::FindTakes(Files, Name.ToString())) Jobs.Add({Name, F});
@@ -220,7 +220,7 @@ void UZvAAudio::Init(UWorld* InWorld)
 		FJob& J = Jobs[n];
 		if (!(J.bRead = FZvAClip::Load(J.Path, J.Clip))) return;
 		J.Clip.Tidy();
-		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow") || J.Name == TEXT("space_drift") || J.Name == TEXT("minigun_loop") || J.Name == TEXT("paddy_night") || J.Name == TEXT("surf")) J.Clip.MakeLoop();
+		if (J.Name == TEXT("engine") || J.Name == TEXT("gun25_loop") || J.Name == TEXT("fire") || J.Name == TEXT("rotor") || J.Name == TEXT("truck_engine") || J.Name == TEXT("jungle_night") || J.Name == TEXT("river_flow") || J.Name == TEXT("space_drift") || J.Name == TEXT("minigun_loop") || J.Name == TEXT("paddy_night") || J.Name == TEXT("surf") || J.Name == TEXT("rain") || J.Name == TEXT("wind_strong")) J.Clip.MakeLoop();
 		else J.Clip.Trim(Longest.FindRef(J.Name) > 0 ? Longest.FindRef(J.Name) : 5.f);
 	});
 	const float GunLevel = Clips[TEXT("gun25")][0].Punch();
@@ -309,6 +309,10 @@ void UZvAAudio::Synth()
 	Make(TEXT("metal_bend"), 1.7f, [&](double t, double n) { const double F = 150 + 70 * FMath::Sin(t * 3.3) + 18 * FMath::Sin(t * 41); return (FMath::Sin(Tau * F * t) + .6 * FMath::Sin(Tau * F * 2.76 * t) + .35 * FMath::Sin(Tau * F * 5.4 * t)) * (.6 + .4 * n) * .35 * FMath::Min(1.0, t * 6) * FMath::Exp(-t * 1.6); });
 	Reset(); Make(TEXT("dirt_rain"), 2.2f, [&](double t, double n) { return ((n - Low(n, .3)) * .22 + (FMath::Abs(n) > .985 ? n * .9 : 0)) * FMath::Min(1.0, t * 5) * FMath::Exp(-t * 1.7); });
 	Reset(); Make(TEXT("smoke_whoosh"), 2.4f, [&](double t, double n) { return Low(n, .025 + .03 * FMath::Square(FMath::Sin(Tau * .42 * t))) * 7 * FMath::Square(FMath::Sin(UE_DOUBLE_PI * t / 2.4)); });
+	Reset(); Make(TEXT("rain"), 5.f, [&](double t, double n) { return (n - Low(n, .35)) * .17 + Low(n, .06) * 1.1 + (FMath::Abs(n) > .9965 ? n * .35 : 0); });
+	Reset(); Make(TEXT("wind_strong"), 6.f, [&](double t, double n) { return Low(n, .02 + .018 * FMath::Square(FMath::Sin(Tau * t / 6))) * 9 * (.55 + .45 * FMath::Sin(Tau * t / 3)); });
+	Reset(); Make(TEXT("thunder_near"), 4.5f, [&](double t, double n) { return (n * 1.5 * FMath::Exp(-t * 16) + Low(n, .03 + .08 * FMath::Exp(-t * 4)) * 24 * (.5 + .5 * FMath::Abs(FMath::Sin(Tau * .9 * t + 2 * FMath::Sin(Tau * .37 * t))))) * FMath::Exp(-t * .95) * FMath::Min(1.0, t * 200); });
+	Reset(); Make(TEXT("thunder_far"), 6.f, [&](double t, double n) { return Low(n, .016) * 26 * (.35 + .65 * FMath::Square(FMath::Sin(Tau * .31 * t + FMath::Sin(Tau * .17 * t)))) * FMath::Min(1.0, t * 2) * FMath::Exp(-t * .5); });
 	double Snap = 0;
 	Reset(); Make(TEXT("fire"), 5.f, [&](double t, double n) { if (FMath::Abs(n) > .9988) Snap = 1; Snap *= .985; return Low(n, .05) * 2.4 * (.8 + .2 * FMath::Sin(Tau * .6 * t)) + n * Snap * .8; });
 	Make(TEXT("glass"), .7f, [&](double t, double n) { return (n * .35 + FMath::Sin(Tau * 3900 * t) * .2 + FMath::Sin(Tau * 5230 * t) * .2) * FMath::Exp(-t * 9) * (.5 + .5 * FMath::Sin(Tau * 31 * t)); });

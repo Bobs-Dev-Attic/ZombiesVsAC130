@@ -7,6 +7,7 @@ struct FZvAOptions
 {
 	float Aim = 1, ZoomAim = 1, Shake = 1, Effects = 1, Voices = 1, Engine = 1;
 	bool bInvert = false;
+	bool bSoftFlash = false; // gentler lightning
 	bool bFlight = true; // the opening flight from the menu to the mission
 	int32 Subs = 1; // 0 off, 1 normal, 2 large
 	int32 Weather = 0; // 0 as planned for the mission, 1 random, 2 clear

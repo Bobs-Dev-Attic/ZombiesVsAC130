@@ -1,6 +1,6 @@
 # Weather
 
-**Status: design only. Nothing here is built yet, except London's fog.**
+**Status: steps 1 and 2 are built (wind, fog, heat, rain, storms and lightning). Low cloud, snow, cold and dust storms are still plans.**
 
 Weather should change how you fly and shoot, not only how the sky looks. Each kind takes one thing away and leaves a way round it.
 
@@ -88,7 +88,12 @@ About 20 lines (forecast, changes, wind calls, lost sight and found again) and 7
    - Flown now: Mercy has dawn fog that lifts, Stonewater and the crash site get a strong wind part way, Three Lights has hot ground that blinds thermal, Laos and Salines have a fresh wind, Panama has river mist, and London's fog opens as the wind rises.
    - Gusts show in smoke, flames, flares and dust running along the ground about a second before shells feel them. Trees do not sway yet.
    - Left for later: the wind lesson in training and the strong wind sound.
-2. **Rain, storm and lightning**, with mud and dying fires. First used in the delta.
+2. **Rain, storm and lightning. Built**, with mud and dying fires. First used in the delta.
+   - The delta starts in rain, a thunderstorm crosses it from about one to two and a half minutes in, then it eases. Salines gets one hard shower.
+   - Lightning lights the whole ground for about a second, lets the camp's guns see, and whites out thermal. About one bolt in three comes down in view, never near people or buildings, and leaves a small fire.
+   - Mud takes up to 28% off the speed of everyone on dirt and grass, and of convoys on dirt roads. It builds up in about half a minute and dries slowly.
+   - Options has a soft setting for lightning, with no sharp flashes.
+   - Left for later: flares lighting the cloud from below, and bolts hitting masts.
 3. **Low cloud** and the lower orbit. First used in Laos.
 4. **Snow and cold**, with river ice. Built together with Moscow.
 5. **Heat and dust storm.** Built together with the Iraq convoy.

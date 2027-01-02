@@ -838,8 +838,9 @@ void AZvAUnits::Tick(float Dt)
 			const double L2 = D.SizeSquared2D(), Gap = 55 * (U.Scale + Units[j].Scale) / 1.5;
 			if (L2 < Gap * Gap && L2 > 1) Want += D / FMath::Sqrt(L2) * .8;
 		}
+		const double Mud = G->Weather.Going();
 		const bool bWade = U.State != EState::Hold && World->IsWading(U.P.X, U.P.Y);
-		const double Spd = (U.State == EState::Attack ? U.Speed * .15 : U.State == EState::Hold ? 0 : U.Speed) * (bWade ? .45 : 1);
+		const double Spd = (U.State == EState::Attack ? U.Speed * .15 : U.State == EState::Hold ? 0 : U.Speed) * (bWade ? .45 : Mud < 1 && World->Terrain->SurfaceAt(U.P) <= EZvASurf::Grass ? Mud : 1);
 		if (bWade && FMath::FRand() < Dt * 2.5f) G->Fx->Splash(FVector(U.P.X, U.P.Y, World->Terrain->WaterAt(U.P.X, U.P.Y)), .22f);
 		U.V = FMath::VInterpTo(U.V, Want.GetClampedToMaxSize2D(1) * Spd, Dt, 5);
 		U.V.Z = 0;

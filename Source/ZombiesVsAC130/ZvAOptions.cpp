@@ -39,6 +39,8 @@ void FZvAOptions::Load(const FString& File)
 	I(TEXT("Invert"), Inv, 1); bInvert = Inv != 0;
 	int32 Fl = bFlight;
 	I(TEXT("OpeningFlight"), Fl, 1); bFlight = Fl != 0;
+	int32 Soft = bSoftFlash;
+	I(TEXT("SoftFlash"), Soft, 1); bSoftFlash = Soft != 0;
 	I(TEXT("Subtitles"), Subs, 2); I(TEXT("View"), View, 3); I(TEXT("Weather"), Weather, 2);
 	auto Key = [&](const TCHAR* Name, FKey FZvAOptions::* A) { if (const FString* S = In.Find(Name); S && CanBind(FKey(**S))) Bind(A, FKey(**S)); };
 	Key(TEXT("KeyFire"), &FZvAOptions::Fire); Key(TEXT("KeyZoom"), &FZvAOptions::Zoom); Key(TEXT("KeyShell"), &FZvAOptions::Shell);
@@ -51,6 +53,7 @@ bool FZvAOptions::Save(const FString& File) const
 	auto F = [&](const TCHAR* Name, float V) { Out.Add(Name, FString::SanitizeFloat(V)); };
 	F(TEXT("Aim"), Aim); F(TEXT("ZoomAim"), ZoomAim); F(TEXT("Shake"), Shake); F(TEXT("Effects"), Effects); F(TEXT("Voices"), Voices); F(TEXT("Engine"), Engine);
 	Out.Add(TEXT("Invert"), bInvert ? TEXT("1") : TEXT("0")); Out.Add(TEXT("Subtitles"), FString::FromInt(Subs)); Out.Add(TEXT("View"), FString::FromInt(View)); Out.Add(TEXT("Weather"), FString::FromInt(Weather));
+	Out.Add(TEXT("SoftFlash"), bSoftFlash ? TEXT("1") : TEXT("0"));
 	Out.Add(TEXT("OpeningFlight"), bFlight ? TEXT("1") : TEXT("0"));
 	Out.Add(TEXT("KeyFire"), Fire.ToString()); Out.Add(TEXT("KeyZoom"), Zoom.ToString()); Out.Add(TEXT("KeyShell"), Shell.ToString());
 	Out.Add(TEXT("KeySensor"), Sensor.ToString()); Out.Add(TEXT("KeyOutside"), Outside.ToString());
@@ -111,6 +114,7 @@ TArray<FZvAOptionsPage::FRow> FZvAOptionsPage::Rows() const
 	static const TCHAR* const SubNames[] = {TEXT("Off"), TEXT("Normal"), TEXT("Large")};
 	R.Add({C, TEXT("Subtitles"), SubNames[O.Subs], TEXT("Off still shows lines that have no recording yet."), [](int32 D) { int32& S = FZvAOptions::Get().Subs; S = FMath::Clamp(S + D, 0, 2); }});
 	Share(C, TEXT("Camera shake"), &FZvAOptions::Shake, 0, 1.5f, TEXT("The kick from your guns and from big blasts."));
+	R.Add({C, TEXT("Lightning"), O.bSoftFlash ? TEXT("Soft") : TEXT("Full"), TEXT("Soft: no sharp flashes. Each one is dimmer and lasts longer, so you can find as much by it."), [](int32) { bool& b = FZvAOptions::Get().bSoftFlash; b = !b; }});
 	R.Add({C, TEXT("Opening flight"), O.bFlight ? TEXT("On") : TEXT("Off"), TEXT("The view from space down to the aircraft before a mission. SPACE skips it at any time."), [](int32) { bool& b = FZvAOptions::Get().bFlight; b = !b; }});
 	static const TCHAR* const Views[] = {TEXT("Set by mission"), TEXT("Day"), TEXT("White hot"), TEXT("Black hot")};
 	R.Add({C, TEXT("Missions start in"), Views[O.View], TEXT("Applies from the next mission. Training always starts in day view."), [](int32 D) { int32& V = FZvAOptions::Get().View; V = FMath::Clamp(V + D, 0, 3); }});

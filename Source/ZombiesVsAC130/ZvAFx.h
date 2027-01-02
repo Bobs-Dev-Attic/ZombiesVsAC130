@@ -94,7 +94,10 @@ private:
 	TArray<FHaze> Hazes;
 	FZvAInstances Puffs, Chunks, RingInst, DomeInst, FlameInst, HazeInst;
 	double Clock = 0;
-	float NextGrit = 0, NextShimmer = 0;
+	float NextGrit = 0, NextShimmer = 0, NextDrop = 0;
+	int32 BoltsSeen = 0;
+	TArray<FVector> Bolt; // the last lightning that came down in view
+	void Strike();
 	/** Dust running along the ground in a strong wind, and shimmer over hot ground. */
 	void TickAir(float Dt);
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lights;

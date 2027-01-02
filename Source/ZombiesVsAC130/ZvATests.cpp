@@ -54,7 +54,14 @@ bool FZvAWindAndSight::RunTest(const FString&)
 	TestTrue(TEXT("thermal is the answer to fog"), FZvAWeather::See(Foggy, true) > FZvAWeather::See(Foggy, false) + .3f);
 	TestTrue(TEXT("day is the answer to heat"), FZvAWeather::See(Hot, false) > FZvAWeather::See(Hot, true) + .3f);
 	TestTrue(TEXT("the thickest fog dulls both"), FZvAWeather::See(Blind, true) < .5f && FZvAWeather::See(Blind, false) < .5f);
-	int32 Calm = 0, Windy = 0, Foggy2 = 0;
+	const FZvASky Wet{3, 0, 0, 0, 0, 1, 0};
+	TestTrue(TEXT("day is the answer to rain"), FZvAWeather::See(Wet, false) > FZvAWeather::See(Wet, true) + .2f);
+	FZvAWeather Gale;
+	Gale.Cast.From = FZvASky{7, 0, .8f, 0, 0, 1, 1};
+	float Top = 0;
+	for (int32 i = 0; i < 1800; ++i) { Gale.Tick(1 / 30.f, i / 30.f); Top = FMath::Max(Top, Gale.Flash()); }
+	TestTrue(FString::Printf(TEXT("a minute of storm: %d bolts, flash %.2f, mud %.2f"), Gale.Bolts, Top, Gale.Mud), Gale.Bolts >= 3 && Gale.Bolts <= 10 && Top > .8f && Gale.Mud > .95f && FMath::IsNearlyEqual(Gale.Going(), .72f, .02f));
+	int32 Calm = 0, Windy = 0, Foggy2 = 0, Rainy = 0;
 	bool bFair = true, bSame = true;
 	auto Ok = [](const FZvASky& S) { return S.Wind >= 0 && S.Wind <= 12 && S.Fog >= 0 && S.Fog <= .8f && S.Heat >= 0 && S.Heat <= 1 && FMath::Max(FZvAWeather::See(S, true), FZvAWeather::See(S, false)) >= .55f; };
 	for (int32 m = 0; m < AZvAMission::NumMissions; ++m)
@@ -63,13 +70,13 @@ bool FZvAWindAndSight::RunTest(const FString&)
 			const FZvAWeather::FForecast F = s ? FZvAWeather::Roll(m, s) : FZvAWeather::Plan(m);
 			bFair &= Ok(F.From) && (m < 1 || ZvAMissionDef(m).Plane == EZvAPlane::Pick || F.From.Fog < .35f) && (m > 0 || F.From.Wind < 2);
 			for (const FZvAWeather::FChange& C : F.Changes) bFair &= Ok(C.To) && C.At >= 30 && C.Call;
-			if (s && m) { Calm += F.From.Wind < 2; Windy += F.From.Wind > 6; Foggy2 += F.From.Fog > .15f; }
+			if (s && m) { Calm += F.From.Wind < 2; Windy += F.From.Wind > 6; Foggy2 += F.From.Fog > .15f; Rainy += F.From.Rain > 0; }
 			if (s) bSame &= FZvAWeather::Roll(m, s).From.Wind == F.From.Wind;
 		}
 	TestTrue(TEXT("one camera can always see"), bFair);
 	TestTrue(TEXT("a seed repeats"), bSame);
 	const int32 Rolls = 299 * (AZvAMission::NumMissions - 1);
-	TestTrue(FString::Printf(TEXT("random weather varies: %d calm, %d windy, %d foggy of %d"), Calm, Windy, Foggy2, Rolls), Calm < Rolls * .4f && Windy > Rolls * .15f && Foggy2 > Rolls * .12f);
+	TestTrue(FString::Printf(TEXT("random weather varies: %d calm, %d windy, %d foggy, %d rainy of %d"), Calm, Windy, Foggy2, Rainy, Rolls), Calm < Rolls * .4f && Windy > Rolls * .15f && Foggy2 > Rolls * .12f && Rainy > Rolls * .12f);
 	return true;
 }
 
@@ -172,7 +179,7 @@ bool FZvAVoiceSheet::RunTest(const FString&)
 	FString Err;
 	TestTrue(TEXT("shipped sheets load"), AZvAMission::LoadSheets(L, Err));
 	TestEqual(TEXT("error"), Err, FString());
-	TestEqual(TEXT("line count"), L.Num(), 442);
+	TestEqual(TEXT("line count"), L.Num(), 449);
 	for (const FZvALine& X : L)
 	{
 		TestFalse(X.Id.ToString() + TEXT(" has text"), X.Text.IsEmpty());
@@ -346,14 +353,14 @@ bool FZvASettings::RunTest(const FString&)
 	const FString Ini = FZvAStore::Path(TEXT("ZvATestOptions.txt"));
 	IFileManager::Get().Delete(*Ini, false, true, true);
 	FZvAOptions A, B, Fresh;
-	A.Aim = 1.7f; A.Voices = .4f; A.bInvert = true; A.Subs = 2; A.View = 3; A.Weather = 2; A.bFlight = false;
+	A.Aim = 1.7f; A.Voices = .4f; A.bInvert = true; A.Subs = 2; A.View = 3; A.Weather = 2; A.bSoftFlash = true; A.bFlight = false;
 	A.Bind(&FZvAOptions::Fire, EKeys::G);
 	A.Bind(&FZvAOptions::Sensor, EKeys::V);
 	TestTrue(TEXT("a key in use swaps places"), A.Sensor == EKeys::V && A.Outside == EKeys::T);
 	TestTrue(TEXT("a first save makes the file"), A.Save(Ini) && IFileManager::Get().FileExists(*Ini));
 	TestTrue(TEXT("and a second replaces it"), A.Save(Ini));
 	B.Load(Ini);
-	TestTrue(TEXT("numbers come back"), FMath::IsNearlyEqual(B.Aim, 1.7f, .001f) && FMath::IsNearlyEqual(B.Voices, .4f, .001f) && B.bInvert && !B.bFlight && B.Subs == 2 && B.View == 3 && B.Weather == 2);
+	TestTrue(TEXT("numbers come back"), FMath::IsNearlyEqual(B.Aim, 1.7f, .001f) && FMath::IsNearlyEqual(B.Voices, .4f, .001f) && B.bInvert && !B.bFlight && B.Subs == 2 && B.View == 3 && B.Weather == 2 && B.bSoftFlash);
 	TestTrue(TEXT("keys come back"), B.Fire == EKeys::G && B.Sensor == EKeys::V && B.Outside == EKeys::T && B.Zoom == Fresh.Zoom && B.Shell == Fresh.Shell);
 	// A file somebody has edited badly must not make the game unplayable.
 	FZvAFun Off, Fun, Again;
