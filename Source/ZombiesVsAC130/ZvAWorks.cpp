@@ -40,6 +40,9 @@ AZvAWorks::AZvAWorks()
 void AZvAWorks::Setup()
 {
 	Boxes.Init(this, ZvACube(), ZvAMaterial(TEXT("M_Inst")), 3600, true);
+	FZvASoup S;
+	bBags = S.Model(TEXT("sandbag_wall"), FTransform::Identity, &BagCol);
+	if (bBags) Walls.Init(this, S.Build(this, ZvAMaterial(TEXT("M_Prop"))), ZvAMaterial(TEXT("M_Prop")), 400, true);
 	Guns.Init(this, ZvACube(), ZvAMaterial(TEXT("M_Inst")), 60, true);
 }
 
@@ -139,6 +142,11 @@ void AZvAWorks::Draw(const FZvABarrier& B)
 		Put({0, 0, 70}, FRotator(0, 0, Lean), {292, 30, 72}, C);
 		Put({0, 0, 84}, FRotator(0, 0, Lean), {60, 33, 18}, FLinearColor(.62f, .45f, .06f) * (.6f + .4f * Left));
 	}
+	else if (B.Kind == EZvAWork::Bags && bBags && Left > .65f && Walls.Num < 400)
+	{
+		// A whole wall is one model. Once it is hit hard it becomes loose bags, which go one at a time.
+		Walls.Add(FTransform(FRotator(0, B.Yaw + (Own.FRand() < .5f ? 180 : 0), 0), B.P, FVector(1, 1, Own.FRandRange(.94f, 1.04f))), BagCol * Own.FRandRange(.88f, 1.1f), .15f, 0);
+	}
 	else if (B.Kind == EZvAWork::Bags)
 	{
 		for (int32 z = 0; z < 4; ++z)
@@ -213,6 +221,8 @@ void AZvAWorks::Tick(float Dt)
 	if (!bStale) return;
 	bStale = false;
 	Boxes.Begin();
+	if (bBags) Walls.Begin();
 	for (const FZvABarrier& B : Barriers) if (B.Hp > 0) Draw(B);
 	Boxes.Flush();
+	if (bBags) Walls.Flush();
 }

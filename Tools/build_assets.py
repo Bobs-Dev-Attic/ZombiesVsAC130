@@ -149,6 +149,12 @@ _, col = vcol(g)
 surface(g, col, g.n('ScalarParameter', parameter_name='Heat', default_value=.12), g.k(0.))
 g.done()
 
+# Props with shades of their own: the vertex colour times the colour of each copy.
+g = G('M_Prop', used_with_instanced_static_meshes=True)
+_, col = vcol(g)
+surface(g, g.op('Multiply', col, g.n('PerInstanceCustomData3Vector', data_index=0)), g.n('PerInstanceCustomData', data_index=3), g.n('PerInstanceCustomData', data_index=4))
+g.done()
+
 # Water: rolling facets, no textures.
 # The vertex colour's alpha says whether it flows (south, +Y) or only ripples.
 FLOW = 'float2 q = WP.xy / 420; q.y -= T * Fl * .55; '
@@ -258,7 +264,7 @@ g.out(g.k(.002), P.MP_OPACITY)
 bend(g, 'float m = saturate(dot(normalize(N), V)); m = m * m; float a = WP.z * .021 - T * 9; float2 w = float2(sin(a + sin(WP.x * .017 + T * 2.3) * 2.1) + .6 * sin(a * 2.3 + WP.y * .031), .7 * sin(a * 1.37 + WP.x * .023 + T * 3.1)); return w * m * .0065 * S;')
 g.done()
 
-bad = [n for n in ('MPC_Sensor', 'M_Inst', 'M_Param', 'M_Char', 'M_Vert', 'M_Water', 'M_Sky', 'M_Shock', 'M_ShockDome', 'M_Puff', 'M_Flame', 'M_Haze', 'M_Space', 'M_Air') if not A.does_asset_exist(f'{DIR}/{n}')]
+bad = [n for n in ('MPC_Sensor', 'M_Inst', 'M_Prop', 'M_Param', 'M_Char', 'M_Vert', 'M_Water', 'M_Sky', 'M_Shock', 'M_ShockDome', 'M_Puff', 'M_Flame', 'M_Haze', 'M_Space', 'M_Air') if not A.does_asset_exist(f'{DIR}/{n}')]
 assert not bad, bad
 if not A.does_asset_exist('/Game/Maps/Training'):
     ok = u.get_editor_subsystem(u.LevelEditorSubsystem).new_level('/Game/Maps/Training')

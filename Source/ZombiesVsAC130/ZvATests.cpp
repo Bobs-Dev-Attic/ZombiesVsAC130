@@ -408,4 +408,24 @@ bool FZvASettings::RunTest(const FString&)
 	IFileManager::Get().Delete(*Ini, false, true, true);
 	return true;
 }
+
+ZVA_TEST(Models)
+bool FZvAModels::RunTest(const FString&)
+{
+	for (const TCHAR* Name : {TEXT("tree_pine"), TEXT("tree_dead"), TEXT("bush"), TEXT("boulder"), TEXT("streetlight"), TEXT("water_tower"), TEXT("crate"), TEXT("sandbag_wall")})
+	{
+		FZvASoup S;
+		FLinearColor Base(0, 0, 0);
+		if (!TestTrue(FString(Name) + TEXT(" loads"), S.Model(Name, FTransform::Identity, &Base) && S.Tris.Num() > 50)) continue;
+		double Inside = 0;
+		FBox Box(ForceInit);
+		for (const FZvASoup::FTri& T : S.Tris) { Inside += T.A | ((T.B - T.C) ^ (T.A - T.C)); Box += T.A; Box += T.B; Box += T.C; }
+		TestTrue(FString(Name) + TEXT(" faces outwards"), Inside > 0);
+		TestTrue(FString(Name) + TEXT(" stands on the ground and has a colour"), FMath::Abs(Box.Min.Z) < 2 && FMath::Max3(Base.R, Base.G, Base.B) > .03f && FMath::Max3(Base.R, Base.G, Base.B) < .8f);
+	}
+	FZvASoup None;
+	AddExpectedError(TEXT("is missing"), EAutomationExpectedErrorFlags::Contains, 1);
+	TestFalse(TEXT("a missing model says so"), None.Model(TEXT("no_such_model")) || None.Tris.Num());
+	return true;
+}
 #endif

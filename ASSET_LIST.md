@@ -8,7 +8,7 @@ Everything has a stand-in, so the game runs with none, some or all of these. Do 
 | 2 | **Sounds** | [missing-sounds.csv](Recordings/missing-sounds.csv) | 33 | to make |
 | 3 | Characters | training-models.csv, Kind = character | 5 | zombies, civilians and soldiers done |
 | 4 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
-| 5 | Props | training-models.csv, Kind = prop | 11 | to make |
+| 5 | Props | training-models.csv, Kind = prop | 3 | eight in the game. Car, pickup and army truck to remake |
 
 ## The two sheets
 
@@ -44,7 +44,7 @@ Subfolders are fine. There is nothing to import. If several takes are there, the
 
 ## Characters (row 3)
 
-In the game now: three zombies (also used for runners and brutes) and four civilians. A type can have any number of models, and each new character picks one. The lists are in Project Settings > Game > Zombies vs AC130 Art.
+In the game now: a zombie, a runner and a brute of your own (Walker, Sprinter, Hulk), three zombies from the packs, 19 civilians and the soldiers. A type can have any number of models, and each new character picks one. The lists are in Project Settings > Game > Zombies vs AC130 Art.
 
 For each new character, make:
 
@@ -58,7 +58,8 @@ About 4,000 triangles is fine. The zombies are heavier, so `Tools/light_zombies.
 |---|---|
 | zombie | Injured Run, Drunk Run, swipes and slam, Crawl once a leg is gone |
 | runner | Running, Fast Run |
-| brute | Shamble |
+| brute | Shamble. Yours has a lumber, a pound and a crawl |
+| Walker, Sprinter | shamble, jog, swipe and crawl, and a sprint for the runner, made by `Tools/make_clips.py` |
 | civilian | Slow Run, Injured Run, and a run and a crouch made by `Tools/make_clips.py` |
 | soldier | none yet. The zombie packs already hold rifle clips that could be transferred |
 
@@ -72,7 +73,12 @@ Static FBX, nose along +X, centimetres. It has a slot on the same settings page.
 
 ## Props (row 5)
 
-There are no slots for these yet. Send me the first one and I will add them. Keep each car as separate body, doors, bonnet and wheels if your workflow can, so it can come apart.
+`Tools/make_props.py` turns a GLB into a small text file in `Content/Data/models`, and the game builds the model from that. In the game: pine, dead tree, bush, boulder, street light, water tower, crate and sandbag wall.
+
+Still to make:
+
+- **Car, pickup and army truck.** The first ones were too wide (the car was 4.5 by 4.1 m) and in one piece. Ask for about 1.8 m wide, 2.5 m for the truck, with separate body, doors, bonnet and wheels, so it can come apart.
+- **The AC-130.** The first one had two engines and a thin tail. Ask for four propeller engines, a high straight wing and a thick body.
 
 ## Not needed
 

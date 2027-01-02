@@ -45,7 +45,7 @@ for c in sorted(glob.glob(ROOT + 'Art/Clips/Zombie*_*.fbx')):
     if not AGAIN and A.does_asset_exist(f'/Game/Imported/{z}/{cn}'): continue
     clip(c, f'/Game/Imported/{z}', cn, A.load_asset(f'/Game/Characters/{z}/{z}').get_editor_property('skeleton'))
 
-for f in sorted(g for k in ('Civilian', 'Soldier', 'Dummy') for g in glob.glob(ROOT + f'Art/Clips/{k}_*.fbx')):
+for f in sorted(g for k in ('Civilian', 'Soldier', 'Dummy', 'Walker', 'Sprinter', 'Hulk') for g in glob.glob(ROOT + f'Art/Clips/{k}_*.fbx')):
     name = os.path.splitext(os.path.basename(f))[0]
     if name.count('_') > 1: continue
     d = f'/Game/Imported/{name}'

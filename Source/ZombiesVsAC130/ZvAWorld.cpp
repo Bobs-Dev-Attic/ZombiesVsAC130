@@ -460,6 +460,32 @@ void AZvAWorld::Obstruct(const FVector& P, const FVector& Size, const FQuat& Rot
 
 bool AZvAWorld::IsWall(const UPrimitiveComponent* C) const { return C && (C == BlockIsm || C == HardIsm); }
 
+void AZvAWorld::Lamps(const FVector2D& A, const FVector2D& B, double Half)
+{
+	FRandomStream Own(GetTypeHash(FIntPoint((int32)(A.X + B.X), (int32)(A.Y + B.Y))));
+	const FVector2D D = (B - A).GetSafeNormal(), Side(-D.Y, D.X);
+	int32 n = 0;
+	for (double s = 16 * M; s < (B - A).Size() - 8 * M; s += 32 * M, ++n)
+	{
+		const double W = n & 1 ? 1 : -1;
+		const FVector2D P = A + D * s + Side * W * (Half + 90);
+		if (Own.FRand() < .22f || IsBlocked(FVector(P, 0)) || Terrain->WaterAt(P.X, P.Y) > AZvATerrain::NoWater) continue;
+		Terrain->Plant(AZvATerrain::StreetLight, P, 1, FMath::Fmod(FVector(Side * -W, 0).Rotation().Yaw + 360 + Own.FRandRange(-6.f, 6.f), 360.));
+	}
+}
+
+void AZvAWorld::AddWaterTower(const FVector2D& P)
+{
+	for (int32 n = 0; n < 60; ++n)
+	{
+		const double A = n * 2.4, R = n * 1.1 * M;
+		const FVector2D Q = P + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R;
+		bool bClear = Terrain->WaterAt(Q.X, Q.Y) <= AZvATerrain::NoWater && Terrain->SurfaceAt(FVector(Q, 0)) != EZvASurf::Cement;
+		for (int32 k = 0; k < 8 && bClear; ++k) { const double B = k * UE_DOUBLE_PI / 4; bClear = !IsBlocked(FVector(Q + FVector2D(FMath::Cos(B), FMath::Sin(B)) * 4.5 * M, 0)); }
+		if (bClear) { Terrain->Plant(AZvATerrain::WaterTower, Q, 1, 20); return; }
+	}
+}
+
 void AZvAWorld::BuildTown()
 {
 	const FLinearColor Asphalt(.115f, .117f, .122f), Lines(.45f, .42f, .33f), Conc(.27f, .26f, .245f);
@@ -592,6 +618,18 @@ void AZvAWorld::BuildTown()
 		const float Pick = Rng.FRand();
 		Try(Pick < .2f ? 0 : Pick < .68f ? 1 : Pick < .8f ? 2 : 3, FVector2D(FMath::Cos(A), FMath::Sin(A)) * R, Rng.FRandRange(.8f, 1.8f));
 	}
+	for (int32 k = -3; k <= 3; ++k)
+	{
+		// Each stretch between two crossings on its own, so no light stands in a junction.
+		for (int32 j = -3; j < 3; ++j)
+		{
+			const double From = j * Pitch + 7 * M, To = (j + 1) * Pitch - 7 * M;
+			if (k != 0 || FMath::Abs(j + .5) > 1) Lamps(FVector2D(From, k * Pitch), FVector2D(To, k * Pitch), 5.5 * M);
+			if (k != 0 || FMath::Abs(j + .5) > 1) Lamps(FVector2D(k * Pitch, From), FVector2D(k * Pitch, To), 5.5 * M);
+		}
+	}
+	AddWaterTower(FVector2D(-96, -98) * M);
+	AddWaterTower(FVector2D(165, 165) * M);
 	// Only held their places against the plants; each vehicle marks its own ground once it is there.
 	for (const FParked& K : Parked) Obstruct(FVector(K.At, HeightAt(K.At.X, K.At.Y) + 60), ZvAKit(K.Type).HullH * 2, FRotator(0, K.Yaw, 0).Quaternion(), -1);
 }

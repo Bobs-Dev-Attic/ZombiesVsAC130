@@ -303,6 +303,10 @@ private:
 	int32 SolvingField = -1;
 	static int32 CellAt(double V) { return FMath::FloorToInt32(V / CellSize) + GridN / 2; }
 	void BuildTown();
+	/** Street lights down both sides of a road in turn, most of them still standing. */
+	void Lamps(const FVector2D& A, const FVector2D& B, double Half);
+	/** A water tower at the nearest clear ground. */
+	void AddWaterTower(const FVector2D& P);
 	void BuildValley();
 	void BuildPass();
 	void BuildDelta();

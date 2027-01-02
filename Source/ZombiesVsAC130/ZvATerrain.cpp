@@ -586,9 +586,14 @@ void AZvATerrain::Decal(const FVector& P, double Radius, const FLinearColor& Col
 
 void AZvATerrain::BuildPlants()
 {
-	UMaterialInterface* Inst = ZvAMaterial(TEXT("M_Inst"));
+	UMaterialInterface* Inst = ZvAMaterial(TEXT("M_Prop"));
 	const FLinearColor W = FLinearColor::White;
-	FZvASoup S[4];
+	FZvASoup S[NumPlants];
+	PlantCol[DeadTree] = FLinearColor(.17f, .125f, .095f); PlantCol[Pine] = FLinearColor(.075f, .125f, .06f); PlantCol[Boulder] = FLinearColor(.24f, .225f, .21f); PlantCol[Bush] = FLinearColor(.125f, .165f, .06f);
+	if (Jungle()) { PlantCol[DeadTree] = FLinearColor(.10f, .17f, .05f); PlantCol[Pine] = FLinearColor(.045f, .115f, .035f); PlantCol[Bush] = FLinearColor(.07f, .15f, .035f); }
+	FLinearColor Own;
+	// A model, or the plain shape it replaces if its file is missing.
+	auto Use = [&](int32 Kind, const TCHAR* Name, double Down) { if (!S[Kind].Model(Name, FTransform(FVector(0, 0, -Down)), &Own)) return false; if (!Jungle() || Kind == Boulder || Kind >= StreetLight) PlantCol[Kind] = Own; return true; };
 	if (Jungle())
 	{
 		// Jungle instead: a palm, and a tall tree with a spreading crown.
@@ -607,31 +612,38 @@ void AZvATerrain::BuildPlants()
 	}
 	else
 	{
+	if (!Use(DeadTree, TEXT("tree_dead"), 25))
+	{
 	S[DeadTree].Frustum(FVector(0, 0, -50), FVector(0, 0, 620), 26, 9, 5, W);
 	S[DeadTree].Frustum(FVector(0, 0, 330), FVector(190, 40, 560), 11, 4, 4, W);
 	S[DeadTree].Frustum(FVector(0, 0, 420), FVector(-130, 110, 640), 10, 3, 4, W);
 	S[DeadTree].Frustum(FVector(0, 0, 260), FVector(-60, -170, 440), 10, 3, 4, W);
+	}
+	if (!Use(Pine, TEXT("tree_pine"), 25))
+	{
 	S[Pine].Frustum(FVector(0, 0, -50), FVector(0, 0, 200), 24, 20, 5, W);
 	for (int32 k = 0; k < 3; ++k) S[Pine].Frustum(FVector(0, 0, 150 + k * 190), FVector(0, 0, 470 + k * 190), 230 - k * 60, 8, 6, W);
 	}
-	S[Boulder].Ico(FVector::ZeroVector, 100, 1, W, .22, 4);
-	S[Bush].Ico(FVector(0, 0, 40), 80, 1, W, .3, 9);
-	S[Bush].Ico(FVector(70, 30, 25), 50, 0, W, .2, 3);
-	for (int32 k = 0; k < 4; ++k) PlantIsm[k] = FZvAInstances::MakeComponent(this, S[k].Build(this, Inst), Inst, true, false);
+	}
+	if (!Use(Boulder, TEXT("boulder"), 45)) S[Boulder].Ico(FVector::ZeroVector, 100, 1, W, .22, 4);
+	if (!Use(Bush, TEXT("bush"), 18)) { S[Bush].Ico(FVector(0, 0, 40), 80, 1, W, .3, 9); S[Bush].Ico(FVector(70, 30, 25), 50, 0, W, .2, 3); }
+	if (!Use(StreetLight, TEXT("streetlight"), 10)) S[StreetLight].Frustum(FVector(0, 0, -20), FVector(0, 0, 700), 14, 8, 5, W);
+	if (!Use(WaterTower, TEXT("water_tower"), 20)) S[WaterTower].Frustum(FVector(0, 0, 700), FVector(0, 0, 1400), 250, 250, 8, W);
+	for (int32 k = 0; k < NumPlants; ++k) PlantIsm[k] = FZvAInstances::MakeComponent(this, S[k].Build(this, Inst), Inst, true, false);
 }
 
-void AZvATerrain::Plant(int32 Kind, const FVector2D& P, double Scale)
+void AZvATerrain::Plant(int32 Kind, const FVector2D& P, double Scale, double Yaw)
 {
+	const bool bMade = Kind >= StreetLight;
 	const EZvASurf S = SurfaceAt(FVector(P, 0));
-	if (S == EZvASurf::Water || S == EZvASurf::Cement || (S == EZvASurf::Rock && Kind != Boulder)) return;
+	if (S == EZvASurf::Water || (!bMade && (S == EZvASurf::Cement || (S == EZvASurf::Rock && Kind != Boulder)))) return;
 	FPlant T;
 	T.P = FVector(P.X, P.Y, HeightAt(P.X, P.Y));
-	T.Kind = Kind; T.Scale = Scale; T.Yaw = Rng.FRandRange(0.f, 360.f); T.State = 0; T.T = T.Delay = 0; T.Dir = FVector::ForwardVector;
-	T.Hp = Kind == Bush ? 8 : Kind == Boulder ? 220 : 55 * Scale;
-	T.Col = Kind == DeadTree ? FLinearColor(.17f, .125f, .095f) : Kind == Pine ? FLinearColor(.075f, .125f, .06f) : Kind == Boulder ? FLinearColor(.24f, .225f, .21f) : FLinearColor(.125f, .165f, .06f);
-	if (Jungle()) T.Col = Kind == DeadTree ? FLinearColor(.10f, .17f, .05f) : Kind == Pine ? FLinearColor(.045f, .115f, .035f) : Kind == Bush ? FLinearColor(.07f, .15f, .035f) : T.Col;
+	T.Kind = Kind; T.Scale = Scale; T.Yaw = Yaw >= 0 ? Yaw : Rng.FRandRange(0.f, 360.f); T.State = 0; T.T = T.Delay = 0; T.Dir = FVector::ForwardVector;
+	T.Hp = Kind == Bush ? 8 : Kind == Boulder ? 220 : Kind == WaterTower ? 420 : Kind == StreetLight ? 70 : 55 * Scale;
+	T.Col = PlantCol[Kind];
 	if (S == EZvASurf::Snow && Kind != DeadTree) T.Col = FMath::Lerp(T.Col, FLinearColor(.55f, .6f, .66f), .45f);
-	T.Col *= Rng.FRandRange(.8f, 1.2f);
+	if (!bMade) T.Col *= Rng.FRandRange(.8f, 1.2f); // made things take nothing from the dice, so the rest of the place stays as it was
 	T.Inst = AddInst(PlantIsm[Kind], FTransform(FRotator(0, T.Yaw, 0), T.P, FVector(T.Scale)), T.Col, .2f);
 	Plants.Add(T);
 }
@@ -651,6 +663,18 @@ void AZvATerrain::BreakPlant(FPlant& T, const FVector& From, float Force)
 	if (T.Kind == Bush || T.Kind == Pine) G->Fx->Leaves(T.P + FVector(0, 0, T.Kind == Pine ? 350 * T.Scale : 40), Away * Force * .5, T.Col, T.Kind == Pine ? 22 : 7);
 	if (T.Kind == Boulder)
 		for (int32 n = 0; n < 4; ++n) G->WorldGen->SpawnDebris(EZvAMat::Concrete, FTransform(FMath::VRand().Rotation(), T.P + FMath::VRand() * 60 + FVector(0, 0, 60)), FVector(70, 60, 50) * T.Scale, (Away + FVector(0, 0, .8)) * Force * .7 + FMath::VRand() * 200, T.Col);
+	else if (T.Kind >= StreetLight)
+	{
+		const double High = T.Kind == WaterTower ? 1400 : 700;
+		const FLinearColor C = T.Col;
+		for (int32 n = 0; n < (T.Kind == WaterTower ? 8 : 3); ++n)
+		{
+			const bool bSheet = T.Kind == WaterTower && n < 4; // the tank tears into plates, the legs into bars
+			G->WorldGen->SpawnDebris(EZvAMat::Metal, FTransform(FRotator(Rng.FRandRange(-50.f, 50.f), Rng.FRandRange(0.f, 360.f), 0), T.P + FMath::VRand() * (bSheet ? 180 : 60) + FVector(0, 0, High * (bSheet ? .75 : .12 + .2 * (n % 4)))), bSheet ? FVector(210, 190, 9) : FVector(18, 18, High * .24), (Away + FVector(0, 0, .5)) * Force * Rng.FRandRange(.4f, .9f), C);
+		}
+		if (T.Kind == WaterTower) G->Fx->Splash(T.P + FVector(0, 0, 60), 2.2f);
+		Decal(T.P, T.Kind == WaterTower ? 420 : 60, FLinearColor(.07f, .065f, .06f), .2f);
+	}
 	else if (T.Kind != Bush)
 	{
 		for (int32 n = 0; n < 3; ++n)
@@ -665,15 +689,16 @@ void AZvATerrain::BlastPlants(const FVector& P, EZvAWeapon W)
 	const double Reach = S.Punch == EZvAPunch::Small ? 260 : S.LethalRadius * 1.9;
 	for (FPlant& T : Plants)
 	{
+		const bool bTall = T.Kind <= Pine || T.Kind >= StreetLight;
 		if (T.State >= 2 || FMath::Abs(T.P.X - P.X) > Reach || FMath::Abs(T.P.Y - P.Y) > Reach) continue;
 		const double D = FVector::Dist2D(T.P, P);
 		if (D > Reach) continue;
 		T.Hp -= S.Damage * FMath::Square(1 - D / Reach);
-		if (T.Hp <= 0 && (D < S.LethalRadius * .6 || T.Kind >= Boulder)) BreakPlant(T, P, S.Throw * .7f);
-		else if (T.State == 0 && T.Kind <= Pine && S.Punch != EZvAPunch::Small && (T.Hp <= 0 || D < S.LethalRadius * 1.5))
+		if (T.Hp <= 0 && (D < S.LethalRadius * .6 || !bTall)) BreakPlant(T, P, S.Throw * .7f);
+		else if (T.State == 0 && bTall && S.Punch != EZvAPunch::Small && (T.Hp <= 0 || (T.Kind != WaterTower && D < S.LethalRadius * 1.5)))
 		{
 			// Too far to shatter: snapped at the root and thrown over, away from the blast.
-			T.State = 1; if (UZvAAudio* Au = AZvAGameMode::Get(this)->Audio) Au->PlaySparse(TEXT("tree_fall"), 1.5f, .35f, Rng.FRandRange(.85f, 1.15f), T.Delay);
+			T.State = 1; if (UZvAAudio* Au = AZvAGameMode::Get(this)->Audio) Au->PlaySparse(T.Kind >= StreetLight ? TEXT("metal_bend") : TEXT("tree_fall"), 1.5f, .35f, Rng.FRandRange(.85f, 1.15f), T.Delay);
 			T.T = 0;
 			T.Delay = D / S.ShockSpeed;
 			T.Dir = ((T.P - P).GetSafeNormal2D() + FMath::VRand() * .2).GetSafeNormal2D();
@@ -697,7 +722,9 @@ void AZvATerrain::Tick(float Dt)
 		++PlantsBroken;
 		T.Hp = FMath::Max(T.Hp, 20.f);
 		AZvAGameMode* G = AZvAGameMode::Get(this);
-		for (int32 k = 1; k <= 3; ++k) G->Units->CrushAt(T.P + T.Dir * k * 190 * T.Scale, 130 * T.Scale, T.Dir * 200);
-		G->Fx->Dust(T.P + T.Dir * 400 * T.Scale, 260, FLinearColor(.3f, .25f, .18f));
+		const double Long = T.Kind == WaterTower ? 2 : 1;
+		for (int32 k = 1; k <= 3; ++k) G->Units->CrushAt(T.P + T.Dir * k * 190 * T.Scale * Long, 130 * T.Scale * Long, T.Dir * 200);
+		G->Fx->Dust(T.P + T.Dir * 400 * T.Scale * Long, 260 * Long, FLinearColor(.3f, .25f, .18f));
+		if (T.Kind == WaterTower) G->Fx->Splash(T.P + T.Dir * 1000, 3.f);
 	}
 }

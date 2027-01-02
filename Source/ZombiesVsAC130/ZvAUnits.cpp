@@ -74,7 +74,17 @@ const TArray<FZvACharacterArt>* AZvAUnits::ArtFor(EZvAUnit T) const
 	case EZvAUnit::Dummy: A = &S->Dummies; break;
 	default: return nullptr;
 	}
-	return A->Num() ? A : nullptr;
+	// Only the models that are on this PC: the repository leaves some of them out, and a list with gaps would mix in blocky figures.
+	static TArray<FZvACharacterArt> Have[16];
+	static uint32 Looked = 0;
+	const int32 I = (int32)T & 15;
+	if (!(Looked & 1u << I))
+	{
+		Looked |= 1u << I;
+		static const bool bPublic = FParse::Param(FCommandLine::Get(), TEXT("ZvAPublic")); // what a copy from the repository shows
+		for (const FZvACharacterArt& X : *A) if (!(bPublic && X.Mesh.ToString().Contains(TEXT("/Zombie"))) && X.Mesh.LoadSynchronous()) Have[I].Add(X);
+	}
+	return Have[I].Num() ? &Have[I] : nullptr;
 }
 
 const FZvACharacterArt* AZvAUnits::ArtOf(const FUnit& U) const
