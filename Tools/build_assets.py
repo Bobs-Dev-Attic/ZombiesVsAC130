@@ -211,27 +211,47 @@ float b = floor(v / 65536), g = floor((v - b * 65536) / 256), r = v - b * 65536 
 float3 low = float3(r, g, b) / 255; low *= low;
 return low * pow(1 - smoothstep(-0.9, 0.35, normalize(Nrm).z), 1.5);
 '''
-g = G('M_Puff', used_with_instanced_static_meshes=True)
+# Soft balls: thin at the rim, and thinner with age. The mesh keeps a round normal in its vertex colours, so the
+# edges are smooth although the faces are flat. Slot 3 holds the heat, and the opacity in steps of two above it.
+def to_world(g, v):
+    t = g.n('Transform', transform_source_type=u.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE, transform_type=u.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    assert M.connect_material_expressions(v, '', t, '')
+    return t
+F1 = u.CustomMaterialOutputType.CMOT_FLOAT1
+g = G('M_Puff', used_with_instanced_static_meshes=True, blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
+      translucency_lighting_mode=u.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
+_, pw = vcol(g)
+rnd = to_world(g, custom(g, 'return C * 2 - 1;', F3, C=pw))
 c3 = lambda: g.n('PerInstanceCustomData3Vector', data_index=0)
 pk = lambda: g.n('PerInstanceCustomData', data_index=5)
-col = custom(g, PUFF.replace('float4(Col, 0)', 'Col').replace('float4(Pk < 0 ? Col : lerp(low, Col, t), 0) + 0', 'Pk < 0 ? Col : lerp(low, Col, t)'), F3, Col=c3(), Pk=pk(), Nrm=g.n('VertexNormalWS'))
-heat = g.n('PerInstanceCustomData', data_index=3)
-surface(g, col, heat, g.n('PerInstanceCustomData', data_index=4))
-# Same picture, plus firelight underneath in daylight.
-th = g.sensor('Thermal')
-lit = g.op('Add', g.op('Multiply', col, g.n('PerInstanceCustomData', data_index=4)), custom(g, GLOW, F3, Pk=pk(), Nrm=g.n('VertexNormalWS')))
+glow = lambda: g.n('PerInstanceCustomData', data_index=4)
+both = g.n('PerInstanceCustomData', data_index=3)
+heat = custom(g, 'return H - 2 * floor(H / 2 + .0001);', F1, H=both)
+# How squarely the ball is seen: 1 in the middle, 0 at the rim. A little of the flat faces keeps it from looking like fog.
+face = custom(g, 'float3 v = normalize(V); return saturate(lerp(dot(normalize(R), v), dot(normalize(N), v), .22));', F1, R=rnd, V=g.n('CameraVectorWS'), N=g.n('VertexNormalWS'))
+mix = custom(g, 'return normalize(lerp(normalize(R), normalize(N), .35));', F3, R=rnd, N=g.n('VertexNormalWS'))
+col = custom(g, PUFF.replace('float4(Col, 0)', 'Col').replace('float4(Pk < 0 ? Col : lerp(low, Col, t), 0) + 0', '(Pk < 0 ? Col : lerp(low, Col, t)) * lerp(.72, 1.12, t)'), F3, Col=c3(), Pk=pk(), Nrm=mix)
+surface(g, col, heat, glow())
+# Fire runs from its own colour in the middle to a deep orange at the rim, and lights the smoke from underneath.
+lit = g.op('Add', custom(g, 'return C * G * lerp(float3(.95, .30, .07), 1, smoothstep(.2, .85, F));', F3, C=col, G=glow(), F=face), custom(g, GLOW, F3, Pk=pk(), Nrm=mix))
 # Flash and fire stay hot; smoke and dust drop to scenery level, so the dead show against them.
-cooled = custom(g, 'return H * lerp(.55, 1, smoothstep(.6, .9, H));', u.CustomMaterialOutputType.CMOT_FLOAT1, H=heat)
-g.out(g.lerp(lit, heat_view(g, cooled), th), P.MP_EMISSIVE_COLOR)
+cooled = custom(g, 'return H * lerp(.55, 1, smoothstep(.6, .9, H));', F1, H=heat)
+g.out(g.lerp(lit, heat_view(g, cooled), g.sensor('Thermal')), P.MP_EMISSIVE_COLOR)
+soft = g.n('DepthFade', fade_distance_default=70.)
+assert M.connect_material_expressions(custom(g, 'return saturate(floor(H / 2 + .0001) / 31) * smoothstep(.06, lerp(.8, .5, saturate(G * .3)), F);', F1, H=both, F=face, G=glow()), '', soft, 'Opacity')
+g.out(soft, P.MP_OPACITY)
 g.done()
 
-# Flames: pale yellow at the root, orange, then deep red at the tip.
-g = G('M_Flame', shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=True, used_with_instanced_static_meshes=True)
+# Flames: pale yellow at the root, orange, then deep red at the tip, where they thin out to nothing. Slot 5 keeps lightning solid.
+g = G('M_Flame', shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=True, used_with_instanced_static_meshes=True, blend_mode=u.BlendMode.BLEND_TRANSLUCENT)
 h_ = g.n('ComponentMask', r=True, g=False, b=False, a=False)
 vc, pw = vcol(g)
 M.connect_material_expressions(pw, '', h_, '')
-ramp = custom(g, 'float3 c = lerp(float3(1,.78,.28), float3(1,.30,.035), smoothstep(.02,.45,H)); c = lerp(c, float3(.42,.035,.006), smoothstep(.45,1,H)); return c * G * lerp(1.15, .55, H);', F3, H=h_, G=g.n('PerInstanceCustomData', data_index=4))
+ramp = custom(g, 'float3 c = lerp(float3(1,.78,.28), float3(1,.30,.035), smoothstep(.02,.45,H)); c = lerp(c, float3(.55,.05,.008), smoothstep(.45,1,H)); return c * G * lerp(1.15, .7, H);', F3, H=h_, G=g.n('PerInstanceCustomData', data_index=4))
 g.out(g.lerp(ramp, g.lerp(g.k(1.), g.k(.0), g.sensor('BlackHot')), g.sensor('Thermal')), P.MP_EMISSIVE_COLOR)
+side = to_world(g, custom(g, 'return float3(C.yz * 2 - 1, 0);', F3, C=pw))
+g.out(custom(g, 'if (L > .5) return 1; float e = abs(dot(normalize(S.xy + 1e-4), normalize(V.xy + 1e-4))); return .92 * smoothstep(.08, .75, e) * (1 - smoothstep(.35, 1, H)) * smoothstep(-.02, .1, H);',
+             F1, S=side, V=g.n('CameraVectorWS'), H=h_, L=g.n('PerInstanceCustomData', data_index=5)), P.MP_OPACITY)
 g.done()
 
 F2 = u.CustomMaterialOutputType.CMOT_FLOAT2

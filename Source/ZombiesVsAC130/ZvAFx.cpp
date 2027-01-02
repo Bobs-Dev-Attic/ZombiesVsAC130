@@ -8,6 +8,8 @@
 #include "ZvAWorld.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 
 static constexpr float FlarePower = 2.4f;
 static float Rnd(float A, float B) { return FMath::FRandRange(A, B); }
@@ -33,9 +35,11 @@ void AZvAFx::Setup()
 {
 	UMaterialInterface* Inst = ZvAMaterial(TEXT("M_Inst"));
 	FZvASoup Ball;
-	Ball.Ico(FVector::ZeroVector, 100, 1, FLinearColor::White, .16, 11);
+	Ball.Ico(FVector::ZeroVector, 100, 2, FLinearColor::White, .12, 11);
+	Ball.Shade = [](const FVector& P) { const FVector N = P.GetSafeNormal() * .5 + FVector(.5); return FLinearColor(N.X, N.Y, N.Z); }; // see M_Puff
 	UMaterialInterface* Soft = ZvAMaterial(TEXT("M_Puff"));
 	Puffs.Init(this, Ball.Build(this, Soft), Soft, 1700, false);
+	Puffs.C->SetTranslucentSortPriority(2); // over the flames: seen from the air, smoke is above its fire
 	Chunks.Init(this, ZvACube(), Inst, 2200, false);
 
 	// Shock ring: a sloped collar, radius 100 at its outer edge.
@@ -60,9 +64,10 @@ void AZvAFx::Setup()
 	const double Hs[] = {0, 22, 50, 78, 100}, Rs[] = {30, 44, 31, 14, 0};
 	auto Rim = [&](int32 k, int32 i) { const double A = 2 * UE_DOUBLE_PI * i / 5 + k * .5; return FVector(FMath::Cos(A) * Rs[k] + k * k * .8, FMath::Sin(A) * Rs[k], Hs[k]); };
 	for (int32 k = 0; k < 4; ++k) for (int32 i = 0; i < 5; ++i) Fl.Quad(Rim(k, i), Rim(k, i + 1), Rim(k + 1, i + 1), Rim(k + 1, i), FVector(0, 0, (Hs[k] + Hs[k + 1]) / 2), FLinearColor::White);
-	Fl.Shade = [](const FVector& P) { return FLinearColor(FMath::Clamp((float)P.Z / 100, 0.f, 1.f), 0, 0); };
+	Fl.Shade = [](const FVector& P) { const FVector2D N = FVector2D(P.X, P.Y).GetSafeNormal() * .5 + FVector2D(.5); return FLinearColor(FMath::Clamp((float)P.Z / 100, 0.f, 1.f), N.X, N.Y); }; // and the way each side faces
 	UMaterialInterface* FlameMat = ZvAMaterial(TEXT("M_Flame"));
 	FlameInst.Init(this, Fl.Build(this, FlameMat), FlameMat, 420, false);
+	FlameInst.C->SetTranslucentSortPriority(1);
 	UMaterialInterface* HazeMat = ZvAMaterial(TEXT("M_Haze"));
 	HazeInst.Init(this, D.Build(this, HazeMat), HazeMat, 48, false);
 
@@ -456,7 +461,7 @@ void AZvAFx::TickAir(float Dt)
 	if (const float Lit = Sky.Flash(); Lit > .12f) for (int32 i = 1; i < Bolt.Num(); ++i)
 	{
 		const FVector D = Bolt[i] - Bolt[i - 1];
-		FlameInst.Add(FTransform(FRotationMatrix::MakeFromZ(D).ToQuat(), Bolt[i - 1], FVector(.9 * Lit, .9 * Lit, D.Size() / 100)), FLinearColor(1, 1, 1), 1, 9 * Lit);
+		FlameInst.Add(FTransform(FRotationMatrix::MakeFromZ(D).ToQuat(), Bolt[i - 1], FVector(.9 * Lit, .9 * Lit, D.Size() / 100)), FLinearColor(1, 1, 1), 1, 9 * Lit, 1);
 	}
 	if (const float Warm = G->Weather.Now.Heat; Warm > .45f && (NextShimmer -= Dt) <= 0)
 	{
@@ -543,6 +548,9 @@ void AZvAFx::Tick(float Dt)
 	}
 
 	Puffs.Begin();
+	Shown.Reset();
+	FVector Eye = FVector::ZeroVector, Ahead = FVector::ForwardVector;
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->PlayerCameraManager) { Eye = PC->PlayerCameraManager->GetCameraLocation(); Ahead = PC->PlayerCameraManager->GetCameraRotation().Vector(); }
 	TArray<FVector> Trails, Drips, Stains;
 	AZvAWorld* World = Game->WorldGen;
 	for (int32 i = Parts.Num() - 1; i >= 0; --i)
@@ -599,17 +607,23 @@ void AZvAFx::Tick(float Dt)
 		X.Q = FQuat::MakeFromRotationVector(X.Spin * Dt) * X.Q;
 		if (X.bLanded) X.Q = FQuat::Slerp(X.Q, ZvALieFlat(X.Q, X.Shape, World->Terrain->NormalAt(X.P.X, X.P.Y)), 1 - FMath::Exp(-9 * Dt));
 		const float T = X.Age / X.Life;
-		// Swell quickly, then shrink away: solid low-poly puffs instead of fading ones.
+		// Solid bits shrink away at the end. Smoke swells and thins out; only what falls back down, like spray, shrinks as well.
 		const float Grow = 1 - FMath::Pow(1 - FMath::Min(T * 1.6f, 1.f), 3.f);
 		const float Fade = T > .55f ? FMath::Pow(1 - (T - .55f) / .45f, .7f) : 1.f;
-		const float S = FMath::Lerp(X.S0, X.S1, Grow) * Fade;
+		const bool bFalls = X.Grav < -100;
+		const float S = FMath::Lerp(X.S0, X.S1, Grow) * (bFalls ? Fade : 1 + .3f * T);
 		const float Glow = X.G0 * FMath::Square(1 - T), Heat = FMath::Lerp(X.H0, X.H1, FMath::Sqrt(T));
 		if (X.bCube)
 		{
 			Chunks.Add(FTransform(X.Q, X.P, X.Shape * Fade), X.C0, Heat, Glow);
 			if (X.Trail && FMath::FRand() < Dt * (X.Trail == 2 ? 14 : 26)) (X.Trail == 2 ? Drips : Trails).Add(X.P);
 		}
-		else Puffs.Add(FTransform(X.Q, X.P, X.Shape * S / 100.0), FMath::Lerp(X.C0, X.C1, T), Heat, Glow, Pack(X.UnderGlow > 0 ? X.Under * X.UnderGlow * .35f * FMath::Square(1 - T) : FMath::Lerp(X.Under, X.C1 * .6f, T), X.UnderGlow > 0));
+		else
+		{
+			const float Thick = FMath::Clamp(.88f + Glow * .25f, .88f, 1.f) * (bFalls ? 1.25f : FMath::Min(1.f, .35f + T * 8 + Glow) * (1 - FMath::SmoothStep(.35f, 1.f, T)));
+			const float Seen = 2 * FMath::RoundToFloat(31 * FMath::Clamp(Thick, 0.f, 1.f));
+			if (Seen > 0) Shown.Add({(X.P - Eye) | Ahead, FTransform(X.Q, X.P, X.Shape * S / 100.0), FMath::Lerp(X.C0, X.C1, T), Seen + FMath::Min(Heat, 1.f), Glow, Pack(X.UnderGlow > 0 ? X.Under * X.UnderGlow * .35f * FMath::Square(1 - T) : FMath::Lerp(X.Under, X.C1 * .6f, T), X.UnderGlow > 0)});
+		}
 	}
 	for (const FVector& P : Trails) Puff(P, FVector(0, 0, 60), 35, 85, .8f, Smoke, Smoke * 1.4f, 0, .4f, 1, 0);
 	for (const FVector& P : Drips) Puff(P, FVector(0, 0, -40), 4, 8, .35f, Blood, Blood, 0, .45f, 1, -500);
@@ -621,6 +635,8 @@ void AZvAFx::Tick(float Dt)
 		if ((Lines[i].Life -= Dt) <= 0) Lines.RemoveAtSwap(i, EAllowShrinking::No);
 	}
 	for (const auto& B : Game->Units->Burning) Flames(B.Key, B.Value, 4, B.Value * 31 + (float)B.Key.X * .0001f);
+	Shown.Sort([](const FShown& A, const FShown& B) { return A.Off > B.Off; });
+	for (int32 i = FMath::Max(0, Shown.Num() - 1700); i < Shown.Num(); ++i) { const FShown& X = Shown[i]; Puffs.Add(X.T, X.Col, X.Heat, X.Glow, X.Pack); } // too many: leave out the farthest
 	Puffs.Flush();
 	FlameInst.Flush();
 	HazeInst.Flush();
