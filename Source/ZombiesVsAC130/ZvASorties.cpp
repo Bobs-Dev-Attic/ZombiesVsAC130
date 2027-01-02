@@ -51,6 +51,10 @@ const FZvAMissionDef& ZvAMissionDef(int32 I)
 			TEXT("Hold Red Square until the trucks leave"), TEXT("The 40 and the 105 break the ice, and whoever stands on it goes under. Holes freeze over in under a minute. Our people need a way across too"), TEXT("THE TRUCKS ARE AWAY"), TEXT("The river kept the rest"), EZvALook::Overcast, EZvAPlace::Moscow},
 		{TEXT("School run"), TEXT("Maple Falls, Iowa, dusk"), TEXT("The power is still on in Maple Falls, and so is the school bus. Four families are waiting along its old route. See it round the town and out again."),
 			TEXT("Cover the school bus while it picks up four families"), TEXT("Hit a power pole and the sparks draw the dead onto the live wire. It kills our people too, so drop poles well away from the families"), TEXT("EVERYONE IS ABOARD"), TEXT("The school bus is on the highway"), EZvALook::Dusk, EZvAPlace::Suburb},
+		{TEXT("The Hill"), TEXT("The Capitol, Washington DC, dawn"), TEXT("The last people in Washington are hiding in the Court, the Library and the House offices. Helicopters will take them off the East Plaza of the Capitol, if they can get there."),
+			TEXT("Cover three groups to the plaza, and keep the Capitol standing"), TEXT("The west lawn is open ground, so use the big guns there. On the plaza side, use small ones. Your shells can bring down the dome too"), TEXT("THE HILL IS CLEAR"), TEXT("The last helicopter is over the river"), EZvALook::Dawn, EZvAPlace::Capitol},
+		{TEXT("Forty-Second Street"), TEXT("Midtown, New York City, dusk"), TEXT("Three groups are coming out of Grand Central and walking to helicopters in Bryant Park. The dead pour down the avenues from both ends. Close the avenues."),
+			TEXT("Get the people from Grand Central to Bryant Park"), TEXT("Bring down a marked tower and it blocks the avenue beside it. Do it before our people are underneath"), TEXT("MIDTOWN IS EMPTY"), TEXT("The last helicopter cleared the rooftops"), EZvALook::Dusk, EZvAPlace::Midtown},
 	};
 	return D[FMath::Clamp(I, 0, (int32)EZvAJob::Count - 1)];
 }
@@ -65,7 +69,7 @@ void AZvAMission::TickMenu()
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	if (PhaseTime < .4f || G->Flight) return;
-	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals, EKeys::LeftBracket, EKeys::RightBracket};
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals, EKeys::LeftBracket, EKeys::RightBracket, EKeys::Semicolon, EKeys::Apostrophe};
 	static_assert(UE_ARRAY_COUNT(Keys) >= NumMissions);
 	const int32 Was = Choice;
 	for (int32 i = 0; i < NumMissions; ++i) if (Pressed({Keys[i]})) Choice = i;
@@ -115,6 +119,8 @@ FVector AZvAMission::Ground(int32 I) const
 	case EZvAJob::London: return FVector(5, 0, 0) * M;
 	case EZvAJob::Moscow: return FVector(20, -35, 0) * M;
 	case EZvAJob::School: return FVector(-130, 0, 0) * M;
+	case EZvAJob::Capitol: return FVector(50, 0, 0) * M;
+	case EZvAJob::Midtown: return FVector(40, -20, 0) * M;
 	default: return FVector::ZeroVector;
 	}
 }
@@ -125,7 +131,7 @@ void AZvAMission::Wave(EZvAUnit T, int32 N, double X, double Y, double Spread, i
 {
 	AZvAGameMode* G = AZvAGameMode::Get(this);
 	// The squads must not be able to win it alone, so there are more to deal with where they fight.
-	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 1.75f, 1.7f, 1.7f, 2.1f, 2.1f, 2.1f, 1.55f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1, 1, 1};
+	static const float More[] = {1, 2.2f, 1.3f, 1.35f, 1.15f, 1.7f, 1.7f, 2, 1.7f, 1.7f, 2.1f, 2.1f, 2.1f, 1.55f, 2, 1.8f}, Bigger[] = {1, 2.5f, 1, 1.25f, 1, 2, 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 	static_assert(UE_ARRAY_COUNT(More) == NumMissions && UE_ARRAY_COUNT(Bigger) == NumMissions);
 	N = FMath::CeilToInt32(N * (T == EZvAUnit::Brute ? Bigger[Index] : More[Index]) - .01f);
 	if (FZvAFun::Now().Has(&FZvAFun::bHorde)) N *= 2;
@@ -662,14 +668,15 @@ void AZvAMission::StartSortie()
 		CutY = 0;
 		// Hammer holds the south end. Gun crews and sandbags cover the quay.
 		AddSquad(TEXT("HAMMER"), FVector(8, 66, 0) * M, FVector(-9, 72, 0) * M, 2, 10);
-		for (int32 s = -1; s <= 1; s += 2) Wk->Line(EZvAWork::Bags, FVector(s * 7, 79, 0) * M, FVector(s * 17, 79, 0) * M);
+		for (int32 s = -1; s <= 1; s += 2) Wk->Line(EZvAWork::Bags, FVector(s * 7, 88, 0) * M, FVector(s * 17, 88, 0) * M);
 		Guard(Quay, 9 * M, 9);
 		Wk->AddNest(FVector(38, -84, 0) * M, 200);
 		Wk->AddNest(FVector(104, -84, 0) * M, -75);
 		Wk->Line(EZvAWork::Bags, FVector(44, -88, 0) * M, FVector(62, -88, 0) * M);
-		Wk->Fence(FVector(16, -104, 0) * M, FVector(128, -104, 0) * M, FVector(72, -90, 0) * M, FVector(72, -120, 0) * M);
-		Wk->Fence(FVector(-56, 98, 0) * M, FVector(64, 98, 0) * M, FVector(0, 80, 0) * M, FVector(0, 120, 0) * M);
-		for (int32 s = -1; s <= 1; s += 2) Wk->Dig(FVector(s * 9, 108, 0) * M, FVector(s * 80, 108, 0) * M, false);
+		Wk->Fence(FVector(-22, -98, 0) * M, FVector(17, -98, 0) * M, FVector(0, -85, 0) * M, FVector(0, -115, 0) * M);
+		Wk->Fence(FVector(98, -100, 0) * M, FVector(128, -93, 0) * M, FVector(112, -85, 0) * M, FVector(112, -115, 0) * M);
+		Wk->Fence(FVector(-14, 101, 0) * M, FVector(12, 101, 0) * M, FVector(0, 80, 0) * M, FVector(0, 120, 0) * M);
+		Wk->Dig(FVector(-26, 72, 0) * M, FVector(-88, 88, 0) * M, false); // across the park
 		// Two groups of three buses, on the left side of the road
 		Rd->StartConvoy({Spot(-2.5, 345), Spot(-2.5, -72.5), Spot(74, -72.5)}, {EZvARide::Decker, EZvARide::Decker, EZvARide::Decker}, 130 * M);
 		Boats.Reset();
@@ -683,6 +690,40 @@ void AZvAMission::StartSortie()
 		CivTotal = 48;
 		if (G->Weather.Now.Fog > .3f) Say({TEXT("LON_001")}); // random or clear weather may have none
 		Say({TEXT("LON_002"), TEXT("LON_003"), TEXT("LON_004"), TEXT("LON_005")});
+		break;
+	}
+	case EZvAJob::Capitol:
+	case EZvAJob::Midtown:
+	{
+		const bool bHill = Index == (int32)EZvAJob::Capitol;
+		const FVector Pad = AZvAWorld::LiftAt();
+		World->SetGoal(1, Pad, 6 * M);
+		U->bOpen[1] = false;
+		U->TurnGoal = 1;
+		CivTotal = Shut = AtDoor = 0;
+		if (bHill)
+		{
+			World->Fortify(World->Capitol, 3);
+			World->SetGoal(2, FVector(-32, 0, 0) * M, 7 * M);
+			Sites.Add({TEXT("CAPITOL"), World->Buildings[World->Capitol].Centre, 100, World->Capitol, 2, 30 * M});
+			AddSquad(TEXT("HAMMER"), FVector(60, -12, 0) * M, FVector(84, -6, 0) * M, 1, 10);
+			AddSquad(TEXT("ANVIL"), FVector(-36, 6, 0) * M, FVector(-44, 0, 0) * M, 2, 8);
+			Wk->AddNest(FVector(88, 20, 0) * M, 0);
+			Wk->AddNest(FVector(-42, -18, 0) * M, 180);
+			Wk->Line(EZvAWork::Bags, FVector(-48, -14, 0) * M, FVector(-48, 14, 0) * M);
+			Wk->Dig(FVector(-70, -44, 0) * M, FVector(-70, 44, 0) * M, false);
+			Wk->Fence(FVector(98, -34, 0) * M, FVector(98, 34, 0) * M, FVector(85, 0, 0) * M, FVector(115, 0, 0) * M);
+			Say({TEXT("CAP_001"), TEXT("CAP_002"), TEXT("CAP_003"), TEXT("CAP_004")});
+		}
+		else
+		{
+			AddSquad(TEXT("HAMMER"), FVector(-10, 4, 0) * M, FVector(-8, -14, 0) * M, 1, 12);
+			Wk->AddNest(FVector(-50, -24, 0) * M, 200);
+			Wk->AddNest(FVector(12, 24, 0) * M, 60);
+			Wk->Line(EZvAWork::Bags, FVector(-62, -14, 0) * M, FVector(-62, 14, 0) * M);
+			Wk->Fence(FVector(-66, 46, 0) * M, FVector(20, 46, 0) * M, FVector(-20, 30, 0) * M, FVector(-20, 60, 0) * M);
+			Say({TEXT("NYC_001"), TEXT("NYC_002"), TEXT("NYC_003"), TEXT("NYC_004")});
+		}
 		break;
 	}
 	case EZvAJob::School:
@@ -802,6 +843,8 @@ void AZvAMission::TickSortie(float Dt)
 	case EZvAJob::London: TickLondon(Dt); break;
 	case EZvAJob::Moscow: TickMoscow(Dt); break;
 	case EZvAJob::School: TickSchool(Dt); break;
+	case EZvAJob::Capitol: TickCapitol(Dt); break;
+	case EZvAJob::Midtown: TickMidtown(Dt); break;
 	default: TickCrash(Dt); break;
 	}
 	static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("ZvATrace"));
@@ -1226,7 +1269,7 @@ void AZvAMission::TickDelta(float Dt)
 	AZvAUnits* U = G->Units;
 	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
 	constexpr float Dawn = 212;
-	constexpr int32 MaxLost = 18;
+	constexpr int32 MaxLost = 14;
 	if (G->Audio) G->Audio->KeepLoop(G->Audio->Has(TEXT("paddy_night")) ? TEXT("paddy_night") : TEXT("jungle_night"), .10f, 1.f);
 	auto Villagers = [&](int32 N)
 	{
@@ -1727,14 +1770,14 @@ void AZvAMission::TickLondon(float Dt)
 	auto Walkers = [&](int32 N, double X, double Y) { const FVector C = World->FindOpen(FVector(X, Y, 0) * M, 0, 6 * M); for (int32 i = 0; i < N; ++i) if (U->Spawn(EZvAUnit::Civilian, World->FindOpen(C, 0, 5 * M), 11, false, 1)) ++CivTotal; };
 	// They come out of the side streets, close enough to reach the road while people are still on it.
 	const FEvent Events[] = {
-		{2,   [&] { Walkers(8, 7, 106); Wave(Z, 10, 76, 172, 14, 1); Wave(Z, 7, -105, 125, 12, 1); }},
-		{14,  [&] { Wave(Rn, 5, -135, 188, 14, 1); Wave(Z, 8, 110, 190, 14, 1); }},
-		{28,  [&] { Say({TEXT("LON_010")}); Walkers(8, -8, 118); Wave(Z, 12, -72, 215, 18, 1); Wave(Br, 1, 40, 225, 6, 1); }},
-		{42,  [&] { Say({TEXT("LON_012")}); Wave(Z, 12, -120, -168, 16, 1); Wave(Rn, 3, 135, 112, 10, 1); }},
+		{2,   [&] { Walkers(8, 7, 106); Wave(Z, 10, 80, 192, 14, 1); Wave(Z, 7, -92, 168, 12, 1); }},
+		{14,  [&] { Wave(Rn, 5, -140, 172, 14, 1); Wave(Z, 8, 130, 210, 14, 1); }},
+		{28,  [&] { Say({TEXT("LON_010")}); Walkers(8, -8, 118); Wave(Z, 12, -72, 186, 18, 1); Wave(Br, 1, 45, 228, 6, 1); }},
+		{42,  [&] { Say({TEXT("LON_012")}); Wave(Z, 12, -110, -232, 16, 1); Wave(Rn, 3, 140, 142, 10, 1); }},
 		{54,  [&] { Say({TEXT("LON_011")}); Rd->StartConvoy({FVector2D(-2.5, 345) * M, FVector2D(-2.5, -72.5) * M, FVector2D(74, -72.5) * M}, {EZvARide::Decker, EZvARide::Decker, EZvARide::Decker}, 48 * M, true); }},
-		{60,  [&] { Wave(Z, 14, 84, 190, 16, 1); Wave(Rn, 5, 55, 264, 14, 1); }},
-		{80,  [&] { Walkers(8, 9, 112); Wave(Z, 14, -84, 188, 16, 1); Wave(Rn, 5, 120, 188, 12, 1); }},
-		{96,  [&] { Wave(Z, 12, 130, -168, 16, 1); Wave(Br, 2, -35, 190, 8, 1); Wave(Z, 12, 60, 112, 14, 1); }},
+		{60,  [&] { Wave(Z, 14, 100, 240, 16, 1); Wave(Rn, 5, 8, 280, 14, 1); }},
+		{80,  [&] { Walkers(8, 9, 112); Wave(Z, 14, -96, 176, 16, 1); Wave(Rn, 5, 100, 134, 12, 1); }},
+		{96,  [&] { Wave(Z, 12, 196, -92, 16, 1); Wave(Br, 2, -30, 184, 8, 1); Wave(Z, 12, 62, 132, 14, 1); }},
 		{108, [&] { Say({TEXT("LON_013")}); Wave(Z, 40, 0, 255, 34, 1); Wave(Br, 2, 0, 230, 10, 1); }},
 	};
 	Run(Events);
@@ -1811,12 +1854,12 @@ void AZvAMission::TickLondon(float Dt)
 		G->Sound(TEXT("collapse"), 1.f);
 		if (bSoon && South + BusSouth > 0) Say({TEXT("LON_032")}); else Say({TEXT("LON_023"), TEXT("LON_024")});
 		// What is already on the north side makes for the noise.
-		Wave(Z, 16, -95, -168, 18, 1);
-		Wave(Rn, 7, 25, -215, 14, 1);
+		Wave(Z, 16, -105, -230, 18, 1);
+		Wave(Rn, 7, 20, -242, 14, 1);
 	}
 	if (RoadStep == ESpan::Cut)
 	{
-		if (Told == 0 && In > 14) { Told = 1; Wave(Z, 14, 130, -168, 18, 1); Wave(Br, 1, 60, -200, 8, 1); Wave(Rn, 4, -60, -168, 12, 1); }
+		if (Told == 0 && In > 14) { Told = 1; Wave(Z, 14, 196, -92, 18, 1); Wave(Br, 1, -36, -235, 8, 1); Wave(Rn, 4, -48, -252, 12, 1); }
 		if (Told == 1 && In > 40 && North == 0) { Told = 2; Say({TEXT("LON_040")}); Boats[1]->Leave(); }
 	}
 	// The first boat goes as soon as it is full.
@@ -1879,6 +1922,137 @@ void AZvAMission::TickStreet()
 		if (!E.bHot || T->Power[E.Line] <= 0) continue;
 		Markers.Add({E.P + FVector(0, 0, 200), FString::Printf(TEXT("LIVE WIRE %d s"), FMath::CeilToInt32(T->Power[E.Line])), Amber});
 		if (Index == (int32)EZvAJob::School) for (const AZvARides::FRide& R : Rd->Rides) if (FVector::Dist2D(R.P, E.P) < 25 * M) { Call(TEXT("PWR_004"), 60, 5); break; }
+	}
+}
+
+void AZvAMission::CallLift(const TCHAR* Line)
+{
+	const FVector Pad = AZvAWorld::LiftAt();
+	++Lift;
+	AtDoor = AZvAGameMode::Get(this)->Units->CiviliansSaved;
+	Helo = AZvAGameMode::Get(this)->Rides->SendHelo(Pad, Pad + (Index == (int32)EZvAJob::Capitol ? FVector(430, 300, 90) : FVector(-420, 60, 150)) * M, 60);
+	Say({Line});
+}
+
+int32 AZvAMission::TickLift(int32 Most, const TCHAR* Down, const TCHAR* Off)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvARides::FRide* H = Helo ? G->Rides->Find(Helo) : nullptr;
+	const bool bDown = H && H->Fly == AZvARides::EFly::Landed;
+	const int32 Waiting = U->CountType(EZvAUnit::Civilian), On = U->CiviliansSaved - AtDoor;
+	int32 Close = 0;
+	for (const AZvAUnits::FUnit& X : U->Units) Close += X.Type == EZvAUnit::Civilian && FVector::Dist2D(X.P, AZvAWorld::LiftAt()) < 45 * M;
+	U->bOpen[1] = bDown && On < Most;
+	if (bDown && Called < Lift) { Called = Lift; Say({Down}); }
+	if (bDown && (On >= Most || (Close == 0 && H->T > 8))) H->bGo = true;
+	if (H && H->Fly == AZvARides::EFly::Outbound && Told < Lift) { Told = Lift; Say({Off}); }
+	if (Helo && !H && G->Rides->Lost > 0) Fail(TEXT("A rescue helicopter was destroyed"));
+	if (!H || H->Fly != AZvARides::EFly::Outbound) Markers.Add({AZvAWorld::LiftAt() + FVector(0, 0, G->WorldGen->HeightAt(AZvAWorld::LiftAt().X, AZvAWorld::LiftAt().Y) + 150), bDown ? TEXT("BOARDING") : TEXT("LANDING ZONE"), bDown ? Green : Amber});
+	return Waiting;
+}
+
+/** Washington: three groups from the buildings round the Capitol, with the worst of the dead coming up the west lawn. */
+void AZvAMission::TickCapitol(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvAWorld* World = G->WorldGen;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	constexpr int32 MaxLost = 18;
+	auto Walkers = [&](const TCHAR* Line, int32 N, double X, double Y) { Say({Line}); const FVector C = World->FindOpen(FVector(X, Y, 0) * M, 0, 6 * M); for (int32 i = 0; i < N; ++i) if (U->Spawn(EZvAUnit::Civilian, World->FindOpen(C, 0, 9 * M), 11, false, 1)) ++CivTotal; };
+	const FEvent Events[] = {
+		{4,   [&] { Wave(Z, 14, -170, -20, 18, 2); }},
+		{12,  [&] { Walkers(TEXT("CAP_010"), 12, 158, -46); Wave(Z, 7, 146, -130, 12, 1); }},
+		{30,  [&] { Wave(Z, 12, -120, 120, 16, 2); Wave(Rn, 5, 146, 110, 10, 1); }},
+		{48,  [&] { Wave(Br, 1, -165, 10, 8, 2); Wave(Z, 10, 70, -165, 14, 1); }},
+		{58,  [&] { CallLift(TEXT("CAP_020")); }},
+		{70,  [&] { Walkers(TEXT("CAP_011"), 12, 156, 70); Wave(Z, 9, 200, 2, 12, 1); }},
+		{84,  [&] { Wave(Z, 18, -170, 0, 24, 2); Wave(Rn, 5, 148, 130, 10, 1); }},
+		{104, [&] { Wave(Br, 2, -160, -30, 10, 2); Wave(Z, 12, -70, 168, 14, 1); }},
+		{118, [&] { CallLift(TEXT("CAP_021")); }},
+		{128, [&] { Walkers(TEXT("CAP_012"), 14, 75, 134); Wave(Z, 10, -90, 160, 14, 1); Wave(Rn, 6, -100, -130, 12, 2); }},
+		{146, [&] { Say({TEXT("CAP_013")}); Wave(Z, 34, -175, 0, 34, 2); Wave(Br, 2, -185, 0, 12, 2); }},
+		{166, [&] { Wave(Z, 16, 146, -120, 14, 1); Wave(Rn, 8, 148, 128, 12, 1); }},
+		{176, [&] { CallLift(TEXT("CAP_022")); }},
+	};
+	Run(Events);
+	const int32 Left = TickLift(16, TEXT("CAP_023"), TEXT("CAP_024"));
+	const AZvARides::FRide* H = Helo ? G->Rides->Find(Helo) : nullptr;
+	if (bDone && !H && Left > 0 && Lift < 5) CallLift(TEXT("CAP_022")); // nobody is left on the plaza
+	FSite& Dome = Sites[0];
+	if (Dome.Hp < 60) Bark(TEXT("CAP_030"), 40);
+	const int32 Dead = Casualties();
+	Progress = FString::Printf(TEXT("FLOWN OUT %d/38   ON THE GROUND %d   LOST %d/%d   CAPITOL %.0f%%"), U->CiviliansSaved, Left, Dead, MaxLost, Dome.Hp);
+	Markers.Add({Dome.P + FVector(0, 0, 26 * M), FString::Printf(TEXT("CAPITOL %.0f%%"), Dome.Hp), Dome.Hp < 50 ? Red : Green});
+	Results = {{TEXT("People flown out"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("The Capitol"), FString::Printf(TEXT("%.0f%%"), Dome.Hp)}, {TEXT("Our people lost"), FString::FromInt(Dead)}};
+	if (Dome.Hp <= 0) Fail(TEXT("The Capitol fell"));
+	if (Dead >= MaxLost) Fail(TEXT("Too many people were lost"));
+	if (FailReason.IsEmpty() && bDone && !H && Left == 0)
+	{
+		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), Dome.Hp);
+		Go(EZvAPhase::Debrief);
+		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("CAP_090") : TEXT("CAP_091"), TEXT("CAP_092")});
+	}
+}
+
+/** New York: a walk along 42nd Street, and four avenues that a fallen tower will close. */
+void AZvAMission::TickMidtown(float Dt)
+{
+	AZvAGameMode* G = AZvAGameMode::Get(this);
+	AZvAUnits* U = G->Units;
+	AZvAWorld* World = G->WorldGen;
+	const EZvAUnit Z = EZvAUnit::Zombie, Rn = EZvAUnit::Runner, Br = EZvAUnit::Brute;
+	constexpr int32 MaxLost = 18;
+	static const TCHAR* const Names[] = {TEXT("FIFTH AVE NORTH"), TEXT("FIFTH AVE SOUTH"), TEXT("SIXTH AVE NORTH"), TEXT("SIXTH AVE SOUTH")};
+	auto Walkers = [&](const TCHAR* Line, int32 N, double X, double Y) { Say({Line}); const FVector C = World->FindOpen(FVector(X, Y, 0) * M, 0, 6 * M); for (int32 i = 0; i < N; ++i) if (U->Spawn(EZvAUnit::Civilian, World->FindOpen(C, 0, 5 * M), 11, false, 1)) ++CivTotal; };
+	// What comes down an avenue that has been shut is held up behind the rubble.
+	auto Down = [&](int32 K, EZvAUnit T, int32 N) { static const double From[4][2] = {{97, -176}, {97, 168}, {-76, -176}, {-76, 168}}; Wave(T, World->Avenues[K].bShut ? FMath::CeilToInt32(N * .35f) : N, From[K][0], From[K][1], 14, 1); };
+	const FEvent Events[] = {
+		{6,   [&] { Walkers(TEXT("NYC_010"), 10, 176, -50); Down(2, Z, 12); }},
+		{20,  [&] { Down(3, Z, 12); }},
+		{36,  [&] { Down(0, Z, 12); Down(1, Rn, 4); }},
+		{56,  [&] { Walkers(TEXT("NYC_011"), 12, 205, -50); Down(1, Z, 12); }},
+		{72,  [&] { CallLift(TEXT("NYC_020")); Down(2, Br, 1); Down(3, Z, 12); }},
+		{92,  [&] { Down(0, Z, 16); Wave(Z, 7, 180, 100, 12, 1); }},
+		{112, [&] { Walkers(TEXT("NYC_012"), 14, 205, -50); Down(1, Z, 14); Down(2, Rn, 7); }},
+		{130, [&] { CallLift(TEXT("NYC_021")); Down(0, Br, 2); Down(3, Z, 16); }},
+		{152, [&] { Say({TEXT("NYC_013")}); Down(0, Z, 24); Down(1, Z, 20); Down(2, Z, 24); Down(3, Rn, 8); }},
+		{176, [&] { Down(1, Br, 2); Down(2, Z, 16); Wave(Rn, 5, -190, -50, 12, 1); }},
+		{194, [&] { CallLift(TEXT("NYC_022")); }},
+	};
+	Run(Events);
+	for (int32 k = 0; k < World->Avenues.Num(); ++k)
+	{
+		AZvAWorld::FBlockade& V = World->Avenues[k];
+		if (V.bShut) continue;
+		for (int32 b : V.Towers)
+		{
+			const AZvAWorld::FBuilding& B = World->Buildings[b];
+			if (B.Integrity() < .55f)
+			{
+				World->ShutAvenue(k);
+				++Shut;
+				G->Fx->Dust(V.At + FVector(0, 0, 200), 9, FLinearColor(.3f, .28f, .25f));
+				Say({Shut == 1 ? TEXT("NYC_030") : TEXT("NYC_031")});
+				UE_LOG(LogZvA, Display, TEXT("ZVA_AVENUE %d shut at %.0f s"), k, LiveTime);
+				break;
+			}
+			Markers.Add({B.Centre + FVector(0, 0, 24 * M), FString::Printf(TEXT("%s: %.0f%%"), Names[k], FMath::Max(0.f, (B.Integrity() - .55f) / .45f) * 100), Amber});
+		}
+	}
+	const int32 Left = TickLift(16, TEXT("NYC_023"), TEXT("NYC_024"));
+	const AZvARides::FRide* H = Helo ? G->Rides->Find(Helo) : nullptr;
+	if (bDone && !H && Left > 0 && Lift < 5) CallLift(TEXT("NYC_022"));
+	const int32 Dead = Casualties();
+	Progress = FString::Printf(TEXT("FLOWN OUT %d/36   ON THE GROUND %d   LOST %d/%d   AVENUES SHUT %d/4"), U->CiviliansSaved, Left, Dead, MaxLost, Shut);
+	Results = {{TEXT("People flown out"), FString::Printf(TEXT("%d of %d"), U->CiviliansSaved, CivTotal)}, {TEXT("Avenues shut"), FString::Printf(TEXT("%d of 4"), Shut)}, {TEXT("Our people lost"), FString::FromInt(Dead)}};
+	if (Dead >= MaxLost) Fail(TEXT("Too many people were lost"));
+	if (FailReason.IsEmpty() && bDone && !H && Left == 0)
+	{
+		Finish((float)U->CiviliansSaved / FMath::Max(CivTotal, 1), 100);
+		Go(EZvAPhase::Debrief);
+		Say({U->CiviliansSaved >= CivTotal * .8f ? TEXT("NYC_090") : TEXT("NYC_091"), TEXT("NYC_092")});
 	}
 }
 

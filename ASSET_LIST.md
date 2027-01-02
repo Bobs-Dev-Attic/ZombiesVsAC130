@@ -4,21 +4,20 @@ Everything has a stand-in, so the game runs with none, some or all of these. Do 
 
 | # | What | File | Rows | Status |
 |---|---|---|---|---|
-| 1 | **Radio and crew voices** | [missing-voice-lines.csv](Recordings/missing-voice-lines.csv) | 184 | to record. Rows 1-110 are radio, rows 111-184 are crew voices |
-| 2 | **Sounds** | [missing-sounds.csv](Recordings/missing-sounds.csv) | 36 | to make |
+| 1 | **Radio and crew voices** | [voice-lines.csv](Content/Data/voice-lines.csv) | 223 | to record. Rows 1-141 are radio, rows 142-223 are crew voices |
+| 2 | **Sounds** | [sounds.csv](Content/Data/sounds.csv) | 42 | to make |
 | 3 | Characters | training-models.csv, Kind = character | 5 | zombies, civilians and soldiers done |
 | 4 | Aircraft | training-models.csv, Kind = aircraft | 1 | to make |
 | 5 | Props | training-models.csv, Kind = prop | 3 | eight in the game. Car, pickup and army truck to remake |
 
 ## The two sheets
 
-- `Content/Data/voice-lines.csv` is everything that is said, recorded or not. The game reads its text from here.
-- `Content/Data/sounds.csv` is every sound effect.
-- `Recordings/` holds the same two sheets with only the rows that have no recording yet. Use these in ComfyUI.
+- `Content/Data/voice-lines.csv` and `Content/Data/sounds.csv` hold only what still needs recording. Use these in ComfyUI.
+- `Content/Data/all-voice-lines.csv` and `Content/Data/all-sounds.csv` are the full lists. The game reads its subtitles from the first one, so do not remove rows from it.
 
-After copying recordings in, run `python Tools/recordings.py`. It rewrites both files in `Recordings/`, so finished rows drop off. Do not edit those two by hand.
+After copying recordings in, run `python Tools/recordings.py`. It rewrites the two short sheets, so finished rows drop off. Do not edit those two by hand: new rows go in the full lists.
 
-Record from `Recordings/`, not from `Design/Missions`. Those were a proposal with different mission details and wording, and the game does not read them. 45 of the lines recorded from them fit the game and are in `Content/Voice/extra`; the rest describe things that do not happen here, such as dropping the bridge or a water tower.
+Record from these sheets, not from `Design/Missions`. Those were a proposal with different mission details and wording, and the game does not read them. 45 of the lines recorded from them fit the game and are in `Content/Voice/extra`; the rest describe things that do not happen here, such as dropping the bridge or a water tower.
 
 Play each take before copying it in. Some of the last packs began with a few made-up words before the line, and those takes were left out.
 
@@ -26,7 +25,7 @@ Play each take before copying it in. Some of the last packs began with a few mad
 
 In each workflow, change three things:
 
-1. CSV Column Reader: pick the file from `Recordings/`.
+1. CSV Column Reader: pick `voice-lines.csv` or `sounds.csv` from `Content/Data`.
 2. ROWS loop, `max_iteration`: the number of rows. Speech needs two runs, because radio and crew voices use different workflows: War Game Radio Traffic for the rows whose Sound column says "radio filter", then War Game Voices for the rows that say "a quiet room".
 3. The output folder text, now `audio/m1_abrams/...`: use `audio/ac130/radio/`, `audio/ac130/voices/` or `audio/ac130/sfx/`, so these do not mix with your other game.
 

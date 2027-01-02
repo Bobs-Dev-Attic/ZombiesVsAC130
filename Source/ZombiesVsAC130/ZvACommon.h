@@ -78,7 +78,7 @@ bool ZvASoftBodies();
 
 /** Bag of flat-shaded triangles that becomes a static mesh. Winding is fixed up automatically. */
 /** Landscapes. A mission names the one it is flown over. */
-enum class EZvAPlace : uint8 { Town, Valley, Pass, Delta, Island, AnLoc, Panama, London, Moscow, Suburb, Count };
+enum class EZvAPlace : uint8 { Town, Valley, Pass, Delta, Island, AnLoc, Panama, London, Moscow, Suburb, Capitol, Midtown, Count };
 /** Missions set in a real year are flown in that year's gunship. Pick: the player's choice from the hangar. See Design/ERAS.md. */
 enum class EZvAPlane : uint8 { Pick, AC47, AC130A, AC130E, AC130H };
 struct FZvAPlaneSpec { const TCHAR *Name, *Guns; const TCHAR* Sensors[3]; };

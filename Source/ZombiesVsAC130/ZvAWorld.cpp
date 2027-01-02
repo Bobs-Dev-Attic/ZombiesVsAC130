@@ -170,7 +170,7 @@ void AZvAWorld::Generate()
 	RubbleSolid->SetCanEverAffectNavigation(false);
 	BaseIsm = FZvAInstances::MakeComponent(this, ZvACube(), Inst, false, true);
 	BuildLights();
-	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else if (ZvAPlace() == EZvAPlace::Moscow) BuildMoscow(); else if (ZvAPlace() == EZvAPlace::Suburb) BuildSuburb(); else BuildTown();
+	if (ZvAPlace() == EZvAPlace::Valley) BuildValley(); else if (ZvAPlace() == EZvAPlace::Pass) BuildPass(); else if (ZvAPlace() == EZvAPlace::Delta) BuildDelta(); else if (ZvAPlace() == EZvAPlace::Island) BuildIsland(); else if (ZvAPlace() == EZvAPlace::AnLoc) BuildAnLoc(); else if (ZvAPlace() == EZvAPlace::Panama) BuildPanama(); else if (ZvAPlace() == EZvAPlace::London) BuildLondon(); else if (ZvAPlace() == EZvAPlace::Moscow) BuildMoscow(); else if (ZvAPlace() == EZvAPlace::Suburb) BuildSuburb(); else if (ZvAPlace() == EZvAPlace::Capitol) BuildCapitol(); else if (ZvAPlace() == EZvAPlace::Midtown) BuildMidtown(); else BuildTown();
 	Furnish();
 	for (int32 i = 0; i < (int32)EZvAMat::Count; ++i)
 	{
@@ -404,13 +404,13 @@ int32 AZvAWorld::AddBuilding(const FVector2D& At, double Yaw, FIntVector Dim, co
 	return AddShape(At, Yaw, Dim, Col, Skin, [&](int32 x, int32 y, int32 z) { return z < Heights[x * Dim.Y + y]; });
 }
 
-int32 AZvAWorld::AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> In, float Glassy, double Floor)
+int32 AZvAWorld::AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> In, float Glassy, double Floor, double Big)
 {
 	auto Has = [&](int32 x, int32 y, int32 z) { return x >= 0 && y >= 0 && x < Dim.X && y < Dim.Y && z < Dim.Z && In(x, y, z); };
 	const int32 Id = Buildings.AddDefaulted();
 	FBuilding& B = Buildings[Id];
 	B.Rot = FRotator(0, Yaw, 0).Quaternion();
-	const FVector S(4 * M, 4 * M, 3.4 * M);
+	const FVector S = FVector(4 * M, 4 * M, 3.4 * M) * Big;
 	// Stand on the highest corner, on a footing that reaches down to the lowest.
 	double Lo = 1e9, Hi = -1e9;
 	for (double x = -.5; x <= .51; x += .25)
@@ -441,13 +441,13 @@ int32 AZvAWorld::AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const
 					K.Faces |= 1 << f;
 					if (Rng.FRand() < 1 - Glassy) continue;
 					K.Windowed |= 1 << f;
-					const FVector Sz = FaceDir[f].X != 0 ? FVector(14, 170, 130) : FVector(170, 14, 130);
-					K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot, K.P + B.Rot.RotateVector(FaceDir[f] * 2 * M + FVector(0, 0, 20)), Sz / 100.0), Glass, .2f));
+					const FVector Sz = FaceDir[f].X != 0 ? FVector(14, 170 * Big * Big, 130 * Big) : FVector(170 * Big * Big, 14, 130 * Big);
+					K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot, K.P + B.Rot.RotateVector(FaceDir[f] * 2 * M * Big + FVector(0, 0, 20)), Sz / 100.0), Glass, .2f));
 				}
 				if (!Has(x, y, z + 1))
 				{
 					K.bRoof = true;
-					K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot, K.P + FVector(0, 0, S.Z / 2 + 8), FVector(4.14, 4.14, .24)), Roof * Rng.FRandRange(.9f, 1.1f), .16f, bSnow ? 0 : 4));
+					K.Trim.Add(AddInst(TrimIsm, FTransform(B.Rot, K.P + FVector(0, 0, S.Z / 2 + 8), FVector(4.14 * Big, 4.14 * Big, .24)), Roof * Rng.FRandRange(.9f, 1.1f), .16f, bSnow ? 0 : 4));
 				}
 			}
 	Finish(B);

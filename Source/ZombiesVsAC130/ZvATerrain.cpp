@@ -1,4 +1,5 @@
 #include "ZvATerrain.h"
+#include "ZvACities.h"
 #include "ZvAAudio.h"
 #include "ZvAFx.h"
 #include "ZvAGameMode.h"
@@ -32,7 +33,10 @@ static bool InMoscow() { return ZvAPlace() == EZvAPlace::Moscow; }
 static bool Flat() { return InLondon() || InMoscow(); } // a city with its river running across
 /** A small town in the corn country: level ground, no water. */
 static bool InSuburb() { return ZvAPlace() == EZvAPlace::Suburb; }
-static bool Plain() { return Jungle() || Flat() || InSuburb(); }
+static bool InCapitol() { return ZvAPlace() == EZvAPlace::Capitol; }
+static bool InMidtown() { return ZvAPlace() == EZvAPlace::Midtown; }
+static bool Dry() { return InSuburb() || InCapitol() || InMidtown(); } // no river
+static bool Plain() { return Jungle() || Flat() || Dry(); }
 static constexpr double Spring = 70 * M; // the stream in the pass starts here and runs south
 static double Broad() { return InValley() ? 3.5 : InPass() ? .55 : InDelta() ? 1.3 : InPanama() ? 1.9 : InLondon() ? 3.2 : InMoscow() ? 2.7 : 1; }
 
@@ -125,12 +129,18 @@ double AZvATerrain::Raw(double X, double Y) const
 		const double Out = FMath::Max(FMath::Abs(X) - 20 * M, FMath::Abs(Y)), R = FMath::Sqrt(X * X + Y * Y);
 		return Smooth(185 * M, 330 * M, Out) * (Noise(X, Y, 190) * 9 + Noise(X, Y, 64) * 2.5) * M + Smooth(700 * M, 1500 * M, R) * (Noise(X, Y, 420) + .5) * 60 * M;
 	}
+	if (InCapitol())
+	{
+		// The Capitol stands on a low hill. The Reflecting Pool lies below it to the west.
+		const double Far = FMath::Sqrt(X * X + Y * Y), L = 1.5 * M + 7 * M * (1 - Smooth(62 * M, 175 * M, FMath::Sqrt(FMath::Square(FMath::Max(0., X > 0 ? X - 90 * M : -X)) + Y * Y * .6))) + Noise(X, Y, 130) * .5 * M;
+		return FMath::Lerp(L, -3.4 * M, Smooth(0, 4 * M, FZvACity::Now().Dock(X, Y))) + Smooth(330 * M, 900 * M, Far) * (Noise(X, Y, 260) + .5) * 14 * M;
+	}
+	if (InMidtown()) return 1.5 * M + Noise(X, Y, 200) * .5 * M + Smooth(420 * M, 900 * M, FMath::Sqrt(X * X + Y * Y)) * (Noise(X, Y, 260) + .5) * 10 * M;
 	if (InLondon())
 	{
-		// Flat city ground, and a hollow round the Tower of London that the river has filled.
-		const double Hollow = FMath::Max(FMath::Abs(X + 96 * M) - 50 * M, FMath::Abs(Y + 100 * M) - 42 * M);
+		// Flat city ground, with St Katharine Docks cut into it.
 		const double L = 1.3 * M + Noise(X, Y, 140) * .8 * M + Smooth(260 * M, 700 * M, FMath::Sqrt(X * X + Y * Y)) * (Noise(X, Y, 260) + .5) * 14 * M;
-		return FMath::Lerp(-1.65 * M, L, Smooth(0, 13 * M, Hollow));
+		return FMath::Lerp(L, -5 * M, Smooth(0, 5 * M, FZvACity::Now().Dock(X, Y)));
 	}
 	if (InMoscow())
 	{
@@ -187,7 +197,7 @@ double AZvATerrain::StreamX(double Y) const
 	return -160 * M + 11 * M * FMath::Sin(Y / (46 * M)) + Smooth(230 * M, 420 * M, FMath::Abs(Y)) * 46 * M * FMath::Sin(Y / (95 * M));
 }
 
-double AZvATerrain::StreamDistance(double X, double Y) const { return InIsland() || InAnLoc() || InSuburb() || (InPass() && Y < Spring) ? 1e9 : InMoscow() ? FMath::Abs(Y - 20 * M - 6 * M * FMath::Sin(X / (190 * M))) : InLondon() ? FMath::Abs(Y - 7 * M * FMath::Sin(X / (170 * M))) : FMath::Abs(X - StreamX(Y)); }
+double AZvATerrain::StreamDistance(double X, double Y) const { return InIsland() || InAnLoc() || Dry() || (InPass() && Y < Spring) ? 1e9 : InMoscow() ? FMath::Abs(Y - 20 * M - 6 * M * FMath::Sin(X / (190 * M))) : InLondon() ? FMath::Abs(Y - 7 * M * FMath::Sin(X / (170 * M))) : FMath::Abs(X - StreamX(Y)); }
 
 double AZvATerrain::StreamLevel(double Y) const
 {
@@ -283,7 +293,7 @@ void AZvATerrain::Generate()
 		if (InDelta()) { StreamLvl[j] = -.9 * M; continue; }
 		if (InPanama()) { StreamLvl[j] = -3.2 * M; continue; }
 		if (Flat()) { StreamLvl[j] = -1 * M; continue; }
-		if (InIsland() || InAnLoc() || InSuburb()) { StreamLvl[j] = 0; continue; }
+		if (InIsland() || InAnLoc() || Dry()) { StreamLvl[j] = 0; continue; }
 		StreamLvl[j] = Lvl = FMath::Min(Lvl, FMath::FloorToDouble((Raw(StreamX(Y), Y) - 2.0 * M) / (1.2 * M)) * 1.2 * M);
 	}
 	Base.SetNum((N + 1) * (N + 1));
@@ -303,7 +313,7 @@ void AZvATerrain::Generate()
 			const bool bRiver = L > NoWater;
 			if (InDelta() && !bRiver) L = Delta(X, Y).Water;
 			if (InIsland() && Inland(X, Y) < 30 * M) L = 0;
-			if (InLondon() && !bRiver && Raw(X, Y) < -1 * M) L = -1 * M; // flooded streets
+			if ((InLondon() || InCapitol()) && !bRiver && Raw(X, Y) < -1 * M) L = -1 * M; // the docks
 			WaterLvl[j * N + i] = L;
 			const double Slope = FVector2D(CoarseAt(X + Cell, Y) - CoarseAt(X - Cell, Y), CoarseAt(X, Y + Cell) - CoarseAt(X, Y - Cell)).Size() / (2 * Cell);
 			EZvASurf S = Noise(X, Y, 60) + Noise(X, Y, 19) * .4 > .02 ? EZvASurf::Grass : EZvASurf::Dirt;
@@ -311,6 +321,8 @@ void AZvATerrain::Generate()
 			else if (InDelta()) S = L > NoWater || CampEdge(X, Y) < 9 * M || (X < 0 && X > -236 * M && FMath::Abs(Y) < 5 * M) || Noise(X, Y, 34) > .3 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InAnLoc()) S = FMath::Abs(X) < 130 * M && FMath::Abs(Y + 15 * M) < 142 * M ? (Noise(X, Y, 30) > .22 ? EZvASurf::Grass : EZvASurf::Dirt) : Noise(X, Y, 46) > .2 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InMoscow()) S = EZvASurf::Snow;
+			else if (InCapitol()) S = Noise(X, Y, 50) + Noise(X, Y, 15) * .4 > .42 ? EZvASurf::Dirt : EZvASurf::Grass;
+			else if (InMidtown()) S = X > -66 * M && X < 20 * M && FMath::Abs(Y) < 38 * M ? EZvASurf::Grass : EZvASurf::Dirt;
 			else if (InSuburb()) S = Noise(X, Y, 44) + Noise(X, Y, 13) * .5 > .24 ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InLondon()) S = L > NoWater || Noise(X, Y, 38) > (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) < 290 * M ? -.38 : .1) ? EZvASurf::Dirt : EZvASurf::Grass;
 			else if (InPanama()) S = Noise(X, Y, 46) > .24 ? EZvASurf::Dirt : EZvASurf::Grass;
@@ -364,7 +376,7 @@ FLinearColor AZvATerrain::SurfColor(EZvASurf S, int32 X, int32 Y) const
 	case EZvASurf::Sand: return FLinearColor(.40f, .33f, .22f) * J;
 	case EZvASurf::Rock: return FLinearColor(.215f, .20f, .185f) * J;
 	case EZvASurf::Snow: return FLinearColor(.62f, .66f, .72f) * (.95f + .05f * J);
-	default: return (InLondon() ? FLinearColor(.165f, .150f, .130f) : InAnLoc() ? FLinearColor(.270f, .105f, .055f) : InDelta() ? FLinearColor(.155f, .105f, .062f) : InIsland() ? FLinearColor(.255f, .165f, .105f) : InPass() ? FLinearColor(.205f, .108f, .062f) : FLinearColor(.24f, .185f, .125f)) * J;
+	default: return (InMidtown() ? FLinearColor(.175f, .172f, .165f) : InLondon() ? FLinearColor(.165f, .150f, .130f) : InAnLoc() ? FLinearColor(.270f, .105f, .055f) : InDelta() ? FLinearColor(.155f, .105f, .062f) : InIsland() ? FLinearColor(.255f, .165f, .105f) : InPass() ? FLinearColor(.205f, .108f, .062f) : FLinearColor(.24f, .185f, .125f)) * J;
 	}
 }
 
@@ -475,7 +487,7 @@ void AZvATerrain::BuildWater()
 			if (!Wet(i, j)) continue;
 			const double L = Lv(i, j), X = -Half + i * Cell, Y = -Half + j * Cell;
 			const float Deep = FMath::Clamp((float)((L - CoarseAt(X + Cell / 2, Y + Cell / 2)) / (4 * M)), 0.f, 1.f);
-			const FLinearColor Col = FMath::Lerp(InMoscow() ? FLinearColor(.012f, .022f, .030f) : InDelta() ? FLinearColor(.075f, .115f, .085f) : InIsland() ? FLinearColor(.07f, .30f, .30f) : InLondon() ? FLinearColor(.095f, .125f, .105f) : FLinearColor(.12f, .25f, .24f), InLondon() ? FLinearColor(.040f, .055f, .048f) : FLinearColor(.025f, .085f, .12f), Deep) * Rng.FRandRange(.92f, 1.1f);
+			const FLinearColor Col = FMath::Lerp(InMoscow() ? FLinearColor(.012f, .022f, .030f) : InDelta() ? FLinearColor(.075f, .115f, .085f) : InIsland() ? FLinearColor(.07f, .30f, .30f) : InLondon() || InCapitol() ? FLinearColor(.095f, .125f, .105f) : FLinearColor(.12f, .25f, .24f), InLondon() ? FLinearColor(.040f, .055f, .048f) : FLinearColor(.025f, .085f, .12f), Deep) * Rng.FRandRange(.92f, 1.1f);
 			FLinearColor C0 = Col, C1 = Col * 1.05f;
 			C0.A = C1.A = !Flat() && StreamDistance(X + Cell / 2, Y + Cell / 2) < 15 * M * Broad() ? 1 : 0; // rivers flow, lakes do not
 			const FVector A(X, Y, L), B(X + Cell, Y, L), C(X + Cell, Y + Cell, L), D(X, Y + Cell, L), In(X, Y, L - 1e5);

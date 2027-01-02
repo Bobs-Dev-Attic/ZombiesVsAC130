@@ -1,16 +1,17 @@
-"""Lists every recording the game could use and does not have yet.
+"""Keeps the two recording sheets down to what is still needed.
 
-Reads   Content/Data/voice-lines.csv   everything that is said, radio first and then the crew
-        Content/Data/sounds.csv        every sound effect
-Writes  Recordings/missing-voice-lines.csv and Recordings/missing-sounds.csv, with the same columns,
-so each can go straight into its ComfyUI workflow. Run it after adding lines or copying recordings in:
+Reads   Content/Data/all-voice-lines.csv   everything that is said, radio first and then the crew. The game reads this one
+        Content/Data/all-sounds.csv        every sound effect
+Writes  Content/Data/voice-lines.csv and Content/Data/sounds.csv: only the rows with no recording yet, with the
+same columns, so each can go straight into its ComfyUI workflow. Add new rows to the two "all" files, then run this.
+Run it again after copying recordings in:
 
     python Tools/recordings.py
 """
 import csv, io, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA, OUT = os.path.join(ROOT, 'Content', 'Data'), os.path.join(ROOT, 'Recordings')
+DATA = os.path.join(ROOT, 'Content', 'Data')
 MIXED_IN = {'war_radio_static', 'war_radio_key_on', 'war_radio_key_off'}  # used inside the radio workflow, never by the game
 
 
@@ -34,19 +35,19 @@ def missing(sheet, folder, out):
         sys.exit(f'{sheet}: the same Id appears twice')
     have = takes(folder)
     left = [r for r in rows if r['Id'].lower() not in have and r['Id'] not in MIXED_IN]
+    left.sort(key=lambda r: 'radio' not in r.get('Sound', 'radio'))  # radio and crew voices use different workflows
     text = io.StringIO()
     w = csv.DictWriter(text, cols, lineterminator='\r\n')
     w.writeheader()
     w.writerows(left)
-    os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, out), 'w', encoding='utf-8', newline='') as f:
+    with open(os.path.join(DATA, out), 'w', encoding='utf-8', newline='') as f:
         f.write(text.getvalue())
     return rows, left
 
 
 if __name__ == '__main__':
-    rows, left = missing('voice-lines.csv', 'Voice', 'missing-voice-lines.csv')
+    rows, left = missing('all-voice-lines.csv', 'Voice', 'voice-lines.csv')
     radio = sum('radio' in r['Sound'] for r in left)
     print(f'voice lines: {len(left)} of {len(rows)} missing. Rows 1-{radio} are radio, rows {radio + 1}-{len(left)} are crew voices')
-    rows, left = missing('sounds.csv', 'SFX', 'missing-sounds.csv')
+    rows, left = missing('all-sounds.csv', 'SFX', 'sounds.csv')
     print(f'sounds: {len(left)} of {len(rows)} missing: ' + ', '.join(r['Id'] for r in left))

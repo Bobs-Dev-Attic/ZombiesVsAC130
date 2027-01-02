@@ -138,6 +138,8 @@ public:
 	struct FThing { EZvAProp Kind; FVector2D P; double Yaw; };
 	TArray<FThing> Things;
 	void Furnish();
+	/** Streets and buildings from a real map. */
+	void BuildCity(const TArray<FLinearColor>& Walls, const TArray<FLinearColor>& Offices, const FLinearColor& Stone, const FLinearColor& Tile, float Ruin);
 	TArray<FVector2D> Piles; // burning rubbish
 	TArray<FVector2D> Embers; // houses that have nearly burnt out
 	static constexpr double StopsAt[4][2] = {{-130, 0}, {0, -64}, {64, 32}, {130, 64}}; // where the school bus calls
@@ -164,7 +166,7 @@ public:
 	/** Hands tearing at a wall near P. */
 	void Claw(const FVector& P) { Hurt(P, 260, 24, 90); }
 	/** A building of any outline: Has says which cells are there. Floor puts it on something other than the ground. Glassy is the share of outside walls with a window. */
-	int32 AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> Has, float Glassy = .78f, double Floor = 1e9);
+	int32 AddShape(const FVector2D& At, double Yaw, FIntVector Dim, const FLinearColor& Col, EZvAMat Skin, TFunctionRef<bool(int32, int32, int32)> Has, float Glassy = .78f, double Floor = 1e9, double Big = 1);
 	// Big structures, in ZvAPlaces.cpp
 	int32 AddGreatBridge(double X0, double X1, double Y);
 	/** Tower Bridge, from south to north across X = 0. Its towers go in TowerN and TowerS. */
@@ -333,6 +335,17 @@ private:
 	void BuildLondon();
 	void BuildMoscow();
 	void BuildSuburb();
+	void BuildCapitol();
+	void BuildMidtown();
+	void PaintPad(const FVector& P, double R);
+public:
+	static FVector LiftAt() { return ZvAPlace() == EZvAPlace::Midtown ? FVector(-26, 0, 0) * M : FVector(68, 22, 0) * M; } // where the helicopters land
+	int32 Capitol = -1;
+	/** In Midtown, towers that will block an avenue if they come down. */
+	struct FBlockade { FVector At; double Wide; TArray<int32> Towers; bool bShut = false; };
+	TArray<FBlockade> Avenues;
+	void ShutAvenue(int32 I);
+private:
 	/** One of seven kinds of house, its front towards Yaw. */
 	int32 AddHouse(const FVector2D& At, double Yaw, int32 Kind, bool bBurnt);
 	/** A pitched roof in two slabs over a building two rooms wide. It goes with the rooms under it. */
