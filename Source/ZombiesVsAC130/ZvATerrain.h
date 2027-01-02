@@ -58,7 +58,7 @@ public:
 
 private:
 	struct FTile { FVector P, Size; FQuat Q; FLinearColor Col; int32 Inst; bool bAlive; bool bMark; };
-	struct FPlant { FVector P; double Yaw, Scale; int32 Kind, Inst; FLinearColor Col; uint8 State; float Hp, T, Delay; FVector Dir; };
+	struct FPlant { FVector P; double Yaw, Scale, Wide; int32 Kind, Shape, Inst; FLinearColor Col; uint8 State; float Hp, T, Delay; FVector Dir; };
 	TArray<float> Base;      // (N+1)^2 heights
 	TArray<uint8> CellSurf;  // N^2
 	TArray<float> WaterLvl;  // N^2
@@ -68,10 +68,13 @@ private:
 	TArray<FPlant> Plants;
 	TArray<double> StreamLvl;
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Chunks;
-	UInstancedStaticMeshComponent *TileIsm = nullptr, *DecalIsm = nullptr, *PlantIsm[NumPlants] = {};
+	UInstancedStaticMeshComponent *TileIsm = nullptr, *DecalIsm = nullptr;
+	/** One look of a kind of plant. All the looks of a kind fall, break and burn alike. */
+	struct FShape { int32 Kind; FLinearColor Tint; float Share; UInstancedStaticMeshComponent* Ism; };
+	TArray<FShape> Shapes;
 	FLinearColor PlantCol[NumPlants];
 	int32 NextDecal = 0;
-	FRandomStream Rng{4471};
+	FRandomStream Rng{4471}, Kin{9127}; // looks have their own dice, so the places stay as they were
 
 	double Raw(double X, double Y) const;
 	double Shaped(double X, double Y) const;

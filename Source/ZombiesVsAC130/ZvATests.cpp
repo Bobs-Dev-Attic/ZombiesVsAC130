@@ -428,4 +428,28 @@ bool FZvAModels::RunTest(const FString&)
 	TestFalse(TEXT("a missing model says so"), None.Model(TEXT("no_such_model")) || None.Tris.Num());
 	return true;
 }
+
+ZVA_TEST(People)
+bool FZvAPeople::RunTest(const FString&)
+{
+	FRandomStream R(7);
+	int32 Ages[3] = {};
+	double Pace[3] = {}, All = 0, Low = 9, High = 0, Thin = 9, Fat = 0;
+	constexpr int32 N = 3000;
+	for (int32 i = 0; i < N; ++i)
+	{
+		AZvAUnits::FUnit U;
+		U.Type = EZvAUnit::Civilian; U.Hp = 30;
+		AZvAUnits::Live(U, R);
+		const double Mean = (U.Run * U.Stamina + U.Walk * U.Rest) / (U.Stamina + U.Rest);
+		++Ages[U.Age]; Pace[U.Age] += Mean; All += Mean / N;
+		Low = FMath::Min(Low, (double)U.Scale); High = FMath::Max(High, (double)U.Scale); Thin = FMath::Min(Thin, (double)U.Girth); Fat = FMath::Max(Fat, (double)U.Girth);
+		if (U.Walk >= U.Run || U.Hp < 20 || U.Hp > 40) { AddError(TEXT("somebody makes no sense")); return true; }
+	}
+	TestTrue(TEXT("all three ages turn up"), FMath::Min3(Ages[0], Ages[1], Ages[2]) > N / 6);
+	TestTrue(TEXT("heights and weights differ"), High / Low > 1.15 && Fat / Thin > 1.8);
+	TestTrue(TEXT("the old are slower than the young"), Pace[2] / Ages[2] < Pace[0] / Ages[0] * .7);
+	TestTrue(FString::Printf(TEXT("the crowd keeps the missions' pace, %.0f"), All), All > 305 && All < 345);
+	return true;
+}
 #endif

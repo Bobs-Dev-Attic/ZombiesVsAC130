@@ -49,7 +49,11 @@ for f in sorted(g for k in ('Civilian', 'Soldier', 'Dummy', 'Walker', 'Sprinter'
     name = os.path.splitext(os.path.basename(f))[0]
     if name.count('_') > 1: continue
     d = f'/Game/Imported/{name}'
-    if not AGAIN and A.does_asset_exist(f'{d}/{name}'): continue
+    if not AGAIN and A.does_asset_exist(f'{d}/{name}'):
+        for c in sorted(glob.glob(ROOT + f'Art/Clips/{name}_*.fbx')):  # only the moves it has not got yet
+            cn = os.path.splitext(os.path.basename(c))[0]
+            if not A.does_asset_exist(f'{d}/{cn}'): clip(c, d, cn, A.load_asset(f'{d}/{name}').get_editor_property('skeleton'))
+        continue
     run(f, d, name, options(False))
     mesh = first(d, u.SkeletalMesh)
     assert mesh, name

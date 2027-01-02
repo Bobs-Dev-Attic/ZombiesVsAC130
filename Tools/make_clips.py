@@ -31,6 +31,23 @@ def cower(t):
         p['upperarm_' + s] = (('down', 52), R(X, -62 + sh))
         p['lowerarm_' + s] = R(Z, -side * 128)
     return p, -.33
+def walk(t):
+    p = {'spine_01': R(X, 3), 'spine_02': R(Z, 5 * S(t)), 'head': R(X, 2) @ R(Z, 5 * S(t, .25) * .6)}
+    for s, k in (('l', 0), ('r', .5)):
+        side = 1 if s == 'l' else -1
+        w = S(t, k)
+        p['thigh_' + s] = R(X, -4 - 24 * w); p['calf_' + s] = R(X, 8 + 32 * max(0, S(t, k + .28))); p['foot_' + s] = R(X, 2 - 10 * w)
+        p['upperarm_' + s] = (('down', 78), R(X, 22 * w)); p['lowerarm_' + s] = R(Z, -side * 16)
+    return p, -.012 + .018 * abs(S(t, .25))
+def hobble(t):
+    w = S(t)
+    p = {'spine_01': R(X, 15) @ R(Y, 3 * w), 'spine_03': R(X, 14), 'neck_01': R(X, -10), 'head': R(X, -10)}
+    for s, k, far in (('l', 0, 15), ('r', .5, 11)):
+        side = 1 if s == 'l' else -1
+        v = S(t, k)
+        p['thigh_' + s] = R(X, -13 - far * v); p['calf_' + s] = R(X, 20 + 13 * max(0, S(t, k + .28))); p['foot_' + s] = R(X, -6 - 3 * v)
+        p['upperarm_' + s] = (('down', 74), R(X, -12 + 9 * v)); p['lowerarm_' + s] = R(Z, -side * 48)
+    return p, -.03 + .01 * abs(S(t, .25))
 # Where the hands go, in metres from the top of the spine of a 1.8 m figure: the rifle hand, then the one under the barrel.
 # The game draws the rifle from one hand to the other.
 def rifle(t):
@@ -97,7 +114,7 @@ def drag(t):
     for s in 'lr': p['upperarm_' + s] = (('down', 40), R(X, -140 - 22 * S(t, 0 if s == 'l' else .5)))
     return p, -.70
 DEAD = {'Shamble': (shamble, 40), 'Swipe': (swipe, 34), 'Crawl': (crawl, 44)}
-PEOPLE = {'Run': (run, 20), 'Cower': (cower, 90)}
+PEOPLE = {'Run': (run, 20), 'Cower': (cower, 90), 'Walk': (walk, 32), 'Hobble': (hobble, 34)}
 CLIPS = {'Civilian': PEOPLE, 'Soldier': {'Run': (rifle, 20), 'Aim': (aim, 90)}, 'Dummy': {},
          'Walker': {**DEAD, 'Jog': (sprint, 24)}, 'Sprinter': {**DEAD, 'Jog': (sprint, 24), 'Sprint': (sprint, 11)}, 'Hulk': {'Lumber': (lumber, 46), 'Pound': (pound, 48), 'Crawl': (drag, 50)}} # the dummy stands in its rest pose
 def clips_for(name): return CLIPS.get(name.split('_')[0], PEOPLE)
